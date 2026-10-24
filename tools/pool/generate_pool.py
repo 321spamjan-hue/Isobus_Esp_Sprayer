@@ -1,0 +1,692 @@
+#!/usr/bin/env python3
+"""ISO 11783-6 (VT3) object pool generálása a folyadékkijuttatóhoz.
+
+Kimenetek:
+  generated/object_pool.iop        – a firmware-be ágyazott bináris pool
+  include/sprayer/vt_ids.hpp       – objektumazonosítók és elrendezési konstansok a C++ kódnak
+  docs/vt_preview/*.png            – előnézeti képek minden maszkról (--preview)
+
+Tervezési méret: 480×480 data mask, 80×80 softkey. Más felbontású terminálon az AgIsoStack++
+feltöltés előtt automatikusan átméretezi a poolt (set_object_pool_scaling).
+
+Futtatás:  python tools/pool/generate_pool.py [--preview]
+"""
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from struct import pack
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "tools"))
+
+import params_def as pd  # noqa: E402
+from vtdraw import (BLACK, BLUE, GREEN, GREY, NAVY, RED, SILVER, TRANSPARENT, WHITE, YELLOW,  # noqa: E402
+                    load_png_indices, pack_4bit)
+
+OUT_IOP = ROOT / "generated" / "object_pool.iop"
+OUT_HPP = ROOT / "include" / "sprayer" / "vt_ids.hpp"
+ICON_DIR = ROOT / "assets" / "icons"
+PREVIEW_DIR = ROOT / "docs" / "vt_preview"
+
+MASK = 480          # tervezési data mask méret
+SOFTKEY = 80        # tervezési softkey designator méret
+NULL = 0xFFFF
+VT_INPUT_BASE = 9000  # == tools/gen_params.py
+
+# ------------------------------------------------------------------ objektumtípusok
+T_WS, T_DATAMASK, T_ALARMMASK, T_CONTAINER, T_SKMASK, T_KEY, T_BUTTON = 0, 1, 2, 3, 4, 5, 6
+T_INNUM, T_INLIST, T_OUTSTR, T_OUTNUM, T_LINE, T_RECT, T_BAR = 9, 10, 11, 12, 13, 14, 18
+T_PIC, T_NUMVAR, T_FONT, T_LINEATTR, T_FILLATTR, T_OBJPTR = 20, 21, 23, 24, 25, 27
+
+# VT font méretkódok (ISO 11783-6): 2=8×12, 3=12×16, 5=16×24, 6=24×32, 8=32×48
+FONT_PX = {0: (6, 8), 1: (8, 8), 2: (8, 12), 3: (12, 16), 4: (16, 16), 5: (16, 24), 6: (24, 32),
+           7: (32, 32), 8: (32, 48), 9: (48, 64)}
+
+# Latin-1 font: az ő/ű nincs benne, a megszokott õ/û helyettesítést használjuk
+LATIN1_MAP = str.maketrans({"ő": "õ", "Ő": "Õ", "ű": "û", "Ű": "Û", "–": "-", "→": ">", "…": "..."})
+
+
+def vt_text(s: str) -> bytes:
+    return s.translate(LATIN1_MAP).encode("latin-1")
+
+
+# ------------------------------------------------------------------ pool modell
+@dataclass
+class Obj:
+    id: int
+    type: int
+    body: bytes
+    meta: dict = field(default_factory=dict)
+
+
+class Pool:
+    def __init__(self):
+        self.objs: dict[int, Obj] = {}
+        self.names: dict[str, int] = {}
+        self.counters: dict[str, int] = {}
+
+    def new_id(self, base: int) -> int:
+        n = self.counters.get(str(base), base)
+        while n in self.objs:
+            n += 1
+        self.counters[str(base)] = n + 1
+        return n
+
+    def put(self, ident: int, kind: int, body: bytes, name: str | None = None, **meta) -> int:
+        assert 0 <= ident < NULL, ident
+        assert ident not in self.objs, f"duplikált ID {ident} ({name})"
+        self.objs[ident] = Obj(ident, kind, body, meta)
+        if name:
+            assert name not in self.names, name
+            self.names[name] = ident
+        return ident
+
+    def binary(self) -> bytes:
+        out = bytearray()
+        for ident in sorted(self.objs):
+            o = self.objs[ident]
+            out += pack("<HB", o.id, o.type) + o.body
+        return bytes(out)
+
+    # ---------------------------------------------------------------- objektumok
+    @staticmethod
+    def _children(items):
+        return b"".join(pack("<Hhh", c, x, y) for c, x, y in items)
+
+    def working_set(self, ident, active_mask, children, bg=SILVER):
+        return self.put(ident, T_WS, pack("<BBHBBB", bg, 1, active_mask, len(children), 0, 0) +
+                        self._children(children), kids=children, bg=bg)
+
+    def data_mask(self, ident, softkey_mask, children, bg=SILVER, name=None):
+        return self.put(ident, T_DATAMASK, pack("<BHBB", bg, softkey_mask, len(children), 0) +
+                        self._children(children), name, kids=children, bg=bg, sk=softkey_mask)
+
+    def alarm_mask(self, ident, softkey_mask, children, bg=WHITE, priority=1, acoustic=1, name=None):
+        return self.put(ident, T_ALARMMASK, pack("<BHBBBB", bg, softkey_mask, priority, acoustic, len(children), 0)
+                        + self._children(children), name, kids=children, bg=bg, sk=softkey_mask)
+
+    def container(self, ident, w, h, children, hidden=False, name=None):
+        return self.put(ident, T_CONTAINER, pack("<HHBBB", w, h, 1 if hidden else 0, len(children), 0) +
+                        self._children(children), name, kids=children, w=w, h=h, hidden=hidden)
+
+    def softkey_mask(self, ident, keys, bg=SILVER, name=None):
+        return self.put(ident, T_SKMASK, pack("<BBB", bg, len(keys), 0) + b"".join(pack("<H", k) for k in keys),
+                        name, keys=keys, bg=bg)
+
+    def key(self, ident, code, children, bg=SILVER, name=None):
+        return self.put(ident, T_KEY, pack("<BBBB", bg, code, len(children), 0) + self._children(children), name,
+                        kids=children, bg=bg)
+
+    def button(self, ident, w, h, code, children, bg=WHITE, border=BLACK, name=None):
+        return self.put(ident, T_BUTTON, pack("<HHBBBBBB", w, h, bg, border, code, 0, len(children), 0) +
+                        self._children(children), name, kids=children, w=w, h=h, bg=bg)
+
+    def font(self, ident, colour, size, name=None):
+        return self.put(ident, T_FONT, pack("<BBBBB", colour, size, 0, 0, 0), name, colour=colour, size=size)
+
+    def line_attr(self, ident, colour, width=1, name=None):
+        return self.put(ident, T_LINEATTR, pack("<BBHB", colour, width, 0xFFFF, 0), name, colour=colour, width=width)
+
+    def fill_attr(self, ident, colour, name=None, ftype=2):
+        return self.put(ident, T_FILLATTR, pack("<BBHB", ftype, colour, NULL, 0), name, colour=colour)
+
+    def rect(self, ident, w, h, line_attr, fill_attr, suppress=0, name=None):
+        return self.put(ident, T_RECT, pack("<HHHBHB", line_attr, w, h, suppress, fill_attr, 0), name,
+                        w=w, h=h, line=line_attr, fill=fill_attr, suppress=suppress)
+
+    def line(self, ident, w, h, line_attr, direction=0, name=None):
+        return self.put(ident, T_LINE, pack("<HHHBB", line_attr, w, h, direction, 0), name, w=w, h=h,
+                        line=line_attr)
+
+    def out_str(self, ident, text, w, h, font, bg=WHITE, transparent=True, align=0, name=None):
+        raw = vt_text(text)
+        return self.put(ident, T_OUTSTR, pack("<HHBHBHBH", w, h, bg, font, 1 if transparent else 0, NULL, align,
+                                              len(raw)) + raw + b"\x00", name, text=text, w=w, h=h, font=font,
+                        bg=bg, transparent=transparent, align=align)
+
+    def out_num(self, ident, w, h, font, value=0, scale=1.0, offset=0, decimals=0, align=2, bg=WHITE,
+                transparent=True, name=None):
+        return self.put(ident, T_OUTNUM, pack("<HHBHBHIifBBBB", w, h, bg, font, 1 if transparent else 0, NULL,
+                                              value, offset, scale, decimals, 0, align, 0), name,
+                        w=w, h=h, font=font, value=value, scale=scale, offset=offset, decimals=decimals,
+                        align=align, bg=bg, transparent=transparent)
+
+    def in_num(self, ident, w, h, font, value, vmin, vmax, scale, offset, decimals, bg=WHITE, name=None):
+        return self.put(ident, T_INNUM, pack("<HHBHBHIIIifBBBBB", w, h, bg, font, 0, NULL, value, vmin, vmax,
+                                             offset, scale, decimals, 0, 2, 1, 0), name,
+                        w=w, h=h, font=font, value=value, scale=scale, offset=offset, decimals=decimals, bg=bg)
+
+    def in_list(self, ident, w, h, items, value=0, name=None):
+        return self.put(ident, T_INLIST, pack("<HHHBBBB", w, h, NULL, value, len(items), 1, 0) +
+                        b"".join(pack("<H", i) for i in items), name, w=w, h=h, items=items, value=value)
+
+    def bar(self, ident, w, h, colour, vmax, value=0, horizontal=False, name=None):
+        options = 0x01 | (0x10 if horizontal else 0)  # keret + tájolás
+        return self.put(ident, T_BAR, pack("<HHBBBBHHHHHHB", w, h, colour, RED, options, 0, 0, vmax, NULL, value,
+                                           NULL, 0, 0), name, w=w, h=h, colour=colour, vmax=vmax, value=value,
+                        horizontal=horizontal)
+
+    def picture(self, ident, icon_name, name=None, display_width=None):
+        idx = load_png_indices(ICON_DIR / f"{icon_name}.png")
+        h, w = idx.shape
+        raw = pack_4bit(idx)
+        dw = display_width or w
+        return self.put(ident, T_PIC, pack("<HHHBBBIB", dw, w, h, 1, 0x01, TRANSPARENT, len(raw), 0) + raw, name,
+                        w=w, h=h, icon=icon_name, idx=idx)
+
+    def obj_ptr(self, ident, target, name=None):
+        return self.put(ident, T_OBJPTR, pack("<H", target), name, value=target)
+
+
+P = Pool()
+
+# ------------------------------------------------------------------ alapobjektumok
+F_SMALL = P.font(23000, BLACK, 2, "F_SMALL")        # 8×12
+F_LABEL = P.font(23001, BLACK, 3, "F_LABEL")        # 12×16
+F_LABEL_W = P.font(23002, WHITE, 3, "F_LABEL_W")
+F_VALUE = P.font(23003, BLACK, 5, "F_VALUE")        # 16×24
+F_BIG = P.font(23004, BLACK, 6, "F_BIG")            # 24×32
+F_HUGE = P.font(23005, NAVY, 8, "F_HUGE")           # 32×48
+F_TITLE = P.font(23006, WHITE, 5, "F_TITLE")
+F_INPUT = P.font(23007, NAVY, 5, "F_INPUT")         # beviteli mezők 16×24
+F_INPUT_S = P.font(23008, NAVY, 3, "F_INPUT_S")     # beviteli listák 12×16
+F_RED = P.font(23009, RED, 5, "F_RED")
+F_VALUE_N = P.font(23010, NAVY, 5, "F_VALUE_N")
+
+L_BLACK = P.line_attr(24000, BLACK, 1, "L_BLACK")
+L_NAVY2 = P.line_attr(24001, NAVY, 2, "L_NAVY2")
+L_BLACK2 = P.line_attr(24002, BLACK, 2, "L_BLACK2")
+
+FL_WHITE = P.fill_attr(25000, WHITE, "FL_WHITE")
+FL_NAVY = P.fill_attr(25001, NAVY, "FL_NAVY")
+FL_SILVER = P.fill_attr(25002, SILVER, "FL_SILVER")
+FL_BLACK = P.fill_attr(25003, BLACK, "FL_BLACK")
+FL_SEC = [P.fill_attr(25010 + i, GREY, f"FL_SEC{i + 1}") for i in range(pd.MAX_SECTIONS)]
+
+# ------------------------------------------------------------------ képek
+PIC: dict[str, int] = {}
+for i, icon in enumerate(sorted(p.stem for p in ICON_DIR.glob("*.png"))):
+    PIC[icon] = P.picture(30000 + i, icon, "PIC_" + icon.upper())
+
+# ------------------------------------------------------------------ közös szövegek
+_str_id = [11000]
+
+
+def S(text, w=None, h=None, font=F_LABEL, align=0, name=None, transparent=True, bg=WHITE):
+    fw, fh = FONT_PX[P.objs[font].meta["size"]]
+    w = w or fw * len(text) + 2
+    h = h or fh + 4
+    ident = P.new_id(11000)
+    return P.out_str(ident, text, w, h, font, bg=bg, transparent=transparent, align=align, name=name)
+
+
+def N(name, w, font=F_VALUE, decimals=0, scale=1.0, offset=0, align=2, h=None, value=0):
+    fh = FONT_PX[P.objs[font].meta["size"]][1]
+    return P.out_num(P.new_id(12000), w, h or fh + 4, font, value=value, scale=scale, offset=offset,
+                     decimals=decimals, align=align, name=name)
+
+
+def R(w, h, fill=FL_WHITE, line=L_BLACK, suppress=0, name=None):
+    return P.rect(P.new_id(14000), w, h, line, fill, suppress, name)
+
+
+def title_bar(text):
+    return [(R(MASK, 40, FL_NAVY, L_BLACK, 0x0F), 0, 0), (S(text, 460, 28, F_TITLE), 10, 8)]
+
+
+# ------------------------------------------------------------------ softkey-ek
+_key_code = [1]
+
+
+def KEY(name, icon=None, child=None):
+    code = _key_code[0]
+    _key_code[0] += 1
+    c = child if child is not None else PIC[icon]
+    w = P.objs[c].meta.get("w", 64) if P.objs[c].type == T_PIC else 64
+    off = max(0, (SOFTKEY - w) // 2)
+    return P.key(P.new_id(5000), code, [(c, off, off)], name=name)
+
+
+OP_K_MASTER = P.obj_ptr(27000, PIC["sk_master_off"], "OP_K_MASTER")
+OP_K_MODE = P.obj_ptr(27001, PIC["sk_auto"], "OP_K_MODE")
+K_MASTER = KEY("K_MASTER", child=OP_K_MASTER)
+K_MODE = KEY("K_MODE", child=OP_K_MODE)
+K_PLUS = KEY("K_PLUS", "sk_plus")
+K_MINUS = KEY("K_MINUS", "sk_minus")
+K_SECTIONS = KEY("K_SECTIONS", "sk_sections")
+K_PRESET = KEY("K_PRESET", "sk_preset")
+K_INFO = KEY("K_INFO", "sk_info")
+K_MENU = KEY("K_MENU", "sk_menu")
+K_BACK = KEY("K_BACK", "sk_back")
+K_SEC_ALL = KEY("K_SEC_ALL", "sk_sec_all")
+K_SEC_AUTO = KEY("K_SEC_AUTO", "sk_sec_auto")
+K_SEC = [KEY(f"K_S{i + 1}", f"sk_sec_{i + 1}") for i in range(pd.MAX_SECTIONS)]
+K_RESET_DAY = KEY("K_RESET_DAY", "sk_reset")
+K_TANK = KEY("K_TANK", "mn_tank")
+K_EQUAL = KEY("K_EQUAL", "sk_equal")
+K_TANK_FULL = KEY("K_TANK_FULL", "sk_tank_full")
+K_TANK_EMPTY = KEY("K_TANK_EMPTY", "sk_tank_empty")
+K_FCAL_START = KEY("K_FCAL_START", "sk_start")
+K_FCAL_STOP = KEY("K_FCAL_STOP", "sk_stop")
+K_FCAL_SAVE = KEY("K_FCAL_SAVE", "sk_save")
+K_FCAL_CANCEL = KEY("K_FCAL_CANCEL", "sk_cancel")
+K_WCAL_START = KEY("K_WCAL_START", "sk_start")
+K_WCAL_STOP = KEY("K_WCAL_STOP", "sk_stop")
+K_WCAL_SAVE = KEY("K_WCAL_SAVE", "sk_save")
+K_WCAL_CANCEL = KEY("K_WCAL_CANCEL", "sk_cancel")
+K_ACK = KEY("K_ACK", "sk_ack")
+
+# oldalak (menü) – azonosító, cím, ikon, softkey
+PAGE_ICON = {"rate": "mn_rate", "machine": "mn_machine", "sections_w": "mn_widths", "regulator": "mn_regulator",
+             "speed": "mn_speed", "flow_cal": "mn_flow", "tank": "mn_tank", "geometry": "mn_geometry",
+             "diag": "mn_diag"}
+MENU_LABEL = {"rate": "Kijuttatás", "machine": "Gép, szakaszok", "sections_w": "Szakaszszélesség",
+              "regulator": "Szabályzó", "speed": "Sebesség, kerék", "flow_cal": "Átfolyásmérõ",
+              "tank": "Tartály", "geometry": "TC, geometria", "diag": "Szimuláció"}
+K_PAGE = {pid: KEY("K_PG_" + pid.upper(), PAGE_ICON[pid]) for pid, _ in pd.VT_PAGES}
+K_PG_INFO = KEY("K_PG_INFO", "mn_counters")
+
+SK_MAIN = P.softkey_mask(4000, [K_MASTER, K_MODE, K_PLUS, K_MINUS, K_SECTIONS, K_PRESET, K_INFO, K_MENU],
+                         name="SK_MAIN")
+SK_BACK = P.softkey_mask(4001, [K_BACK], name="SK_BACK")
+SK_INFO = P.softkey_mask(4002, [K_BACK, K_RESET_DAY, K_TANK], name="SK_INFO")
+SK_MENU = P.softkey_mask(4003, [K_BACK] + [K_PAGE[p] for p, _ in pd.VT_PAGES] + [K_PG_INFO], name="SK_MENU")
+SK_SECW = P.softkey_mask(4004, [K_BACK, K_EQUAL], name="SK_SECW")
+SK_TANK = P.softkey_mask(4005, [K_BACK, K_TANK_FULL, K_TANK_EMPTY], name="SK_TANK")
+SK_FCAL = P.softkey_mask(4006, [K_BACK, K_FCAL_START, K_FCAL_STOP, K_FCAL_SAVE, K_FCAL_CANCEL], name="SK_FCAL")
+SK_WCAL = P.softkey_mask(4007, [K_BACK, K_WCAL_START, K_WCAL_STOP, K_WCAL_SAVE, K_WCAL_CANCEL], name="SK_WCAL")
+SK_ALARM = P.softkey_mask(4008, [K_ACK], name="SK_ALARM")
+SK_SECTIONS = [P.softkey_mask(4010 + n, [K_BACK, K_SEC_ALL, K_SEC_AUTO] + K_SEC[:n], name=f"SK_SECTIONS_{n}")
+               for n in range(1, pd.MAX_SECTIONS + 1)]
+
+# ------------------------------------------------------------------ állapotszövegek (object pointerrel váltva)
+MSG = {}
+for key, text in [("master_off", "FÕKAPCSOLÓ KI"), ("spraying", "KIJUTTATÁS"),
+                  ("no_sections", "NINCS BEKAPCSOLT SZAKASZ"), ("speed_low", "SEBESSÉG A KÜSZÖB ALATT"),
+                  ("no_speed", "NINCS SEBESSÉGJEL"), ("hold", "KIJUTTATÁS - SZABÁLYZÁS ÁLL (LASSÚ)"),
+                  ("calibrating", "ÁTFOLYÁSMÉRÕ KALIBRÁLÁS"), ("manual", "KIJUTTATÁS - KÉZI MÓD")]:
+    MSG[key] = S(text, 460, 24, F_LABEL, name="STR_MSG_" + key.upper())
+ALARM_TEXTS = ["Nincs átfolyás", "Elõírt érték nem tartható", "Nincs sebességjel",
+               "ISOBUS sebesség kiesett, kerékszenzor", "Tartály alacsony szint", "Tartály üres",
+               "Átfolyásmérõ nincs kalibrálva", "Kerékszenzor nincs kalibrálva",
+               "Szakaszszélességek összege eltér", "Szimuláció aktív", "Task Controller kapcsolat megszakadt"]
+STR_ALARM = [S(t.upper(), 460, 24, F_LABEL, name=f"STR_ALARM_{i}") for i, t in enumerate(ALARM_TEXTS)]
+STR_ALARM_BIG = [S(t, 440, 56, F_RED, name=f"STR_ALARMBIG_{i}") for i, t in enumerate(ALARM_TEXTS)]
+CAL_STATE = [S("Indításra kész", 300, 22, F_LABEL, name="STR_CAL_IDLE"),
+             S("Mérés folyamatban...", 300, 22, F_LABEL, name="STR_CAL_RUN"),
+             S("Kész - ellenõrizd, mentsd", 300, 22, F_LABEL, name="STR_CAL_STOP")]
+STR_DIR_MORE = S("TÖBB", 120, 22, F_LABEL, name="STR_DIR_MORE")
+STR_DIR_LESS = S("KEVESEBB", 120, 22, F_LABEL, name="STR_DIR_LESS")
+STR_YES = S("IGEN", 120, 22, F_LABEL, name="STR_YES")
+STR_NO = S("NEM", 120, 22, F_LABEL, name="STR_NO")
+STR_OK = S("RENDBEN", 120, 22, F_LABEL, name="STR_OK")
+STR_DIFF = S("ELTÉR!", 120, 22, F_RED, name="STR_DIFF")
+STR_TC_ON = S("Kapcsolódva", 200, 22, F_LABEL, name="STR_TC_ON")
+STR_TC_OFF = S("Nincs kapcsolat", 200, 22, F_LABEL, name="STR_TC_OFF")
+STR_TC_DIS = S("Kikapcsolva", 200, 22, F_LABEL, name="STR_TC_DIS")
+
+# ================================================================== FŐKÉPERNYŐ (1000)
+main_kids = []
+add = main_kids.append
+add((R(234, 150), 4, 4))
+add((R(234, 150), 242, 4))
+# bal panel: kijuttatás
+add((PIC["ic_rate"], 10, 12))
+add((N("OUT_ACT_RATE", 136, F_HUGE, h=52), 60, 6))
+add((S("l/ha", font=F_SMALL), 198, 40))
+add((P.obj_ptr(27010, PIC["b_auto"], "OP_MODE"), 12, 62))
+add((N("OUT_TGT_RATE", 84, F_VALUE_N, decimals=0), 58, 70))
+add((S("l/ha", font=F_SMALL), 146, 78))
+add((N("OUT_OFFSET", 58, F_LABEL, offset=-100, value=100), 160, 74))
+add((S("%", font=F_LABEL), 220, 74))
+add((P.obj_ptr(27011, PIC["b_p1"], "OP_RATESRC"), 12, 108))
+add((S("Elõírt:", font=F_SMALL), 58, 112))
+add((N("OUT_BASE_RATE", 70, F_LABEL), 112, 110))
+add((S("l/ha", font=F_SMALL), 186, 114))
+add((S("Cél:", font=F_SMALL), 58, 132))
+add((N("OUT_TGT_LPM", 70, F_LABEL, decimals=1, scale=0.1), 112, 130))
+add((S("l/min", font=F_SMALL), 186, 134))
+# jobb panel: sebesség, átfolyás, állapotjelzők
+add((PIC["ic_speed"], 248, 10))
+add((N("OUT_SPEED", 112, F_BIG, decimals=1, scale=0.1, h=36), 300, 12))
+add((S("km/h", font=F_SMALL), 418, 30))
+add((PIC["ic_flow"], 248, 58))
+add((N("OUT_FLOW", 112, F_BIG, decimals=1, scale=0.1, h=36), 300, 62))
+add((S("l/min", font=F_SMALL), 418, 80))
+add((P.obj_ptr(27012, PIC["b_src_none"], "OP_SPDSRC"), 248, 108))
+add((P.obj_ptr(27013, PIC["b_valve_closed"], "OP_VALVE"), 292, 108))
+add((P.obj_ptr(27014, PIC["b_sec_manual"], "OP_SECAUTO"), 336, 108))
+add((P.obj_ptr(27015, PIC["b_ok"], "OP_ALARM"), 380, 108))
+add((P.obj_ptr(27016, NULL, "OP_SIM"), 424, 108))
+# középső sáv: főkapcsoló, gép, tartály
+add((P.obj_ptr(27017, PIC["sk_master_off"], "OP_MASTER"), 24, 176))
+add((S("FÕKAPCSOLÓ", font=F_SMALL), 16, 244))
+TANK_X, TANK_Y = 184, 160
+add((R(66, 86, FL_WHITE, L_BLACK, 0x0F), TANK_X + 23, TANK_Y + 24))
+add((P.bar(18000, 66, 86, BLUE, 100, 0, False, "BAR_TANK"), TANK_X + 23, TANK_Y + 24))
+add((PIC["m_sprayer"], TANK_X, TANK_Y))
+add((N("OUT_TANK", 104, F_VALUE), 304, 180))
+add((S("l", font=F_LABEL), 412, 184))
+add((N("OUT_TANK_PCT", 64, F_LABEL), 304, 212))
+add((S("%", font=F_LABEL), 372, 212))
+add((N("OUT_REMAIN_HA", 80, F_LABEL, decimals=2, scale=0.01), 304, 240))
+add((S("ha marad", font=F_SMALL), 388, 244))
+add((N("OUT_REMAIN_KM", 80, F_LABEL, decimals=2, scale=0.01), 304, 262))
+add((S("km marad", font=F_SMALL), 388, 266))
+# szórókeret-sáv: szakaszok (futásidőben pozicionálva)
+BOOM_X0, BOOM_W, BOOM_Y, SEC_Y, SEC_H, DROP_Y = 6, 468, 300, 310, 28, 342
+add((R(BOOM_W, 4, FL_BLACK, L_BLACK, 0x0F), BOOM_X0, BOOM_Y))
+SEC_CONT, SEC_RECT, SEC_NUM, DROP_CONT = [], [], [], []
+default_w = BOOM_W // 3
+for i in range(pd.MAX_SECTIONS):
+    # A konténer fixen a teljes szórókeretet fedi; futásidőben a benne lévő téglalapot és számot
+    # mozgatjuk (change child position), így semmi sem lóg ki a maszkból.
+    r = R(default_w - 4, SEC_H, FL_SEC[i], L_BLACK, 0, f"RECT_SEC{i + 1}")
+    num = N(f"OUT_SECNUM{i + 1}", 26, F_SMALL, value=i + 1, align=0)
+    x_rel = 2 + (i % 3) * default_w
+    c = P.container(3000 + i, BOOM_W, SEC_H, [(r, x_rel, 0), (num, x_rel + 4, 7)], hidden=i >= 3,
+                    name=f"CONT_SEC{i + 1}")
+    SEC_CONT.append(c)
+    SEC_RECT.append(r)
+    SEC_NUM.append(num)
+    d = P.container(3020 + i, 20, 24, [(PIC["m_drop"], 0, 0)], hidden=True, name=f"CONT_DROP{i + 1}")
+    DROP_CONT.append(d)
+for i in range(pd.MAX_SECTIONS):
+    add((SEC_CONT[i], BOOM_X0, SEC_Y))
+    add((DROP_CONT[i], BOOM_X0 + (i % 3) * default_w + default_w // 2 - 10, DROP_Y))
+# alsó állapotsor
+add((R(472, 82), 4, 386))
+add((P.obj_ptr(27018, MSG["master_off"], "OP_MSG"), 12, 392))
+add((S("Szélesség:", font=F_SMALL), 12, 424))
+add((N("OUT_ACTW", 70, F_LABEL, decimals=2, scale=0.01), 96, 420))
+add((S("m", font=F_SMALL), 170, 424))
+add((S("Szab.:", font=F_SMALL), 196, 424))
+add((N("OUT_PWM", 50, F_LABEL), 244, 420))
+add((S("%", font=F_SMALL), 298, 424))
+add((S("Eltérés:", font=F_SMALL), 318, 424))
+add((N("OUT_ERR", 54, F_LABEL, offset=-1000, value=1000), 384, 420))
+add((S("%", font=F_SMALL), 442, 424))
+add((S("Vissza (bypass):", font=F_SMALL), 12, 446))
+add((N("OUT_RETURN", 70, F_LABEL, decimals=1, scale=0.1), 140, 442))
+add((S("l/min", font=F_SMALL), 214, 446))
+add((S("Elõírt érték:", font=F_SMALL), 268, 446))
+add((N("OUT_PRESET", 30, F_LABEL, value=1), 370, 442))
+DM_MAIN = P.data_mask(1000, SK_MAIN, main_kids, name="DM_MAIN")
+
+# ================================================================== SZAKASZOK (1010)
+sec_kids = title_bar("SZAKASZOK")
+SECROW = []
+for i in range(pd.MAX_SECTIONS):
+    col, row = i // 6, i % 6
+    kids = [(S(f"{i + 1}.", 36, 28, F_VALUE), 0, 4),
+            (R(60, 28, FL_SEC[i], L_BLACK), 40, 4),
+            (N(f"OUT_SECW{i + 1}", 76, F_VALUE, decimals=2, scale=0.01), 104, 4),
+            (S("m", font=F_SMALL), 184, 14)]
+    c = P.container(3040 + i, 228, 36, kids, hidden=i >= 3, name=f"CONT_SECROW{i + 1}")
+    SECROW.append(c)
+    sec_kids.append((c, 10 + col * 236, 52 + row * 40))
+sec_kids += [
+    (R(472, 120), 4, 300),
+    (S("Bekapcsolt szélesség:", font=F_LABEL), 12, 312), (N("OUT_ACTW2", 90, F_VALUE, decimals=2, scale=0.01), 270, 308),
+    (S("m", font=F_LABEL), 364, 312),
+    (S("Szakaszolás:", font=F_LABEL), 12, 344), (P.obj_ptr(27020, NULL, "OP_SECMODE"), 270, 344),
+    (S("Automatikus (TC-SEC):", font=F_LABEL), 12, 376), (P.obj_ptr(27021, STR_NO, "OP_SECAUTO_TXT"), 270, 376),
+    (S("Szürke: ki   Kék: permetez   Piros: zárva", font=F_SMALL), 12, 432),
+]
+STR_BYPASS = S("Bypass", 160, 22, F_LABEL, name="STR_BYPASS")
+STR_DYNAMIC = S("Dinamikus", 160, 22, F_LABEL, name="STR_DYNAMIC")
+P.objs[27020].body = pack("<H", STR_BYPASS)
+P.objs[27020].meta["value"] = STR_BYPASS
+DM_SECTIONS = P.data_mask(1010, SK_SECTIONS[2], sec_kids, name="DM_SECTIONS")
+
+# ================================================================== SZÁMLÁLÓK (1020)
+info = title_bar("SZÁMLÁLÓK")
+info += [(S("NAPI", 140, 26, F_VALUE, align=2), 200, 50), (S("ÖSSZES", 140, 26, F_VALUE, align=2), 330, 50)]
+rows = [("Terület", "ha", "AREA", 2), ("Kijuttatva", "l", "VOL", 0), ("Megtett út", "km", "DIST", 2),
+        ("Munkaidõ", "óra", "TIME", 1)]
+for r_i, (lab, unit, key, dec) in enumerate(rows):
+    y = 90 + r_i * 44
+    info += [(S(lab, font=F_LABEL), 10, y + 4), (S(unit, font=F_SMALL), 148, y + 8),
+             (N(f"OUT_DAY_{key}", 120, F_VALUE, decimals=dec, scale=10 ** -dec), 210, y),
+             (N(f"OUT_TOT_{key}", 130, F_VALUE, decimals=dec, scale=10 ** -dec), 340, y)]
+info += [(R(472, 2, FL_BLACK, L_BLACK, 0x0F), 4, 268),
+         (S("Tartály", font=F_LABEL), 10, 284), (N("OUT_TANK3", 120, F_VALUE), 210, 280), (S("l", font=F_LABEL), 336, 284),
+         (S("Maradék terület", font=F_LABEL), 10, 324), (N("OUT_REMAIN_HA2", 120, F_VALUE, decimals=2, scale=0.01), 210, 320),
+         (S("ha", font=F_LABEL), 336, 324),
+         (S("Maradék út", font=F_LABEL), 10, 364), (N("OUT_REMAIN_KM2", 120, F_VALUE, decimals=2, scale=0.01), 210, 360),
+         (S("km", font=F_LABEL), 336, 364),
+         (S("A napi számláló a NAPI 0 gombbal törölhetõ.", font=F_SMALL), 10, 440)]
+DM_INFO = P.data_mask(1020, SK_INFO, info, name="DM_INFO")
+
+# ================================================================== MENÜ (1030)
+menu = title_bar("BEÁLLÍTÁSOK")
+menu_items = [p for p, _ in pd.VT_PAGES] + ["info"]
+BTN = {}
+for i, pid in enumerate(menu_items):
+    col, row = i % 2, i // 2
+    label = MENU_LABEL.get(pid, "Számlálók")
+    icon = PAGE_ICON.get(pid, "mn_counters")
+    b = P.button(6000 + i, 228, 76, 100 + i, [(PIC[icon], 8, 10), (S(label, 160, 24, F_LABEL), 62, 22)],
+                 name="BTN_" + pid.upper())
+    BTN[pid] = b
+    menu.append((b, 8 + col * 236, 46 + row * 84))
+DM_MENU = P.data_mask(1030, SK_MENU, menu, name="DM_MENU")
+
+# ================================================================== BEÁLLÍTÓOLDALAK (1040+)
+VT_OPTION_SHORT = {
+    "reg_type": ("Motoros", "Arányos"),
+    "speed_src": ("Kerék", "ISOBUS", "ISOBUS+kerék", "Szimulált"),
+    "isobus_speed_pref": ("Automatikus", "Föld/radar", "Trakt. kerék", "Gép választ.", "NMEA GPS"),
+    "machine_type": ("Önjáró elöl", "Önjáró hátul", "Függesztett", "Vontatott"),
+    "section_mode": ("Bypass", "Dinamikus"),
+    "rate_preset": ("1. érték", "2. érték", "3. érték"),
+}
+
+
+def raw_scale(step, vmin, vmax):
+    """Mérnöki érték ↔ VT nyers érték: kijelzett = (nyers + offset) × skála."""
+    offset = round(vmin / step) if vmin < 0 else 0
+    return step, offset, round(vmax / step) - offset, round(vmin / step) - offset
+
+
+ROW_X_LABEL, ROW_X_INPUT, ROW_W_INPUT, ROW_X_UNIT = 8, 262, 150, 418
+CUSTOM_INPUTS = {}  # név → (id, step, min, max, decimals)
+
+
+def input_number(ident, step, vmin, vmax, decimals, value, h, name=None):
+    scale, offset, rmax, rmin = raw_scale(step, vmin, vmax)
+    raw = round(value / step) - offset
+    font = F_INPUT if h >= 30 else F_INPUT_S
+    return P.in_num(ident, ROW_W_INPUT, h, font, max(rmin, min(rmax, raw)), rmin, rmax, scale, offset, decimals,
+                    name=name)
+
+
+def param_row(p: pd.Param, index: int, h: int):
+    ident = VT_INPUT_BASE + index
+    kids = [(S(p.vt_label, 252, h - 4, F_LABEL), ROW_X_LABEL, (h - 20) // 2)]
+    if p.kind in ("enum", "bool"):
+        opts = VT_OPTION_SHORT.get(p.key, p.options)
+        items = [S(o, ROW_W_INPUT, h - 6, F_INPUT_S) for o in opts]
+        P.in_list(ident, ROW_W_INPUT, h - 6, items, int(p.default))
+    else:
+        input_number(ident, p.step, p.min, p.max, p.decimals, float(p.default), h - 6)
+    kids.append((ident, ROW_X_INPUT, 3))
+    if p.unit:
+        kids.append((S(p.unit, 60, 16, F_SMALL), ROW_X_UNIT, (h - 12) // 2))
+    return kids
+
+
+def custom_row(label, name, step, vmin, vmax, decimals, unit, h, value=0.0):
+    ident = P.new_id(9500)
+    CUSTOM_INPUTS[name] = (ident, step, vmin, vmax, decimals)
+    input_number(ident, step, vmin, vmax, decimals, value, h - 6, name=name)
+    kids = [(S(label, 252, h - 4, F_LABEL), ROW_X_LABEL, (h - 20) // 2), (ident, ROW_X_INPUT, 3)]
+    if unit:
+        kids.append((S(unit, 60, 16, F_SMALL), ROW_X_UNIT, (h - 12) // 2))
+    return kids
+
+
+def output_row(label, child, unit, h, x=ROW_X_INPUT):
+    kids = [(S(label, 252, h - 4, F_LABEL), ROW_X_LABEL, (h - 20) // 2), (child, x, (h - 28) // 2 + 2)]
+    if unit:
+        kids.append((S(unit, 60, 16, F_SMALL), ROW_X_UNIT, (h - 12) // 2))
+    return kids
+
+
+def section_heading(text, h):
+    return [(R(MASK - 8, h - 8, FL_SILVER, L_NAVY2, 0x07), 4, 4), (S(text, 400, 20, F_LABEL), 10, (h - 18) // 2)]
+
+
+PAGE_MASK = {}
+PAGE_SK = {"sections_w": SK_SECW, "tank": SK_TANK, "flow_cal": SK_FCAL, "speed": SK_WCAL}
+param_index = {p.key: i for i, p in enumerate(pd.P)}
+SECW_ROWS = []
+
+for page_no, (pid, title) in enumerate(pd.VT_PAGES):
+    params = [p for p in pd.P if p.vt_page == pid]
+    extra = []   # (sor-gyártó függvény) a paraméterek után
+    if pid == "machine":
+        extra = [lambda h: output_row("Szakaszok összege", N("OUT_SECSUM", ROW_W_INPUT, F_VALUE_N, decimals=2,
+                                                                  scale=0.01), "m", h),
+                 lambda h: output_row("Ellenõrzés", P.obj_ptr(27030, STR_OK, "OP_SECSUM_OK"), "", h)]
+    elif pid == "speed":
+        extra = [lambda h: output_row("Aktuális sebesség", N("OUT_SPEED2", ROW_W_INPUT, F_VALUE_N, decimals=1,
+                                                                  scale=0.1), "km/h", h),
+                 lambda h: section_heading("KERÉKKALIBRÁLÁS (100 m)", h),
+                 lambda h: custom_row("Mért távolság", "VT_IN_WCAL_DIST", 1, 10, 1000, 0, "m", h, 100),
+                 lambda h: custom_row("Számolt impulzus", "VT_IN_WCAL_PULSES", 1, 0, 1000000, 0, "imp", h),
+                 lambda h: output_row("Eredmény", N("OUT_WCAL_RES", ROW_W_INPUT, F_VALUE_N, decimals=1, scale=0.1),
+                                      "imp/100m", h),
+                 lambda h: output_row("Állapot", P.obj_ptr(27031, CAL_STATE[0], "OP_WCAL_STATE"), "", h, x=160)]
+    elif pid == "flow_cal":
+        extra = [lambda h: output_row("Átfolyás most", N("OUT_FLOW2", ROW_W_INPUT, F_VALUE_N, decimals=2, scale=0.01),
+                                      "l/min", h),
+                 lambda h: section_heading("KALIBRÁLÁS TARTÁLY-MÉRLEGELÉSSEL", h),
+                 lambda h: output_row("Állapot", P.obj_ptr(27032, CAL_STATE[0], "OP_FCAL_STATE"), "", h, x=160),
+                 lambda h: output_row("Számolt impulzus", N("OUT_FCAL_PULSES", ROW_W_INPUT, F_VALUE_N), "imp", h),
+                 lambda h: custom_row("Tömeg elõtte", "VT_IN_CAL_BEFORE", 0.1, 0, 60000, 1, "kg", h),
+                 lambda h: custom_row("Tömeg utána", "VT_IN_CAL_AFTER", 0.1, 0, 60000, 1, "kg", h),
+                 lambda h: custom_row("vagy kijuttatott víz", "VT_IN_CAL_LITERS", 0.1, 0, 20000, 1, "l", h),
+                 lambda h: output_row("Kijuttatott", N("OUT_FCAL_L", ROW_W_INPUT, F_VALUE_N, decimals=1, scale=0.1),
+                                      "l", h),
+                 lambda h: output_row("Eredmény", N("OUT_FCAL_PPL", ROW_W_INPUT, F_VALUE_N, decimals=2, scale=0.01),
+                                      "imp/l", h)]
+    elif pid == "tank":
+        extra = [lambda h: output_row("Tartályszint", N("OUT_TANK2", ROW_W_INPUT, F_VALUE_N), "l", h),
+                 lambda h: custom_row("Új tartályszint", "VT_IN_TANK_NEW", 1, 0, 20000, 0, "l", h),
+                 lambda h: [(P.bar(18001, 400, h - 12, BLUE, 100, 0, True, "BAR_TANK2"), 40, 6)]]
+    elif pid == "geometry":
+        extra = [lambda h: output_row("TC kapcsolat", P.obj_ptr(27033, STR_TC_OFF, "OP_TC_STATE"), "", h, x=200)]
+    elif pid == "diag":
+        extra = [lambda h: section_heading("KIMENETEK (szimulált, nincs bekötve)", h),
+                 lambda h: output_row("Fõelzáró", P.obj_ptr(27034, STR_NO, "OP_DIAG_MAIN"), "", h),
+                 lambda h: output_row("Szakasz kimenetek", N("OUT_DIAG_SECBITS", ROW_W_INPUT, F_VALUE_N), "bit", h),
+                 lambda h: output_row("Szabályzó PWM", N("OUT_DIAG_PWM", ROW_W_INPUT, F_VALUE_N, decimals=1,
+                                                         scale=0.1), "%", h),
+                 lambda h: output_row("Szabályzó irány", P.obj_ptr(27035, STR_DIR_MORE, "OP_DIAG_DIR"), "", h),
+                 lambda h: output_row("Szelep helyzet (becsült)", N("OUT_DIAG_POS", ROW_W_INPUT, F_VALUE_N), "%", h),
+                 lambda h: output_row("Átfolyásmérõ", N("OUT_DIAG_FLOWHZ", ROW_W_INPUT, F_VALUE_N, decimals=1,
+                                                        scale=0.1), "Hz", h),
+                 lambda h: output_row("Kerékszenzor", N("OUT_DIAG_WHEELHZ", ROW_W_INPUT, F_VALUE_N, decimals=1,
+                                                        scale=0.1), "Hz", h)]
+    nrows = len(params) + len(extra)
+    h = max(32, min(44, (MASK - 46) // max(1, nrows)))
+    kids = title_bar(title)
+    y = 44
+    for p in params:
+        row = param_row(p, param_index[p.key], h)
+        if pid == "sections_w":
+            c = P.container(3060 + p.array_index, MASK, h, row, hidden=p.array_index >= 3,
+                            name=f"CONT_SECW{p.array_index + 1}")
+            SECW_ROWS.append(c)
+            kids.append((c, 0, y))
+        else:
+            kids += [(cid, x, y + yy) for cid, x, yy in row]
+        y += h
+    for fn in extra:
+        kids += [(cid, x, y + yy) for cid, x, yy in fn(h)]
+        y += h
+    assert y <= MASK + 2, (pid, y)
+    PAGE_MASK[pid] = P.data_mask(1040 + page_no, PAGE_SK.get(pid, SK_BACK), kids, name="DM_PAGE_" + pid.upper())
+
+# ================================================================== RIASZTÁS (1100)
+alarm_kids = [(PIC["al_alarm"], 192, 40),
+              (P.obj_ptr(27040, STR_ALARM_BIG[0], "OP_ALARM_TEXT"), 20, 180),
+              (S("Nyugtázás: pipa gomb", 440, 24, F_LABEL), 20, 300)]
+DM_ALARM = P.alarm_mask(1100, SK_ALARM, alarm_kids, name="AM_ALARM")
+
+# ================================================================== WORKING SET
+P.working_set(0, DM_MAIN, [(PIC["logo"], 0, 0)])
+P.names["WORKING_SET"] = 0
+
+
+# ------------------------------------------------------------------ C++ fejléc
+def pool_version(data: bytes) -> str:
+    """7 karakteres verziócímke a pool tartalmából: ha bármi változik, a VT nem a régi tárolt
+    poolt tölti be (a korábbi tesztekben ez okozott "régi képernyőt")."""
+    import zlib
+    return "SP" + format(zlib.crc32(data) & 0xFFFFF, "05X")
+
+
+def header_text(pool_bytes: bytes) -> str:
+    lines = ["// GENERÁLT FÁJL – ne szerkeszd kézzel! Forrás: tools/pool/generate_pool.py",
+             "#pragma once", "#include <cstdint>", "", "namespace vt {",
+             f"constexpr std::uint32_t DESIGN_MASK_PX = {MASK};",
+             f"constexpr std::uint32_t DESIGN_SOFTKEY_PX = {SOFTKEY};",
+             f"constexpr std::uint32_t POOL_SIZE = {len(pool_bytes)};",
+             f'constexpr const char *POOL_VERSION = "{pool_version(pool_bytes)}"; // a VT ez alapján cache-el',
+             f"constexpr std::uint16_t VT_INPUT_BASE = {VT_INPUT_BASE};",
+             f"constexpr int BOOM_X0 = {BOOM_X0}, BOOM_W = {BOOM_W}, SEC_Y = {SEC_Y}, SEC_H = {SEC_H}, "
+             f"DROP_Y = {DROP_Y};", ""]
+    for name, ident in sorted(P.names.items(), key=lambda kv: kv[1]):
+        lines.append(f"constexpr std::uint16_t {name} = {ident};")
+    lines.append("")
+    arrays = {
+        "CONT_SEC": SEC_CONT, "RECT_SEC": SEC_RECT, "OUT_SECNUM": SEC_NUM, "CONT_DROP": DROP_CONT, "FL_SEC": FL_SEC,
+        "CONT_SECROW": SECROW, "CONT_SECW": SECW_ROWS, "K_SEC": K_SEC, "SK_SECTIONS": SK_SECTIONS,
+        "STR_ALARM": STR_ALARM, "STR_ALARMBIG": STR_ALARM_BIG, "STR_CAL": CAL_STATE,
+    }
+    for aname, ids in arrays.items():
+        lines.append(f"constexpr std::uint16_t {aname}[{len(ids)}] = {{{', '.join(map(str, ids))}}};")
+    lines.append("")
+    lines.append("struct PageInfo { const char *id; std::uint16_t mask; std::uint16_t button; std::uint16_t key; };")
+    lines.append(f"constexpr PageInfo PAGES[{len(pd.VT_PAGES)}] = {{")
+    for pid, _ in pd.VT_PAGES:
+        lines.append(f'    {{"{pid}", {PAGE_MASK[pid]}, {BTN[pid]}, {K_PAGE[pid]}}},')
+    lines.append("};")
+    lines.append(f"constexpr std::uint16_t BTN_PAGE_INFO = {BTN['info']};")
+    lines.append("")
+    lines.append("// Egyedi (nem paraméter) beviteli mezők: id, lépés, min, max")
+    lines.append("struct CustomInput { std::uint16_t id; float step, min, max; };")
+    for name, (ident, step, vmin, vmax, dec) in CUSTOM_INPUTS.items():
+        lines.append(f"constexpr CustomInput {name}_DEF = {{{ident}, {float(step)!r}f, {float(vmin)!r}f, {float(vmax)!r}f}};")
+    lines += ["} // namespace vt", ""]
+    return "\n".join(lines)
+
+
+def main():
+    data = P.binary()
+    hdr = header_text(data)
+    if "--check" in sys.argv:
+        ok = OUT_IOP.exists() and OUT_IOP.read_bytes() == data and OUT_HPP.exists() and \
+            OUT_HPP.read_text(encoding="utf-8") == hdr
+        print("object pool naprakész" if ok else "object_pool.iop / vt_ids.hpp ELAVULT – futtasd: "
+              "python tools/pool/generate_pool.py", file=sys.stdout if ok else sys.stderr)
+        return 0 if ok else 1
+    OUT_IOP.parent.mkdir(parents=True, exist_ok=True)
+    OUT_IOP.write_bytes(data)
+    OUT_HPP.write_text(hdr, encoding="utf-8")
+    pics = sum(1 for o in P.objs.values() if o.type == T_PIC)
+    print(f"Object pool: {len(P.objs)} objektum ({pics} kép), {len(data)} bájt → {OUT_IOP.relative_to(ROOT)}")
+    if "--preview" in sys.argv:
+        import preview
+        preview.render_all(P, PREVIEW_DIR)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

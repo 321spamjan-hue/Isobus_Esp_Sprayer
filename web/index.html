@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Permetező vezérlő</title>
+<style>
+:root{
+  --bg:#0f1419;--panel:#18212b;--panel2:#1f2a36;--line:#2e3c4b;--text:#e8eef4;--muted:#93a4b5;
+  --accent:#3b9eff;--ok:#36c275;--warn:#f2b632;--bad:#ff5c5c;--water:#2f8cff;--off:#5a6877;
+  --radius:14px;--gap:12px;color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:rgba(15,20,25,.94);backdrop-filter:blur(6px);
+  border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.2px}
+header .sub{color:var(--muted);font-size:12px}
+.pill{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:#2b6a49}.pill.bad{color:var(--bad);border-color:#7a3434}.pill.warn{color:var(--warn);border-color:#7a6224}
+.spacer{flex:1}
+main{max-width:1100px;margin:0 auto;padding:14px 16px}
+.tab{display:none}.tab.active{display:block}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:6;background:#121a22;border-top:1px solid var(--line);
+  display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;border:0;color:var(--muted);padding:9px 2px 8px;font-size:11.5px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+nav button svg{width:22px;height:22px}
+nav button.active{color:var(--accent)}
+.grid{display:grid;gap:var(--gap)}
+@media(min-width:760px){.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.card h2{font-size:14px;margin:0 0 10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.6px}
+.big{font-size:44px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.mid{font-size:26px;font-weight:650;font-variant-numeric:tabular-nums}
+.unit{font-size:14px;color:var(--muted);font-weight:500;margin-left:4px}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.kv:last-child{border-bottom:0}.kv span:first-child{color:var(--muted)}
+.kv b{font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
+.stat{display:flex;flex-direction:column;gap:4px}
+.stat small{color:var(--muted)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:12px;padding:12px 16px;
+  font-size:15px;font-weight:600;cursor:pointer;min-height:48px;touch-action:manipulation}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.go{background:#1f7a4a;border-color:#2a9d60}
+.btn.stop{background:#8a2a2a;border-color:#b33a3a}
+.btn.ghost{background:transparent}
+.btn.wide{flex:1}
+.btn:disabled{opacity:.4}
+.master{font-size:20px;min-height:64px}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{flex:1;background:var(--panel2);border:0;color:var(--muted);padding:12px 6px;font-weight:600;font-size:14px;cursor:pointer}
+.seg button.on{background:var(--accent);color:#fff}
+.boom{display:flex;gap:4px;margin:8px 0 2px}
+.sec{flex:1;min-width:0;border-radius:8px;padding:10px 0 8px;text-align:center;font-weight:700;cursor:pointer;
+  border:2px solid transparent;background:var(--off);color:#dfe7ee;user-select:none;position:relative}
+.sec small{display:block;font-weight:500;font-size:11px;opacity:.85}
+.sec.spray{background:var(--water)}
+.sec.ready{background:#47586a}
+.sec.closed{background:#a33}
+.sec.off{background:#26313c;color:#7d8c9b;border-color:#3a4857}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.tank{height:14px;background:#26313c;border-radius:8px;overflow:hidden;margin:8px 0}
+.tank div{height:100%;background:linear-gradient(90deg,#2f8cff,#5fb0ff);width:0;transition:width .4s}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.badge{font-size:12px;font-weight:600;padding:4px 8px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
+.badge.ok{color:#bff5d6;background:#1c4a33;border-color:#2b6a49}
+.badge.warn{color:#ffe7a6;background:#4d3e14;border-color:#7a6224}
+.badge.bad{color:#ffd0d0;background:#5a1f1f;border-color:#7a3434}
+.badge.info{color:#cfe5ff;background:#1c3550;border-color:#2b507a}
+.alarm{display:none;background:#5a1f1f;border:1px solid #a33;border-radius:var(--radius);padding:12px 14px;margin-bottom:12px;align-items:center;gap:12px}
+.alarm.show{display:flex}
+.alarm b{flex:1}
+.dev{height:8px;background:#26313c;border-radius:6px;position:relative;margin-top:8px}
+.dev i{position:absolute;top:-3px;width:3px;height:14px;background:var(--text);left:50%;transition:left .4s}
+.dev:before{content:"";position:absolute;left:45%;right:45%;top:0;bottom:0;background:#2b6a49;border-radius:6px}
+details.group{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:10px;overflow:hidden}
+details.group summary{list-style:none;cursor:pointer;padding:14px 16px;display:flex;align-items:center;gap:10px;font-weight:650}
+details.group summary::-webkit-details-marker{display:none}
+details.group summary .chev{margin-left:auto;transition:transform .2s;color:var(--muted)}
+details.group[open] summary .chev{transform:rotate(90deg)}
+details.group .body{padding:0 16px 14px}
+.field{display:grid;grid-template-columns:1fr 150px;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.field label{font-size:14px}
+.field .help{grid-column:1/-1;color:var(--muted);font-size:12.5px;margin-top:-4px}
+.inp{display:flex;align-items:center;background:#0d1318;border:1px solid var(--line);border-radius:10px;padding:0 10px;min-height:42px}
+.inp input,.inp select{flex:1;min-width:0;background:transparent;border:0;color:var(--text);font-size:15px;padding:9px 0;outline:none;text-align:right;font-variant-numeric:tabular-nums}
+.inp select{text-align:left}
+.inp select option{background:#18212b}
+.inp .u{color:var(--muted);font-size:12px;margin-left:6px;white-space:nowrap}
+.inp.saved{border-color:#2b9d60}.inp.err{border-color:var(--bad)}
+@media(max-width:420px){.field{grid-template-columns:1fr 132px}}
+.steps{counter-reset:s;display:grid;gap:10px}
+.step{display:flex;gap:12px;align-items:flex-start}
+.step:before{counter-increment:s;content:counter(s);flex:0 0 26px;height:26px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--muted)}
+.step.done:before{background:#1f7a4a;color:#fff;border-color:#2a9d60}
+.step.now:before{background:var(--accent);color:#fff;border-color:var(--accent)}
+.result{font-size:22px;font-weight:700}
+.muted{color:var(--muted)}
+.note{font-size:13px;color:var(--muted);margin:6px 0 0}
+pre.log{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.55 ui-monospace,Menlo,Consolas,monospace;max-height:340px;overflow:auto;background:#0d1318;border-radius:10px;padding:10px;margin:0}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#24303c;border:1px solid var(--line);padding:10px 14px;border-radius:10px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;max-width:90vw}
+.toast.show{opacity:1}
+input[type=file]{color:var(--muted);max-width:100%}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Folyadékkijuttató</h1><div class="sub" id="hdrSub">ISOBUS vezérlő</div></div>
+  <div class="spacer"></div>
+  <span class="pill" id="pillVt">VT</span>
+  <span class="pill" id="pillTc">TC</span>
+</header>
+
+<main>
+<!-- ============================ MUNKA ============================ -->
+<section class="tab active" id="tab-work">
+  <div class="alarm" id="alarmBox"><b id="alarmText">Riasztás</b><button class="btn" onclick="cmd('ack')">Nyugtázás</button></div>
+  <div class="grid g3">
+    <div class="card">
+      <h2>Kijuttatás</h2>
+      <div><span class="big" id="actRate">–</span><span class="unit">l/ha</span></div>
+      <div class="row muted" style="margin-top:6px">Cél: <b id="tgtRate" style="color:var(--text)">–</b> l/ha
+        <span id="rateOffset" class="badge">0%</span> <span id="rateSrc" class="badge info">KÉZI</span></div>
+      <div class="dev" title="Eltérés a céltól (±10% a zöld sáv)"><i id="devMark"></i></div>
+    </div>
+    <div class="card">
+      <h2>Sebesség</h2>
+      <div><span class="big" id="speed">–</span><span class="unit">km/h</span></div>
+      <div class="muted" style="margin-top:6px" id="speedSrc">–</div>
+    </div>
+    <div class="card">
+      <h2>Átfolyás</h2>
+      <div><span class="big" id="flow">–</span><span class="unit">l/min</span></div>
+      <div class="muted" style="margin-top:6px">Cél: <b id="tgtFlow" style="color:var(--text)">–</b> l/min · PWM <b id="pwm" style="color:var(--text)">–</b>%</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:var(--gap)">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Szórókeret</h2>
+      <div class="badges"><span class="badge" id="bMain">Főelzáró</span><span class="badge" id="bSec">TC-SEC</span><span class="badge" id="bMode">AUTO</span><span class="badge" id="bSim" style="display:none">SZIMULÁCIÓ</span></div></div>
+    <div class="boom" id="boom"></div>
+    <div class="legend"><span><i style="background:var(--water)"></i>permetez</span><span><i style="background:#47586a"></i>kész (főelzáró zárva)</span><span><i style="background:#a33"></i>zárva</span><span><i style="background:#26313c;border:1px solid #3a4857"></i>kikapcsolva</span></div>
+    <div class="row muted" style="margin-top:8px;font-size:13px">Állapot: <b id="block" style="color:var(--text)">–</b> · Bekapcsolt szélesség <b id="activeW" style="color:var(--text)">–</b> m<span id="retWrap"> · Visszavezetve <b id="returned" style="color:var(--text)">–</b> l/min</span></div>
+  </div>
+
+  <div class="grid g2" style="margin-top:var(--gap)">
+    <div class="card">
+      <h2>Kezelés</h2>
+      <div class="grid" style="gap:10px">
+        <button class="btn master wide" id="btnMaster" onclick="cmd('master_toggle')">FŐKAPCSOLÓ</button>
+        <div class="seg"><button id="segAuto" onclick="cmd('auto',1)">AUTO</button><button id="segMan" onclick="cmd('auto',0)">KÉZI</button></div>
+        <div class="row">
+          <button class="btn wide" id="btnMinus" onclick="plusMinus(-1)">−</button>
+          <button class="btn wide ghost" id="btnReset" onclick="cmd('rate_reset')">100%</button>
+          <button class="btn wide" id="btnPlus" onclick="plusMinus(1)">+</button>
+        </div>
+        <div class="note" id="pmNote">AUTO módban a +/− az előírt értéket lépteti, KÉZI módban a szabályzót mozgatja.</div>
+        <div class="seg" id="presetSeg"><button onclick="cmd('preset',0)">1. érték</button><button onclick="cmd('preset',1)">2. érték</button><button onclick="cmd('preset',2)">3. érték</button></div>
+        <div class="row"><button class="btn wide" onclick="cmd('all_sections',1)">Minden szakasz BE</button><button class="btn wide" onclick="cmd('all_sections',0)">Minden KI</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Tartály</h2>
+      <div><span class="mid" id="tankL">–</span><span class="unit">l</span> <span class="muted" id="tankPct"></span></div>
+      <div class="tank"><div id="tankBar"></div></div>
+      <div class="kv"><span>Hátralévő terület</span><b id="remHa">–</b></div>
+      <div class="kv"><span>Hátralévő út</span><b id="remKm">–</b></div>
+      <div class="kv"><span>Napi terület / mennyiség</span><b id="dayShort">–</b></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ BEÁLLÍTÁSOK ============================ -->
+<section class="tab" id="tab-settings">
+  <p class="note" style="margin:0 0 12px">A módosítás azonnal érvényes és 2 másodperc múlva tartósan mentődik. A Wi-Fi jelszó újraindítás után él.</p>
+  <div id="groups">Betöltés…</div>
+</section>
+
+<!-- ============================ KALIBRÁLÁS ============================ -->
+<section class="tab" id="tab-cal">
+  <div class="grid g2">
+    <div class="card">
+      <h2>Átfolyásmérő – tartály mérlegeléssel</h2>
+      <div class="steps" id="fcSteps">
+        <div class="step" data-s="0"><div>Töltsd fel a tartályt tiszta vízzel, és <b>mérlegeld</b>. Írd be a tömeget lent (előtte).</div></div>
+        <div class="step" data-s="1"><div>Indítsd a mérést, kapcsold be a főkapcsolót és minden szakaszt. Kalibrálás közben álló helyzetben is kijuttat.</div></div>
+        <div class="step" data-s="2"><div>Juttass ki néhány száz litert (ne ürítsd ki teljesen), majd állítsd le a mérést.</div></div>
+        <div class="step" data-s="3"><div>Mérlegeld újra, írd be (utána) – vagy közvetlenül a kijuttatott litert –, majd mentsd.</div></div>
+      </div>
+      <div class="row" style="margin:12px 0">
+        <button class="btn go wide" onclick="cmd('flow_cal_start')">Mérés indítása</button>
+        <button class="btn stop wide" onclick="cmd('flow_cal_stop')">Leállítás</button>
+      </div>
+      <div class="kv"><span>Állapot</span><b id="fcState">–</b></div>
+      <div class="kv"><span>Számolt impulzus</span><b id="fcPulses">–</b></div>
+      <div class="field"><label>Tömeg előtte</label><div class="inp"><input id="fcBefore" type="number" step="0.1" inputmode="decimal" onchange="cmd('flow_cal_before',+this.value)"><span class="u">kg</span></div></div>
+      <div class="field"><label>Tömeg utána</label><div class="inp"><input id="fcAfter" type="number" step="0.1" inputmode="decimal" onchange="cmd('flow_cal_after',+this.value)"><span class="u">kg</span></div></div>
+      <div class="field"><label>vagy kijuttatott víz</label><div class="inp"><input id="fcLiters" type="number" step="0.1" inputmode="decimal" onchange="cmd('flow_cal_liters',+this.value)"><span class="u">l</span></div></div>
+      <div class="kv"><span>Kijuttatott mennyiség</span><b id="fcL">–</b></div>
+      <div class="kv"><span>Eredmény</span><b class="result" id="fcPpl">–</b></div>
+      <div class="note" id="fcErr"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary wide" onclick="cmd('flow_cal_save').then(r=>r&&toast('Imp/liter elmentve'))">Mentés</button>
+        <button class="btn wide" onclick="cmd('flow_cal_cancel')">Mégse</button>
+      </div>
+      <p class="note">Aktuális érték: <b id="fcCur">–</b> imp/l · sűrűség <b id="fcDens">–</b> kg/l (a Beállítások → Átfolyásmérő alatt módosítható; víznél 1,00).</p>
+    </div>
+
+    <div class="card">
+      <h2>Kerékszenzor – 100 méteres mérés</h2>
+      <div class="steps" id="wcSteps">
+        <div class="step" data-s="0"><div>Jelölj ki egy pontosan lemért szakaszt (alapból 100 m) a táblán, állj az elejére.</div></div>
+        <div class="step" data-s="1"><div>Indítsd a mérést, és haladj végig a szakaszon.</div></div>
+        <div class="step" data-s="2"><div>A végén állítsd le. Az impulzusszám szükség esetén kézzel javítható, majd mentsd.</div></div>
+      </div>
+      <div class="row" style="margin:12px 0">
+        <button class="btn go wide" onclick="cmd('wheel_cal_start')">Mérés indítása</button>
+        <button class="btn stop wide" onclick="cmd('wheel_cal_stop')">Leállítás</button>
+      </div>
+      <div class="kv"><span>Állapot</span><b id="wcState">–</b></div>
+      <div class="field"><label>Mért távolság</label><div class="inp"><input id="wcDist" type="number" step="1" inputmode="decimal" onchange="cmd('wheel_cal_distance',+this.value)"><span class="u">m</span></div></div>
+      <div class="field"><label>Számolt impulzus</label><div class="inp"><input id="wcPulses" type="number" step="1" inputmode="numeric" onchange="cmd('wheel_cal_pulses',+this.value)"><span class="u">imp</span></div></div>
+      <div class="kv"><span>Eredmény</span><b class="result" id="wcPpm">–</b></div>
+      <div class="note" id="wcErr"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary wide" onclick="cmd('wheel_cal_save').then(r=>r&&toast('Imp/100 m elmentve'))">Mentés</button>
+        <button class="btn wide" onclick="cmd('wheel_cal_cancel')">Mégse</button>
+      </div>
+      <p class="note">Aktuális érték: <b id="wcCur">–</b> imp/100 m · Sebességforrás: <b id="wcSrc">–</b></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ TARTÁLY / SZÁMLÁLÓK ============================ -->
+<section class="tab" id="tab-tank">
+  <div class="grid g2">
+    <div class="card">
+      <h2>Tartály</h2>
+      <div><span class="big" id="tankL2">–</span><span class="unit">l</span></div>
+      <div class="tank"><div id="tankBar2"></div></div>
+      <div class="field"><label>Új tartályszint</label><div class="inp"><input id="tankNew" type="number" step="1" inputmode="numeric"><span class="u">l</span></div></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn primary wide" onclick="cmd('tank_set',+$('tankNew').value)">Beállít</button>
+        <button class="btn wide" onclick="cmd('tank_full')">Tele</button>
+        <button class="btn wide" onclick="cmd('tank_set',0)">Üres</button>
+      </div>
+      <div class="field"><label>Hozzáadott mennyiség</label><div class="inp"><input id="tankAdd" type="number" step="1" inputmode="numeric"><span class="u">l</span></div></div>
+      <div class="row"><button class="btn wide" onclick="cmd('tank_add',+$('tankAdd').value)">Hozzáad</button></div>
+    </div>
+    <div class="card">
+      <h2>Számlálók</h2>
+      <table style="width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums">
+        <thead><tr class="muted" style="text-align:right"><th style="text-align:left;font-weight:500"></th><th style="font-weight:500">Napi</th><th style="font-weight:500">Összes</th></tr></thead>
+        <tbody id="counters"></tbody>
+      </table>
+      <div class="row" style="margin-top:12px"><button class="btn wide" onclick="if(confirm('Napi számláló törlése?'))cmd('reset_day')">Napi számláló törlése</button></div>
+      <p class="note">Az összesítő számláló nem törölhető (a Task Controller dokumentáció is ezt használja).</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ RENDSZER ============================ -->
+<section class="tab" id="tab-system">
+  <div class="grid g2">
+    <div class="card"><h2>ISOBUS</h2><div id="isoInfo"></div></div>
+    <div class="card"><h2>Kimenetek (szimulált – nincs bekötve)</h2><div id="outInfo"></div></div>
+    <div class="card"><h2>Hardver</h2><div id="hwInfo"></div></div>
+    <div class="card">
+      <h2>Beállítások mentése / visszatöltése</h2>
+      <div class="row"><a class="btn" href="/api/config?download=1" download="permetezo-beallitasok.json" style="text-decoration:none;display:inline-flex;align-items:center">Exportálás (JSON)</a></div>
+      <p class="note">Importálás: válaszd ki a korábban exportált fájlt.</p>
+      <input type="file" id="importFile" accept=".json,application/json"><button class="btn" onclick="importConfig()">Importálás</button>
+    </div>
+    <div class="card">
+      <h2>Firmware frissítés (OTA)</h2>
+      <p class="note">Csak az <b>…_OTA.bin</b> fájl! A FULL_0x0.bin csak USB-s első telepítéshez való. Frissítés előtt kapcsold KI a főkapcsolót.</p>
+      <input type="file" id="otaFile" accept=".bin,application/octet-stream">
+      <div class="row" style="margin-top:8px"><button class="btn primary" id="otaBtn" onclick="ota()">Feltöltés</button></div>
+      <p class="note" id="otaMsg"></p>
+    </div>
+    <div class="card">
+      <h2>Karbantartás</h2>
+      <div class="row">
+        <button class="btn" onclick="if(confirm('Újraindítod a vezérlőt?'))post('/api/restart',{})">Újraindítás</button>
+        <button class="btn stop" onclick="if(confirm('Minden beállítás visszaáll alapra (a számlálók megmaradnak). Folytatod?'))post('/api/factory',{})">Gyári beállítások</button>
+      </div>
+      <p class="note" id="fwInfo"></p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:var(--gap)">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Eseménynapló</h2><a class="btn" href="/api/log.txt" style="text-decoration:none">Letöltés</a></div>
+    <pre class="log" id="log" style="margin-top:10px">–</pre>
+  </div>
+</section>
+</main>
+
+<nav id="nav">
+  <button data-tab="work" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/></svg>Munka</button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Beállítások</button>
+  <button data-tab="cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Kalibrálás</button>
+  <button data-tab="tank"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M5 13h14"/></svg>Tartály</button>
+  <button data-tab="system"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Rendszer</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(v,d=0)=>v==null||isNaN(v)?'–':Number(v).toLocaleString('hu-HU',{minimumFractionDigits:d,maximumFractionDigits:d});
+let S=null, CFG={}, SCHEMA=null, activeTab='work', busy=false;
+
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2200)}
+async function getJSON(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
+async function post(u,body){
+  try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const j=await r.json().catch(()=>({ok:r.ok}));if(!r.ok||j.ok===false){toast(j.error||('Hiba: HTTP '+r.status));return null}return j}
+  catch(e){toast('Kapcsolati hiba');return null}}
+async function cmd(c,v=0){const r=await post('/api/cmd',{cmd:c,value:v});refresh();return r}
+function plusMinus(d){if(!S)return;cmd(S.status.auto?'rate_step':'manual_step',d)}
+
+// ---------------------------------------------------------------- navigáció
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{
+  activeTab=b.dataset.tab;document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.id==='tab-'+activeTab));
+  if(activeTab==='settings')loadConfig();if(activeTab==='system')loadLog();window.scrollTo(0,0);refresh()});
+
+// ---------------------------------------------------------------- beállítások (séma alapján)
+async function loadSchema(){SCHEMA=await getJSON('/api/schema');await loadConfig();buildGroups()}
+async function loadConfig(){try{CFG=await getJSON('/api/config');fillInputs()}catch(e){}}
+const GROUP_ICON={rate:'💧',machine:'🚜',regulator:'🎛️',speed:'⏱️',flow:'🔁',tank:'🛢️',tc:'🛰️',sim:'🧪',system:'⚙️'};
+function buildGroups(){
+  const box=$('groups');box.innerHTML='';
+  for(const g of SCHEMA.groups){
+    const d=document.createElement('details');d.className='group';d.dataset.group=g.id;
+    if(g.id==='rate')d.open=true;
+    d.innerHTML=`<summary><span>${GROUP_ICON[g.icon]||GROUP_ICON[g.id]||'•'}</span><span>${esc(g.label)}</span><span class="chev">›</span></summary><div class="body"></div>`;
+    const body=d.querySelector('.body');
+    for(const p of SCHEMA.params.filter(p=>p.group===g.id)){body.appendChild(fieldFor(p))}
+    if(g.id==='machine'){
+      const x=document.createElement('div');x.className='row';x.style.marginTop='10px';
+      x.innerHTML='<span class="muted" style="flex:1">Szakaszok összege: <b id="secSum">–</b></span><button class="btn" onclick="cmd(\'equalize\').then(loadConfig)">Egyenlő osztás</button>';
+      body.appendChild(x)}
+    box.appendChild(d)}
+  fillInputs()}
+function fieldFor(p){
+  const f=document.createElement('div');f.className='field';f.dataset.key=p.key;
+  let ctl;
+  if(p.kind==='enum'||p.kind==='bool'){
+    ctl=`<select id="p_${p.key}">${p.options.map((o,i)=>`<option value="${i}">${esc(o)}</option>`).join('')}</select>`}
+  else if(p.kind==='str'){ctl=`<input id="p_${p.key}" type="text" maxlength="${p.max}" style="text-align:left">`}
+  else{ctl=`<input id="p_${p.key}" type="number" inputmode="decimal" step="${p.step}" min="${p.min}" max="${p.max}">`}
+  f.innerHTML=`<label for="p_${p.key}">${esc(p.label)}</label><div class="inp">${ctl}${p.unit?`<span class="u">${esc(p.unit)}</span>`:''}</div>`+
+    (p.help?`<div class="help">${esc(p.help)}</div>`:'');
+  const el=f.querySelector('input,select');
+  el.addEventListener('change',async()=>{
+    const wrap=el.parentElement;wrap.classList.remove('saved','err');
+    const value=p.kind==='str'?el.value:Number(el.value);
+    const r=await post('/api/param',{key:p.key,value});
+    if(r&&r.config){CFG=r.config;wrap.classList.add('saved');setTimeout(()=>wrap.classList.remove('saved'),1500);fillInputs(p.key)}
+    else{wrap.classList.add('err');fillInputs()}});
+  return f}
+function fillInputs(except){
+  if(!SCHEMA)return;
+  for(const p of SCHEMA.params){
+    const el=$('p_'+p.key);if(!el||p.key===except&&document.activeElement===el)continue;
+    if(document.activeElement===el)continue;
+    const v=CFG[p.key];if(v===undefined)continue;
+    el.value=p.kind==='str'?v:(p.kind==='enum'||p.kind==='bool'?String(Math.round(v)):Number(v).toFixed(p.decimals))}
+  // csak a használt szakaszszélességek látszanak
+  const n=Math.round(CFG.section_count||1);
+  for(let i=1;i<=12;i++){const f=document.querySelector(`.field[data-key="sec_w${i}"]`);if(f)f.style.display=i<=n?'':'none'}
+  const tm=Math.round(CFG.machine_type);const ha=document.querySelector('.field[data-key="hitch_axle_m"]');if(ha)ha.style.opacity=tm===3?1:.45;
+  if($('secSum')){let s=0;for(let i=1;i<=n;i++)s+=CFG['sec_w'+i]||0;const ok=Math.abs(s-CFG.width_m)<=0.015;
+    $('secSum').innerHTML=`${fmt(s,2)} m ${ok?'<span class="badge ok">rendben</span>':'<span class="badge bad">eltér a munkaszélességtől!</span>'}`}}
+
+// ---------------------------------------------------------------- élő állapot
+function secClass(st,i){const bit=1<<i,on=st.sec_on&bit,sel=st.sec_manual&bit;
+  if(on&&st.main_open)return'spray';if(on)return'ready';if(st.main_open||(sel&&st.master))return'closed';return'off'}
+function render(){
+  if(!S)return;const st=S.status;
+  // fejléc
+  const iso=S.isobus||{};
+  $('pillVt').textContent=iso.vt_connected?'VT kapcsolódva':'VT nincs';$('pillVt').className='pill '+(iso.vt_connected?'ok':'bad');
+  $('pillTc').textContent=iso.tc_connected?'TC kapcsolódva':'TC nincs';$('pillTc').className='pill '+(iso.tc_connected?'ok':(CFG.tc_enable===0?'':'warn'));
+  $('hdrSub').textContent=`${S.ssid||''} · ${S.fw||''}`;
+  // riasztás
+  const top=(st.alarm_list||[]).find(a=>a.new&&a.sev===2);
+  $('alarmBox').classList.toggle('show',!!top);if(top)$('alarmText').textContent='⚠ '+top.text;
+  // számok
+  $('actRate').textContent=fmt(st.actual_rate);$('tgtRate').textContent=fmt(st.target_rate);
+  $('rateOffset').textContent=(st.rate_offset>0?'+':'')+fmt(st.rate_offset)+'%';
+  $('rateOffset').className='badge '+(st.rate_offset?'warn':'');
+  $('rateSrc').textContent=st.rate_src==='TC'?'TC térkép':(fmt(st.preset+1)+'. érték');
+  const dev=st.target_rate>0&&st.main_open?Math.max(-50,Math.min(50,(st.actual_rate/st.target_rate-1)*100)):0;
+  $('devMark').style.left=(50+dev)+'%';
+  $('speed').textContent=fmt(st.speed,1);$('speedSrc').textContent=(st.speed_valid?st.speed_src:'Nincs sebességjel')+(st.speed_fallback?' (tartalék)':'');
+  $('flow').textContent=fmt(st.flow_lpm,1);$('tgtFlow').textContent=fmt(st.target_lpm,1);$('pwm').textContent=fmt(st.pwm);
+  // szórókeret
+  const boom=$('boom');const n=st.sections;
+  if(boom.children.length!==n){boom.innerHTML='';for(let i=0;i<n;i++){const d=document.createElement('div');d.className='sec';d.onclick=()=>cmd('section',i);boom.appendChild(d)}}
+  for(let i=0;i<n;i++){const d=boom.children[i];d.className='sec '+secClass(st,i);d.innerHTML=`${i+1}<small>${fmt(CFG['sec_w'+(i+1)],2)} m</small>`}
+  $('bMain').textContent=st.main_open?'Főelzáró NYITVA':'Főelzáró ZÁRVA';$('bMain').className='badge '+(st.main_open?'ok':'');
+  $('bSec').textContent=st.sec_auto?'TC-SEC aktív':'Szakasz kézi';$('bSec').className='badge '+(st.sec_auto?'info':'');
+  $('bMode').textContent=st.reg_hold?'Szabályzás áll':(st.auto?'AUTO':'KÉZI');$('bMode').className='badge '+(st.reg_hold?'warn':(st.auto?'ok':'warn'));
+  const sim=(st.alarm_list||[]).some(a=>a.code==='SIMULATION');$('bSim').style.display=sim?'':'none';$('bSim').className='badge info';
+  $('block').textContent=st.block+(st.reg_hold&&st.main_open?' (szabályzás áll)':'');
+  $('activeW').textContent=fmt(st.active_w,2);$('returned').textContent=fmt(st.returned_lpm,1);$('retWrap').style.display=Math.round(CFG.section_mode)===0?'':'none';
+  // kezelés
+  const m=$('btnMaster');m.textContent=st.master?'FŐKAPCSOLÓ: BE':'FŐKAPCSOLÓ: KI';m.className='btn master wide '+(st.master?'go':'stop');
+  $('segAuto').classList.toggle('on',st.auto);$('segMan').classList.toggle('on',!st.auto);
+  $('btnPlus').textContent=st.auto?'+ '+fmt(CFG.rate_step_pct)+'%':'+ nyit';$('btnMinus').textContent=st.auto?'− '+fmt(CFG.rate_step_pct)+'%':'− zár';
+  $('btnReset').disabled=!st.auto;
+  [...$('presetSeg').children].forEach((b,i)=>b.classList.toggle('on',i===st.preset));
+  // tartály
+  $('tankL').textContent=fmt(st.tank_l);$('tankPct').textContent=fmt(st.tank_pct)+'%';$('tankBar').style.width=Math.min(100,st.tank_pct)+'%';
+  $('remHa').textContent=fmt(st.remain_ha,2)+' ha';$('remKm').textContent=fmt(st.remain_km,2)+' km';
+  $('dayShort').textContent=`${fmt(st.day.ha,2)} ha / ${fmt(st.day.l)} l`;
+  $('tankL2').textContent=fmt(st.tank_l);$('tankBar2').style.width=Math.min(100,st.tank_pct)+'%';
+  const rows=[['Terület','ha',st.day.ha,st.total.ha,2],['Kijuttatva','l',st.day.l,st.total.l,0],['Megtett út','km',st.day.km,st.total.km,2],['Munkaidő','óra',st.day.h,st.total.h,1]];
+  $('counters').innerHTML=rows.map(r=>`<tr style="border-top:1px solid var(--line)"><td style="padding:8px 0" class="muted">${r[0]} <small>(${r[1]})</small></td><td style="text-align:right"><b>${fmt(r[2],r[4])}</b></td><td style="text-align:right"><b>${fmt(r[3],r[4])}</b></td></tr>`).join('');
+  // kalibrálás
+  const fc=st.flow_cal,wc=st.wheel_cal,names={Idle:'Indításra kész',Running:'Mérés folyamatban…',Stopped:'Leállítva – add meg a mennyiséget és mentsd'};
+  $('fcState').textContent=names[fc.state];$('fcPulses').textContent=fmt(fc.pulses);
+  setIfIdle('fcBefore',fc.before||'');setIfIdle('fcAfter',fc.after||'');setIfIdle('fcLiters',fc.liters_in||'');
+  $('fcL').textContent=fc.liters>0?fmt(fc.liters,1)+' l':'–';$('fcPpl').textContent=fc.ok?fmt(fc.ppl,2)+' imp/l':'–';
+  $('fcErr').textContent=fc.state==='Stopped'&&!fc.ok?fc.error:'';
+  $('fcCur').textContent=fmt(CFG.flow_ppl,2);$('fcDens').textContent=fmt(CFG.calib_density,2);
+  stepMark('fcSteps',fc.state==='Idle'?(fc.before>0?1:0):fc.state==='Running'?2:3);
+  $('wcState').textContent=names[wc.state];setIfIdle('wcDist',wc.distance);setIfIdle('wcPulses',wc.pulses);
+  $('wcPulses').disabled=wc.state!=='Stopped';
+  $('wcPpm').textContent=wc.ok?fmt(wc.ppm,1)+' imp/100 m':'–';$('wcErr').textContent=wc.state==='Stopped'&&!wc.ok?wc.error:'';
+  $('wcCur').textContent=fmt(CFG.wheel_ppm,1);$('wcSrc').textContent=st.speed_src;
+  stepMark('wcSteps',wc.state==='Idle'?0:wc.state==='Running'?1:2);
+  // rendszer
+  if(activeTab==='system'){
+    const kv=(a)=>a.map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><b>${v}</b></div>`).join('');
+    const yes=v=>v?'<span class="badge ok">igen</span>':'<span class="badge">nem</span>';
+    $('isoInfo').innerHTML=kv([['Címfoglalás',iso.claimed?`<span class="badge ok">0x${(iso.address>>>0).toString(16).toUpperCase().padStart(2,'0')}</span>`:yes(false)],
+      ['VT felismerve',yes(iso.vt_found)],['VT kapcsolat / pool',yes(iso.vt_connected)],
+      ['VT méret',iso.vt_connected?`${iso.vt_w}×${iso.vt_h} px, softkey ${iso.sk_w}×${iso.sk_h}`:'–'],
+      ['VT verzió / gombok',iso.vt_connected?`VT${iso.vt_version} · ${iso.phys_keys} fizikai, ${iso.virt_keys} virtuális`:'–'],
+      ['VT oldal',esc(iso.page)],['VT parancsok',`${fmt(iso.vt_sent)} küldve, ${fmt(iso.vt_failed)} sikertelen`],
+      ['TC felismerve',yes(iso.tc_found)],['TC kapcsolat',yes(iso.tc_connected)],['DDOP feltöltések',fmt(iso.ddop_uploads)]]);
+    const bits=[];for(let i=0;i<st.sections;i++)bits.push(`<span class="badge ${(st.out_sections>>i)&1?'ok':''}">${i+1}</span>`);
+    $('outInfo').innerHTML=kv([['Főelzáró',st.main_valve?'<span class="badge ok">kijuttatás</span>':'<span class="badge">visszakeringetés</span>'],
+      ['Szakaszszelepek',`<span class="badges">${bits.join('')}</span>`],['Szabályzó PWM',fmt(st.pwm,1)+' %'],
+      ['Irány (DIR)',(st.dir_more?'több':'kevesebb')+` · szint: ${st.dir_level?'H':'L'}`],['Szabályzó állapot',esc(st.reg_state)],
+      ['Becsült szelephelyzet',fmt(st.reg_pos)+' %'],['Eltérés',fmt(st.reg_err,1)+' %'],['Szimulált valós átfolyás',fmt(st.sim_flow,2)+' l/min']]);
+    const hw=S.hw||{};
+    $('hwInfo').innerHTML=kv([['Panel',esc(hw.board||'–')],['CAN',esc(hw.can_state||'–')+` · TEC ${hw.tec??'–'} / REC ${hw.rec??'–'}`],
+      ['Buszhibák',fmt(hw.bus_errors)],['Átfolyás impulzus (DI1)',fmt(hw.flow_total)+` · ${fmt(st.flow_hz,1)} Hz`],
+      ['Kerék impulzus (DI2)',fmt(hw.wheel_total)+` · ${fmt(st.wheel_hz,1)} Hz`],['Object pool',fmt(hw.pool)+' bájt'],
+      ['Szabad memória',hw.heap?`${fmt(hw.heap/1024)} kB (min ${fmt(hw.heap_min/1024)} kB)`:'–'],['Mentések',`${fmt(hw.saves)} beállítás, ${fmt(hw.saves_p)} számláló`],
+      ['Üzemidő',fmt(st.uptime/60)+' perc']]);
+    $('fwInfo').textContent=`Firmware: ${S.fw||'–'} · Wi-Fi: ${S.ssid||'–'}`}}
+function setIfIdle(id,v){const el=$(id);if(document.activeElement!==el)el.value=v}
+function stepMark(id,now){[...$(id).children].forEach((s,i)=>{s.classList.toggle('done',i<now);s.classList.toggle('now',i===now)})}
+
+async function refresh(){
+  if(busy)return;busy=true;
+  try{S=await getJSON('/api/state');render()}catch(e){$('pillVt').textContent='Nincs kapcsolat';$('pillVt').className='pill bad'}
+  finally{busy=false}}
+async function loadLog(){try{const l=await getJSON('/api/logs');$('log').textContent=l.map(e=>String(e.ms).padStart(9)+'  '+e.level.padEnd(5)+'  '+e.message).join('\n')||'Üres'}catch(e){$('log').textContent='A napló nem érhető el'}}
+async function importConfig(){const f=$('importFile').files[0];if(!f){toast('Válassz fájlt');return}
+  const text=await f.text();const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:text});
+  const j=await r.json().catch(()=>({}));toast(r.ok?`Importálva: ${j.applied} beállítás`:(j.error||'Hiba'));loadConfig()}
+async function ota(){const f=$('otaFile').files[0];if(!f){toast('Válassz OTA .bin fájlt');return}
+  if(!/\.bin$/i.test(f.name)||/FULL/i.test(f.name)){toast('Csak az OTA.bin tölthető fel');return}
+  if(!confirm(`Feltöltöd: ${f.name} (${fmt(f.size/1024)} kB)? Utána újraindul.`))return;
+  $('otaBtn').disabled=true;$('otaMsg').textContent='Feltöltés… ne kapcsold ki a tápot.';
+  try{const r=await fetch('/api/ota',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});
+    const j=await r.json().catch(()=>({}));$('otaMsg').textContent=r.ok?(j.message||'Kész'):(j.error||'Hiba')}
+  catch(e){$('otaMsg').textContent='Hiba: '+e.message}finally{$('otaBtn').disabled=false}}
+
+loadSchema().then(refresh).catch(()=>{$('groups').textContent='A beállítások nem tölthetők be.'});
+setInterval(()=>{if(document.hidden)return;if(['work','cal','system','tank'].includes(activeTab)||!S)refresh()},800);
+setInterval(()=>{if(activeTab==='system'&&!document.hidden)loadLog()},4000);
+setInterval(()=>{if(activeTab!=='settings')loadConfig()},5000);
+</script>
+</body>
+</html>

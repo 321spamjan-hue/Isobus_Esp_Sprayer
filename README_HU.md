@@ -1,0 +1,176 @@
+# Folyadékkijuttató ISOBUS vezérlő – ESP32-S3
+
+Saját ISOBUS munkagép-vezérlő (ECU) folyadékkijuttatóhoz/permetezőhöz, a vetőgép-monitor
+(`Isobus_Esp_Seeder`) alapjaira építve. A Müller (és más ISO 11783 VT3+) terminálon saját
+kezelőfelülettel jelenik meg, Task Controllerrel együttműködik, és Wi-Fi-n saját webes
+kezelőfelülete is van.
+
+> **Állapot: prototípus (v0.1.0).** A szoftver kész a próbapadi és terminálos tesztre, de a
+> **gépkimenetek (főelzáró, szakaszszelepek, szabályzó PWM/DIR) szándékosan nincsenek
+> fizikailag vezérelve** – a számított értékek a terminál „Szimuláció / teszt” oldalán és a weben
+> látszanak. Átfolyásmérő nélkül a beépített szimulátor állítja elő az impulzusokat.
+
+## Mit tud
+
+| Terület | Funkció |
+|---|---|
+| Kijuttatás | 3 előírt érték (l/ha), ±% léptetés, AUTO/KÉZI mód, „Permetezés ez alatt ki” és „Szabályzás ez alatt ki” sebességküszöb |
+| Szabályzás | **Motoros szabályzószelep (PWM + DIR)** vagy **arányos szelep hidromotoros szivattyúhoz (PWM)**; PWM min/max, felfutás/lefutás, tolerancia, szabályzási állandó, PWM frekvencia, DIR fordítás; opció: *a motoros szabályzó egyben a főelzáró* |
+| Szakaszolás | 1–12 szakasz, egyedi szélesség (alapból a munkaszélesség egyenlő osztása cm-re), **bypass-os** vagy **dinamikus** szakaszolás, főkapcsoló, egyenkénti BE/KI |
+| Átfolyásmérő | imp/liter kézzel vagy **tartály-mérlegeléses kalibrálással** (sűrűség-korrekcióval), mért l/min, tényleges l/ha |
+| Sebesség | kerékszenzor (imp/100 m, **100 m-es kalibrálás**), ISOBUS (föld/radar/GPS, traktor kerék, gép által választott, NMEA GPS), ISOBUS kiesésnél kerék tartalék, szimulált sebesség |
+| Tartály | tartályméret, feltöltés (tele / új szint / hozzáadás), fogyásjelzés, maradék riasztás, hátralévő ha és km |
+| Számlálók | napi (törölhető) és összesítő: terület, kijuttatott mennyiség, út, munkaidő |
+| Task Controller | **TC-BAS** (dokumentáció), **TC-SEC** (automatikus szakaszvezérlés, tehetetlenség BE/KI), **TC-GEO** (kijuttatási térkép előírt értéke); geometria: önjáró első/hátsó keret, függesztett, vontatott |
+| Kezelés | VT terminál (softkey + gombos menü + beviteli mezők) és Wi-Fi web (telefon/tablet), OTA frissítés |
+| Riasztások | nincs átfolyás, előírt érték nem tartható, nincs sebességjel, tartály alacsony/üres, szakaszszélesség-eltérés, TC kapcsolat megszakadt stb. |
+
+## A terminál képernyői
+
+A képek a generált object poolból készülnek (`docs/vt_preview/`), a jobb oldali oszlop a softkey-ek.
+
+| Főképernyő | Szakaszok | Beállítás menü |
+|---|---|---|
+| ![](docs/vt_preview/01_fokepernyo.png) | ![](docs/vt_preview/02_szakaszok.png) | ![](docs/vt_preview/04_menu.png) |
+
+**Főképernyő softkey-ek:** Főkapcsoló · AUTO/KÉZI · + · − · Szakaszok · Előírt érték 1/2/3 ·
+Számlálók · Beállítások. AUTO módban a +/− az előírt értéket lépteti (alapból ±10%), KÉZI módban
+a szabályzót mozgatja (nyomva tartva folyamatosan).
+
+**Szakaszok színei:** kék = permetez (csepp alatta) · szürke = kész, de a főelzáró zárva ·
+piros = zárva munka közben · fehér = kikapcsolva.
+
+A tervezési méret 480×480 (softkey 80×80). Más felbontású terminálnál (pl. 400×400) az
+AgIsoStack++ feltöltés előtt automatikusan átméretezi a poolt – ezt PC-s szimulációval
+400 és 480 px-re is ellenőrizzük. A pool verziócímkéje a tartalomból képződik, így a terminál
+nem tölt be régi, tárolt változatot.
+
+## Működési logika röviden
+
+**Cél-átfolyás:** `Q [l/min] = előírt érték [l/ha] × sebesség [km/h] × szélesség [m] / 600`
+
+* **Bypass-os szakaszolás:** a szélesség mindig a teljes munkaszélesség – csak a sebesség
+  változtatja a célt, a lekapcsolt szakasz a folyadékot visszavezeti.
+* **Dinamikus szakaszolás:** a szélesség a bekapcsolt szakaszok összege; szakasz lekapcsolásakor
+  a cél-átfolyás azonnal arányosan csökken.
+* **Mennyiség-elszámolás bypass-nál:** az átfolyásmérő a szakaszolók előtt van, ezért a rajta
+  átfolyó mennyiségből csak a bekapcsolt szélesség arányos része számít kijuttatottnak
+  (számlálók, tartályfogyás); a többi visszamegy a tartályba („Vissza (bypass)” kijelzés).
+* **Főelzáró:** nyitva, ha a főkapcsoló BE, van bekapcsolt szakasz, és a sebesség eléri a
+  „Permetezés ez alatt ki” értéket. Zárva minden folyadék visszakeringetésre kerül.
+* **Szabályzás ez alatt ki:** e sebesség alatt (de a permetezési küszöb felett) a szabályzó a
+  helyén marad, nem korrigál.
+* **Motoros szelep:** inkrementális impulzus–szünet szabályzás; a lépés nagysága a becsült
+  szelepállásból és a hibából adódik, a felfutási rámpát is figyelembe véve.
+  *Szabályzó = főelzáró* módban leállításkor végállásba fut (teljes visszakeringetés), indításkor
+  visszaáll az előző helyzetébe.
+* **Arányos szelep / hidromotor:** PI-jellegű szabályzás, sebességváltozásra előrecsatolással;
+  a beállt kitöltést megtanulja, a következő indításkor abból indul.
+* Bekapcsoláskor a főkapcsoló **mindig KI** – hiba vagy újraindulás nem indít kijuttatást.
+* A TC nem kapcsolhatja be a főkapcsolót; TC-SEC módban a kézi szakaszkapcsolás felülírja a TC-t.
+
+A részletes paraméterlista: [docs/PARAMETEREK_HU.md](docs/PARAMETEREK_HU.md).
+
+## Kalibrálás
+
+**Átfolyásmérő (tartály mérlegeléssel)** – VT: Beállítások → Átfolyásmérő, vagy web: Kalibrálás.
+1. Tartály feltöltése tiszta vízzel, mérlegelés → „Tömeg előtte”.
+2. *Start*, főkapcsoló és minden szakasz BE (kalibrálás közben álló helyzetben is kijuttat).
+3. Néhány száz liter kijuttatása (ne fogyjon ki), *Stop*.
+4. Újramérlegelés → „Tömeg utána” (vagy közvetlenül a liter), *Mentés*.
+   `imp/l = impulzus / (tömegkülönbség / sűrűség)` – víznél a sűrűség 1,00.
+
+**Kerékszenzor (100 m)** – VT: Beállítások → Sebesség. *Start* → végighaladás a kimért szakaszon →
+*Stop* → (szükség esetén az impulzusszám kézi javítása) → *Mentés*. A mérési távolság állítható.
+
+## Task Controller és geometria
+
+A DDOP a beállításokból automatikusan készül (eszköz → csatlakozó → szórókeret → tartály +
+szakaszok), és szakaszszám, szélesség, geometria vagy TC-opció változásakor magától újratöltődik.
+
+| Géptípus | Referenciapont (DRP) | Keret helye |
+|---|---|---|
+| Önjáró, első keret | a terminálban megadott referenciapont | előtte (+X) |
+| Önjáró, hátsó keret | a terminálban megadott referenciapont | mögötte (−X) |
+| Függesztett | hárompont-felfüggesztés | mögötte |
+| Vontatott | a gép tengelye; a vonópont előtte („Vonópont → tengely”) | a tengely mögött |
+
+A „Tehetetlenség BE/KI” (ms) a TC-SEC kapcsolási késleltetése: ha túl későn kapcsol, növeld.
+
+## Hardver
+
+Waveshare **ESP32-S3-ETH-8DI-8RO-C** (ESP32-S3-WROOM-1U-N16R8, izolált CAN). Részletek és
+bekötés: [docs/HARDVER_WAVESHARE_HU.md](docs/HARDVER_WAVESHARE_HU.md).
+
+| Jel | Panel | GPIO |
+|---|---|---|
+| CAN TX / RX | izolált CAN csatlakozó | 17 / 18 |
+| Átfolyásmérő | DI1 | 4 |
+| Kerékszenzor | DI2 | 5 |
+| Kimenetek | – | **nincsenek definiálva** (későbbi hardverrel) |
+
+## Telepítés
+
+### 1. Firmware fordítás (GitHub, saját gép nélkül)
+Minden `main` ágra küldéskor lefut az **Actions → „Firmware és tesztek”**. A sikeres futás alján
+az **Artifacts** részből letölthető a `PERMETEZO-firmware` csomag:
+* `PERMETEZO_WS8DI8RO_v010_FULL_0x0.bin` – első, USB-s telepítés **0x0 címre**
+* `PERMETEZO_WS8DI8RO_v010_OTA.bin` – későbbi frissítés a weben keresztül
+* `MANIFEST.json` – méretek, SHA256
+
+### 2. Első telepítés USB-n
+Chrome/Edge: <https://espressif.github.io/esptool-js/> → Connect → a **FULL_0x0.bin**, cím
+**0x0** → Program. (Szükség esetén BOOT gombot nyomva tartva RESET.) A FULL kép a partíciós
+táblát is írja: a korábbi (pl. vetőgépes) firmware és beállításai lecserélődnek.
+
+### 3. Wi-Fi és web
+Hálózat: `PERMETEZO-XXXX`, jelszó: `12345678` (a webes Beállítások → Rendszer alatt
+módosítható, újraindítás után él). Böngésző: **http://192.168.4.1**
+
+| Munka | Beállítások | Kalibrálás |
+|---|---|---|
+| Élő értékek, szórókeret (érintéssel kapcsolható szakaszok), főkapcsoló, AUTO/KÉZI, ±, tartály | Témakörönként csoportosítva, minden paraméter, azonnali mentés | Lépésenkénti varázsló mindkét kalibráláshoz |
+
+A *Tartály* fülön a feltöltés és a számlálók, a *Rendszer* fülön az ISOBUS-diagnosztika
+(VT mérete, TC állapot), a szimulált kimenetek, beállítás-export/import, **OTA frissítés**,
+eseménynapló található. OTA-t csak kikapcsolt főkapcsolóval enged.
+
+### 4. Első terminálteszt
+Lásd: [docs/TESZTELES_HU.md](docs/TESZTELES_HU.md).
+
+## Fejlesztés
+
+```
+tools/params_def.py        ← minden paraméter egy helyen (C++ tábla, VT oldalak, web, doksi ebből)
+tools/gen_params.py        → include/sprayer/params_gen.hpp, docs/PARAMETEREK_HU.md
+tools/pool/icons.py        → assets/icons/*.png  (cserélhetők saját rajzra, azonos méretben)
+tools/pool/generate_pool.py → generated/object_pool.iop, include/sprayer/vt_ids.hpp, docs/vt_preview/
+src/core/                  vezérlőmag (hordozható C++, hardver és ISOBUS nélkül)
+src/app/                   ISOBUS réteg (VT, TC/DDOP, sebesség) + web API – AgIsoStack++
+src/esp/                   ESP32 platform (CAN, impulzusbemenetek, NVS, Wi-Fi/web/OTA)
+web/index.html             webes felület (a firmware-be ágyazva)
+host/                      PC-s fordítás: unit tesztek, pool ellenőrzés, ISOBUS szimuláció, web demó
+```
+
+Paraméter vagy képernyő módosítása után: `python tools/gen_params.py` és
+`python tools/pool/generate_pool.py --preview` (pillow + numpy kell). A CI ellenőrzi, hogy a
+generált fájlok naprakészek.
+
+**PC-s tesztek** (Linux/macOS/WSL):
+```
+cmake -S host -B build-host && cmake --build build-host -j
+ctest --test-dir build-host --output-on-failure
+```
+* `test_core` – a vezérlőmag unit tesztjei (szabályzás szimulált gépen, szakaszolás, kalibrálás…)
+* `iop_check` – az object pool ellenőrzése az AgIsoStack++ VT-szerver parserével
+* `isobus_sim` – teljes ISOBUS-szimuláció virtuális CAN-en: saját ECU + VT-szerver + TC-szerver
+  (pool feltöltés, értékfrissítés, softkey/beviteli események, DDOP, TC-SEC, TC-GEO, DDOP újratöltés)
+
+**Webes demó PC-n:** `cmake -S host -B build-host -DSPRAYER_WEB_DEMO=ON && cmake --build build-host`
+majd `./build-host/web_demo` → <http://localhost:8080> (szimulált géppel).
+
+## Biztonság és korlátok
+* Fejlesztői prototípus, nem tanúsított ISOBUS ECU (gyártókód 0 = kísérleti). AEF-tanúsítvány nincs.
+* A Wi-Fi jelszó az egyetlen védelem a beállítások és az OTA előtt – üzemszerű használat előtt
+  erősebb hitelesítés kell.
+* Kimenetek bekötése csak megfelelő teljesítményfokozattal, védelemmel és vészleállítással.

@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Előnézeti képek a generált object poolból (docs/vt_preview/*.png).
+
+Nem pixelpontos VT-emuláció (a betűk a terminálon a VT saját fix szélességű fontjai lesznek),
+de az elrendezést, méreteket, ikonokat és színeket hűen mutatja – ezzel ellenőrizhető, hogy
+minden elfér-e, nem lóg-e ki semmi a maszkból.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+import generate_pool as G
+from vtdraw import BLUE, GREY, PALETTE, RED, TRANSPARENT
+
+FONT_FILE = None
+for cand in ("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+             "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+             "C:/Windows/Fonts/consola.ttf"):
+    if Path(cand).exists():
+        FONT_FILE = cand
+        break
+_font_cache = {}
+
+
+def vt_font(size_code):
+    w, h = G.FONT_PX[size_code]
+    if (w, h) in _font_cache:
+        return _font_cache[(w, h)]
+    if FONT_FILE:
+        # a DejaVu Mono betűszélessége ~0,6 em: a cellaszélességhez igazítjuk
+        px = max(6, int(min(h * 0.95, w / 0.6)))
+        f = ImageFont.truetype(FONT_FILE, px)
+    else:
+        f = ImageFont.load_default()
+    _font_cache[(w, h)] = f
+    return f
+
+
+def colour(i):
+    return PALETTE[i]
+
+
+class Renderer:
+    def __init__(self, pool, overrides=None):
+        self.p = pool
+        self.ov = overrides or {}
+
+    def val(self, ident, default):
+        return self.ov.get(ident, default)
+
+    def text(self, d, x, y, w, h, s, font_id, align):
+        meta = self.p.objs[font_id].meta
+        f = vt_font(meta["size"])
+        fw, fh = G.FONT_PX[meta["size"]]
+        tw = d.textlength(s, font=f)
+        tx = x if align == 0 else (x + (w - tw) / 2 if align == 1 else x + w - tw)
+        d.text((tx, y + (fh - f.size) / 2), s, fill=colour(meta["colour"]), font=f)
+
+    def draw(self, img, d, ident, x, y):
+        if ident == G.NULL:
+            return
+        o = self.p.objs[ident]
+        m = o.meta
+        t = o.type
+        if t == G.T_RECT:
+            w, h = self.ov.get(("size", ident), (m["w"], m["h"]))
+            fill = self.ov.get(("fill", m["fill"]), self.p.objs[m["fill"]].meta["colour"])
+            d.rectangle([x, y, x + w - 1, y + h - 1], fill=colour(fill))
+            lc = colour(self.p.objs[m["line"]].meta["colour"])
+            lw = self.p.objs[m["line"]].meta["width"]
+            s = m["suppress"]
+            if not s & 1: d.line([x, y, x + w - 1, y], fill=lc, width=lw)
+            if not s & 2: d.line([x + w - 1, y, x + w - 1, y + h - 1], fill=lc, width=lw)
+            if not s & 4: d.line([x, y + h - 1, x + w - 1, y + h - 1], fill=lc, width=lw)
+            if not s & 8: d.line([x, y, x, y + h - 1], fill=lc, width=lw)
+        elif t == G.T_OUTSTR:
+            if not m["transparent"]:
+                d.rectangle([x, y, x + m["w"] - 1, y + m["h"] - 1], fill=colour(m["bg"]))
+            self.text(d, x, y, m["w"], m["h"], m["text"], m["font"], m["align"] & 3)
+        elif t == G.T_OUTNUM:
+            v = (self.val(ident, m["value"]) + m["offset"]) * m["scale"]
+            self.text(d, x, y, m["w"], m["h"], f"{v:.{m['decimals']}f}", m["font"], m["align"] & 3)
+        elif t == G.T_INNUM:
+            d.rectangle([x, y, x + m["w"] - 1, y + m["h"] - 1], fill=colour(1), outline=colour(8))
+            v = (self.val(ident, m["value"]) + m["offset"]) * m["scale"]
+            self.text(d, x + 4, y + 2, m["w"] - 8, m["h"], f"{v:.{m['decimals']}f}", m["font"], 2)
+        elif t == G.T_INLIST:
+            d.rectangle([x, y, x + m["w"] - 1, y + m["h"] - 1], fill=colour(1), outline=colour(8))
+            item = m["items"][self.val(ident, m["value"])]
+            self.draw(img, d, item, x + 4, y + 3)
+            d.polygon([(x + m["w"] - 14, y + 8), (x + m["w"] - 4, y + 8), (x + m["w"] - 9, y + 14)], fill=colour(0))
+        elif t == G.T_PIC:
+            idx = m["idx"]
+            h, w = idx.shape
+            rgba = np.zeros((h, w, 4), dtype=np.uint8)
+            rgba[..., :3] = np.array(PALETTE, dtype=np.uint8)[idx]
+            rgba[..., 3] = np.where(idx == TRANSPARENT, 0, 255)
+            im = Image.fromarray(rgba, "RGBA")
+            img.paste(im, (int(x), int(y)), im)
+        elif t == G.T_OBJPTR:
+            self.draw(img, d, self.val(ident, m["value"]), x, y)
+        elif t == G.T_CONTAINER:
+            if self.ov.get(("hidden", ident), m["hidden"]):
+                return
+            for c, cx, cy in m["kids"]:
+                cx, cy = self.ov.get(("pos", ident, c), (cx, cy))
+                self.draw(img, d, c, x + cx, y + cy)
+        elif t == G.T_BAR:
+            w, h = m["w"], m["h"]
+            v = self.val(ident, m["value"]) / max(1, m["vmax"])
+            d.rectangle([x, y, x + w - 1, y + h - 1], outline=colour(0))
+            if m["horizontal"]:
+                d.rectangle([x + 1, y + 1, x + 1 + (w - 3) * v, y + h - 2], fill=colour(m["colour"]))
+            else:
+                d.rectangle([x + 1, y + h - 2 - (h - 3) * v, x + w - 2, y + h - 2], fill=colour(m["colour"]))
+        elif t == G.T_BUTTON:
+            d.rectangle([x, y, x + m["w"] - 1, y + m["h"] - 1], fill=colour(m["bg"]), outline=colour(0), width=2)
+            for c, cx, cy in m["kids"]:
+                self.draw(img, d, c, x + cx, y + cy)
+
+    def render_mask(self, mask_id, path, softkey_override=None):
+        o = self.p.objs[mask_id]
+        keys_w = 2 * G.SOFTKEY + 12
+        img = Image.new("RGB", (G.MASK + keys_w, G.MASK), colour(8))
+        d = ImageDraw.Draw(img)
+        d.rectangle([0, 0, G.MASK - 1, G.MASK - 1], fill=colour(o.meta["bg"]))
+        for c, cx, cy in o.meta["kids"]:
+            cx, cy = self.ov.get(("pos", mask_id, c), (cx, cy))
+            self.draw(img, d, c, cx, cy)
+        sk = softkey_override or o.meta["sk"]
+        if sk != G.NULL:
+            for i, k in enumerate(self.p.objs[sk].meta["keys"][:12]):
+                kx = G.MASK + 6 + (i // 6) * (G.SOFTKEY + 2)
+                ky = (i % 6) * G.SOFTKEY
+                d.rectangle([kx, ky + 1, kx + G.SOFTKEY - 2, ky + G.SOFTKEY - 2], fill=colour(7), outline=colour(0))
+                for c, cx, cy in self.p.objs[k].meta["kids"]:
+                    self.draw(img, d, c, kx + cx, ky + cy)
+        img.save(path)
+
+
+def boom_layout(widths, total):
+    """Ugyanaz a számítás, mint a firmware-ben (src/app/vt_ui.cpp): x pozíció és szélesség pixelben."""
+    out = []
+    x = 0.0
+    for w in widths:
+        px0 = round(G.BOOM_X0 + x / total * G.BOOM_W)
+        x += w
+        px1 = round(G.BOOM_X0 + x / total * G.BOOM_W)
+        out.append((px0 + 1, max(4, px1 - px0 - 2)))
+    return out
+
+
+def render_all(pool, outdir: Path):
+    outdir.mkdir(parents=True, exist_ok=True)
+    n = pool.names
+    widths = [0.8, 0.8, 0.8, 0.8, 0.8]
+    ov = {
+        n["OUT_ACT_RATE"]: 198, n["OUT_TGT_RATE"]: 200, n["OUT_OFFSET"]: 100, n["OUT_BASE_RATE"]: 200,
+        n["OUT_TGT_LPM"]: 107, n["OUT_SPEED"]: 82, n["OUT_FLOW"]: 106, n["OP_SPDSRC"]: n["PIC_B_SRC_GPS"],
+        n["OP_VALVE"]: n["PIC_B_VALVE_OPEN"], n["OP_SECAUTO"]: n["PIC_B_SEC_AUTO"], n["OP_ALARM"]: n["PIC_B_OK"],
+        n["OP_MASTER"]: n["PIC_SK_MASTER_ON"], n["OP_K_MASTER"]: n["PIC_SK_MASTER_ON"], n["BAR_TANK"]: 72,
+        n["OUT_TANK"]: 720, n["OUT_TANK_PCT"]: 72, n["OUT_REMAIN_HA"]: 360, n["OUT_REMAIN_KM"]: 900,
+        n["OP_MSG"]: n["STR_MSG_SPRAYING"], n["OUT_ACTW"]: 320, n["OUT_PWM"]: 42, n["OUT_ERR"]: 999,
+        n["OUT_RETURN"]: 0, n["OUT_ACTW2"]: 320,
+        n["OUT_DAY_AREA"]: 1234, n["OUT_TOT_AREA"]: 45678, n["OUT_DAY_VOL"]: 2470, n["OUT_TOT_VOL"]: 91350,
+        n["OUT_DAY_DIST"]: 3856, n["OUT_TOT_DIST"]: 142730, n["OUT_DAY_TIME"]: 31, n["OUT_TOT_TIME"]: 1102,
+        n["OUT_TANK3"]: 720, n["OUT_REMAIN_HA2"]: 360, n["OUT_REMAIN_KM2"]: 900,
+        n["OUT_SECSUM"]: 400, n["OUT_SPEED2"]: 82, n["OUT_FLOW2"]: 1067, n["OUT_TANK2"]: 720, n["BAR_TANK2"]: 72,
+        n["OP_SECMODE"]: n["STR_DYNAMIC"], n["OP_SECAUTO_TXT"]: n["STR_YES"],
+    }
+    states = ["on", "on", "closed", "on", "off"]
+    col = {"on": BLUE, "off": GREY, "closed": RED}
+    for i, (px, pw) in enumerate(boom_layout(widths, sum(widths))):
+        ov[("hidden", G.SEC_CONT[i])] = False
+        ov[("pos", G.SEC_CONT[i], G.SEC_RECT[i])] = (px - G.BOOM_X0, 0)
+        ov[("pos", G.SEC_CONT[i], G.SEC_NUM[i])] = (px - G.BOOM_X0 + 4, 7)
+        ov[("size", G.SEC_RECT[i])] = (pw, G.SEC_H)
+        ov[("fill", G.FL_SEC[i])] = col[states[i]]
+        ov[("hidden", G.DROP_CONT[i])] = states[i] != "on"
+        ov[("pos", G.DM_MAIN, G.DROP_CONT[i])] = (px + pw // 2 - 10, G.DROP_Y)
+        ov[("hidden", G.SECROW[i])] = False
+        ov[(n[f"OUT_SECW{i + 1}"])] = 80
+    for i in range(3, 12):
+        ov[("hidden", G.SEC_CONT[i])] = i >= 5
+    r = Renderer(pool, ov)
+    r.render_mask(G.DM_MAIN, outdir / "01_fokepernyo.png")
+    r.render_mask(G.DM_SECTIONS, outdir / "02_szakaszok.png", G.SK_SECTIONS[4])
+    r.render_mask(G.DM_INFO, outdir / "03_szamlalok.png")
+    r.render_mask(G.DM_MENU, outdir / "04_menu.png")
+    for k, (pid, _) in enumerate(G.pd.VT_PAGES):
+        r.render_mask(G.PAGE_MASK[pid], outdir / f"{10 + k:02d}_beallitas_{pid}.png")
+    r.render_mask(G.DM_ALARM, outdir / "90_riasztas.png")
+    print(f"Előnézetek: {outdir}")

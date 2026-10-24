@@ -1,0 +1,489 @@
+// A vezérlőmag unit tesztjei (PC-n futnak, hardver nélkül).
+// Fordítás: cmake -S host -B build-host && cmake --build build-host && ctest --test-dir build-host
+#include "sprayer/sprayer.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <string>
+#include <vector>
+
+using namespace sprayer;
+
+namespace {
+int g_failures = 0;
+int g_checks = 0;
+std::vector<std::pair<const char *, std::function<void()>>> &registry() {
+    static std::vector<std::pair<const char *, std::function<void()>>> r;
+    return r;
+}
+struct Reg {
+    Reg(const char *n, std::function<void()> f) { registry().emplace_back(n, std::move(f)); }
+};
+#define TEST(name)                                  \
+    static void name();                             \
+    static Reg reg_##name(#name, name);             \
+    static void name()
+#define CHECK(cond)                                                                   \
+    do {                                                                              \
+        ++g_checks;                                                                   \
+        if (!(cond)) {                                                                \
+            ++g_failures;                                                             \
+            std::printf("  HIBA %s:%d: %s\n", __FILE__, __LINE__, #cond);             \
+        }                                                                             \
+    } while (0)
+#define CHECK_NEAR(a, b, tol)                                                                         \
+    do {                                                                                              \
+        ++g_checks;                                                                                   \
+        const double va = (a), vb = (b);                                                              \
+        if (std::fabs(va - vb) > (tol)) {                                                             \
+            ++g_failures;                                                                             \
+            std::printf("  HIBA %s:%d: %s = %.4f, várt %.4f (±%.4f)\n", __FILE__, __LINE__, #a, va, vb, \
+                        static_cast<double>(tol));                                                    \
+        }                                                                                             \
+    } while (0)
+
+/// Szimulált futtatás: n másodperc 50 ms-os ciklusokkal.
+void run(Sprayer &s, float seconds, TickInputs in = {}) {
+    in.dt_s = 0.05f;
+    const int steps = static_cast<int>(seconds / in.dt_s);
+    for (int i = 0; i < steps; ++i) s.tick(in);
+}
+
+Sprayer make(std::function<void(Settings &)> tweak = nullptr) {
+    Settings st = default_settings();
+    st.speed_src = 3;     // szimulált sebesség
+    st.sim_speed = 8.0f;
+    st.sim_flow = 1;
+    if (tweak) tweak(st);
+    normalize(st);
+    Sprayer s;
+    Persistent p;
+    p.tank_l = 1000.0;
+    s.load(st, p);
+    return s;
+}
+} // namespace
+
+// ------------------------------------------------------------------ beállítások
+TEST(default_section_widths_sum_to_working_width) {
+    Settings s = default_settings();
+    CHECK(s.section_count == 3);
+    CHECK_NEAR(s.width_m, 4.0, 1e-6);
+    CHECK_NEAR(s.sec_w[0], 1.33, 1e-4);
+    CHECK_NEAR(s.sec_w[1], 1.34, 1e-4); // a kerekítési maradék a középső szakaszé
+    CHECK_NEAR(s.sec_w[2], 1.33, 1e-4);
+    CHECK(section_widths_ok(s));
+}
+
+TEST(width_or_count_change_reequalizes) {
+    Settings s = default_settings();
+    apply_param(s, P_width_m, 6.0f);
+    apply_param(s, P_section_count, 4);
+    for (int i = 0; i < 4; ++i) CHECK_NEAR(s.sec_w[i], 1.5, 1e-4);
+    apply_param(s, P_section_count, 7);
+    apply_param(s, P_width_m, 4.0f);
+    CHECK(section_widths_ok(s));
+    CHECK_NEAR(s.sec_w[3], 0.58, 1e-4); // 7 × 0,57 = 3,99 → középső +1 cm
+}
+
+TEST(manual_section_width_disables_equal_split) {
+    Settings s = default_settings();
+    apply_param(s, P_sec_w2, 2.0f);
+    CHECK(s.sec_equal == 0);
+    CHECK(!section_widths_ok(s)); // 1,33 + 2 + 1,33 ≠ 4
+    apply_param(s, P_width_m, 4.66f);
+    CHECK_NEAR(s.sec_w[1], 2.0, 1e-4); // nem írja felül az egyedi értéket
+    CHECK(section_widths_ok(s));
+    apply_param(s, P_sec_equal, 1);
+    CHECK_NEAR(s.sec_w[0], 1.55, 1e-4);
+}
+
+TEST(speed_thresholds_kept_consistent) {
+    Settings s = default_settings();
+    apply_param(s, P_spray_min_speed, 5.0f);
+    CHECK(s.reg_min_speed >= 5.0f);
+    apply_param(s, P_reg_min_speed, 1.0f);
+    CHECK_NEAR(s.reg_min_speed, 5.0, 1e-6);
+}
+
+TEST(param_clamping_and_enum_validation) {
+    Settings s = default_settings();
+    apply_param(s, P_section_count, 40);
+    CHECK(s.section_count == 12);
+    CHECK(!param_set(s, P_section_mode, 5));
+    CHECK(s.section_mode == 0);
+    apply_param(s, P_pwm_min_pct, 90);
+    apply_param(s, P_pwm_max_pct, 50);
+    CHECK(s.pwm_min_pct <= s.pwm_max_pct);
+}
+
+TEST(json_roundtrip_and_import) {
+    Settings a = default_settings();
+    apply_param(a, P_rate1, 333);
+    apply_param(a, P_sec_w3, 0.9f);
+    param_set_str(a, P_wifi_pass, "titok1234");
+    const std::string js = settings_to_json(a);
+    Settings b = default_settings();
+    CHECK(settings_from_json(b, js.c_str()) == static_cast<int>(PARAM_COUNT));
+    CHECK_NEAR(b.rate1, 333, 1e-4);
+    CHECK_NEAR(b.sec_w[2], 0.9, 1e-4);
+    CHECK(b.sec_equal == 0);
+    CHECK(std::strcmp(b.wifi_pass, "titok1234") == 0);
+    std::string err;
+    CHECK(settings_from_json(b, "{\"rate1\":", &err) < 0);
+    CHECK(settings_from_json(b, "{\"ismeretlen\":5,\"rate2\":120}") == 1);
+    CHECK_NEAR(b.rate2, 120, 1e-4);
+    CHECK(settings_from_json(b, "{\"wifi_pass\":\"rov\"}", &err) < 0); // túl rövid jelszó
+}
+
+TEST(schema_contains_every_param) {
+    const std::string sc = schema_json();
+    for (std::uint16_t i = 0; i < PARAM_COUNT; ++i)
+        CHECK(sc.find(std::string("\"key\":\"") + PARAMS[i].key + "\"") != std::string::npos);
+}
+
+// ------------------------------------------------------------------ cél-átfolyás, szakaszolás
+TEST(target_flow_formula) {
+    Sprayer s = make();
+    s.set_master(true);
+    run(s, 1.0f);
+    // 200 l/ha × 8 km/h × 4 m / 600 = 10,667 l/min
+    CHECK_NEAR(s.status().target_lpm, 10.667, 0.01);
+    CHECK(s.status().main_open);
+}
+
+TEST(dynamic_sections_reduce_target_bypass_does_not) {
+    Sprayer dyn = make([](Settings &st) { st.section_mode = 1; });
+    dyn.set_master(true);
+    dyn.toggle_section(2);
+    run(dyn, 1.0f);
+    CHECK_NEAR(dyn.status().reg_width_m, 2.67, 0.001);
+    CHECK_NEAR(dyn.status().target_lpm, 200 * 8 * 2.67 / 600.0, 0.01);
+
+    Sprayer byp = make([](Settings &st) { st.section_mode = 0; });
+    byp.set_master(true);
+    byp.toggle_section(2);
+    run(byp, 1.0f);
+    CHECK_NEAR(byp.status().reg_width_m, 4.0, 0.001);
+    CHECK_NEAR(byp.status().active_width_m, 2.67, 0.001);
+    CHECK_NEAR(byp.status().target_lpm, 10.667, 0.01);
+}
+
+TEST(bypass_accounting_counts_only_applied_volume) {
+    Sprayer s = make([](Settings &st) { st.section_mode = 0; });
+    s.set_master(true);
+    s.toggle_section(0); // 1,33 m le
+    run(s, 60.0f);
+    const Status &st = s.status();
+    CHECK(st.returned_lpm > 0.0f);
+    CHECK_NEAR(st.applied_lpm / st.flow_lpm, 2.67 / 4.0, 0.01);
+    // tartályfogyás = kijuttatott mennyiség (a visszavezetett lé a tartályba megy)
+    CHECK_NEAR(1000.0 - s.persistent().tank_l, s.persistent().day.volume_l, 0.01);
+    // terület = aktív szélesség × út
+    CHECK_NEAR(s.persistent().day.area_m2, 2.67 * s.persistent().day.distance_m, 1.0);
+}
+
+TEST(master_off_and_no_sections_close_main_valve) {
+    Sprayer s = make();
+    run(s, 0.5f);
+    CHECK(!s.outputs().main_valve);
+    CHECK(s.status().block == BlockReason::MasterOff);
+    s.set_master(true);
+    s.set_all_sections(false);
+    run(s, 0.5f);
+    CHECK(!s.outputs().main_valve);
+    CHECK(s.status().block == BlockReason::NoSections);
+    s.set_all_sections(true);
+    run(s, 0.5f);
+    CHECK(s.outputs().main_valve);
+    CHECK(s.outputs().section_mask == 0x7);
+}
+
+TEST(speed_thresholds_close_and_hold) {
+    Sprayer s = make([](Settings &st) {
+        st.spray_min_speed = 2.0f;
+        st.reg_min_speed = 4.0f;
+        st.sim_speed = 1.0f;
+    });
+    s.set_master(true);
+    run(s, 0.5f);
+    CHECK(!s.status().main_open);
+    CHECK(s.status().block == BlockReason::SpeedLow);
+    s.set_param(P_sim_speed, 3.0f);
+    run(s, 0.5f);
+    CHECK(s.status().main_open);
+    CHECK(s.status().reg_hold);
+    s.set_param(P_sim_speed, 6.0f);
+    run(s, 0.5f);
+    CHECK(!s.status().reg_hold);
+}
+
+TEST(rate_offset_and_presets) {
+    Sprayer s = make();
+    s.set_master(true);
+    s.rate_step(+1);
+    s.rate_step(+1);
+    run(s, 0.2f);
+    CHECK_NEAR(s.status().target_rate, 240.0, 0.01);
+    s.rate_offset_reset();
+    s.cycle_preset();
+    run(s, 0.2f);
+    CHECK_NEAR(s.status().target_rate, 150.0, 0.01);
+}
+
+// ------------------------------------------------------------------ szabályzás (szimulált gépen)
+TEST(proportional_pump_regulates_to_target) {
+    Sprayer s = make([](Settings &st) { st.reg_type = 1; });
+    s.set_master(true);
+    run(s, 30.0f);
+    const Status &st = s.status();
+    CHECK_NEAR(st.flow_lpm, st.target_lpm, st.target_lpm * 0.04);
+    CHECK_NEAR(st.actual_rate, 200.0, 8.0);
+    // sebességváltozás után is visszaáll
+    s.set_param(P_sim_speed, 12.0f);
+    run(s, 20.0f);
+    CHECK_NEAR(s.status().flow_lpm, 16.0, 16.0 * 0.04);
+}
+
+TEST(motor_valve_regulates_to_target) {
+    Sprayer s = make([](Settings &st) { st.reg_type = 0; });
+    s.set_master(true);
+    run(s, 40.0f);
+    const Status &st = s.status();
+    CHECK_NEAR(st.flow_lpm, st.target_lpm, st.target_lpm * 0.05);
+    s.set_param(P_section_mode, 1);
+    s.toggle_section(0);
+    run(s, 30.0f);
+    CHECK_NEAR(s.status().flow_lpm, s.status().target_lpm, s.status().target_lpm * 0.05);
+}
+
+TEST(motor_regulator_as_main_shutoff_runs_to_end_and_restores) {
+    Sprayer s = make([](Settings &st) {
+        st.reg_type = 0;
+        st.reg_is_main = 1;
+        st.motor_travel_s = 4.0f;
+    });
+    s.set_master(true);
+    run(s, 30.0f);
+    const float pos_before = s.status().reg.position_est;
+    CHECK(pos_before > 0.05f);
+    s.set_master(false);
+    run(s, 2.0f);
+    CHECK(s.status().reg.active);         // végállásba fut
+    CHECK(!s.status().reg.dir_more);
+    run(s, 5.0f);
+    CHECK_NEAR(s.status().reg.position_est, 0.0, 1e-3);
+    CHECK(!s.status().reg.active);
+    s.set_master(true);
+    run(s, 0.3f);
+    CHECK(s.status().reg.dir_more);       // visszaáll a korábbi helyzetbe
+    run(s, 1.0f);
+    CHECK_NEAR(s.status().reg.position_est, pos_before, 0.03); // kifutás nélkül áll meg
+    run(s, 15.0f);
+    CHECK_NEAR(s.status().flow_lpm, s.status().target_lpm, s.status().target_lpm * 0.05);
+}
+
+TEST(manual_mode_prop_steps) {
+    Sprayer s = make([](Settings &st) { st.reg_type = 1; });
+    s.set_master(true);
+    s.set_auto(false);
+    run(s, 3.0f);
+    const float d0 = s.status().reg.pwm_pct;
+    s.manual_step(+1);
+    s.manual_step(+1);
+    run(s, 1.0f);
+    CHECK_NEAR(s.status().reg.pwm_pct, d0 + 4.0, 0.5);
+}
+
+TEST(no_flow_alarm) {
+    Sprayer s = make([](Settings &st) { st.sim_max_lpm = 1.0f; st.no_flow_timeout_s = 2.0f; st.reg_type = 1; st.pwm_max_pct = 10; st.pwm_min_pct = 0; });
+    s.set_master(true);
+    run(s, 4.0f);
+    CHECK((s.status().alarms_active >> static_cast<int>(AlarmId::NoFlow)) & 1u);
+    CHECK(s.status().top_alarm == AlarmId::NoFlow || s.status().top_alarm == AlarmId::RateNotHeld);
+    s.ack_alarms();
+    run(s, 0.1f);
+    CHECK(s.status().alarms_unacked == 0);
+}
+
+// ------------------------------------------------------------------ sebesség
+TEST(speed_source_selection_and_fallback) {
+    Settings st = default_settings();
+    IsobusSpeeds iso;
+    st.speed_src = 1;
+    SpeedResult r = select_speed(st, 5.0f, iso);
+    CHECK(!r.valid);
+    iso.ground = {true, 7.5f, 100};
+    iso.wheel = {true, 9.0f, 100};
+    r = select_speed(st, 5.0f, iso);
+    CHECK(r.valid && r.used == SpeedSource::IsobusGround);
+    CHECK_NEAR(r.kmh, 7.5, 1e-6);
+    iso.machine = {true, 7.0f, 50};
+    r = select_speed(st, 5.0f, iso);
+    CHECK(r.used == SpeedSource::IsobusMachine);
+    st.isobus_speed_pref = 2;
+    r = select_speed(st, 5.0f, iso);
+    CHECK(r.used == SpeedSource::IsobusWheel);
+    // időtúllépés + tartalék kerék
+    st.speed_src = 2;
+    iso.wheel.age_ms = 5000;
+    r = select_speed(st, 5.0f, iso);
+    CHECK(r.valid && r.fallback && r.used == SpeedSource::Wheel);
+    CHECK_NEAR(r.kmh, 5.0, 1e-6);
+}
+
+TEST(wheel_speed_from_simulated_pulses) {
+    Sprayer s = make([](Settings &st) {
+        st.speed_src = 0;
+        st.sim_wheel = 1;
+        st.sim_speed = 10.0f;
+        st.wheel_ppm = 40.0f; // ritka impulzus (1 imp / 2,5 m)
+    });
+    run(s, 6.0f);
+    CHECK_NEAR(s.status().speed_kmh, 10.0, 0.6);
+}
+
+TEST(pulse_rate_decays_to_zero_without_pulses) {
+    PulseRate pr;
+    PulseSample p;
+    p.count = 1;
+    p.last_period_us = 500000;
+    p.us_since_last = 0;
+    for (int i = 0; i < 40; ++i) {
+        pr.update(0.05f, p, 3.0f);
+        p.count = (i % 10 == 9) ? 1 : 0;
+        p.us_since_last = p.count ? 0 : p.us_since_last + 50000;
+    }
+    CHECK(pr.hz() > 1.0f);
+    p.count = 0;
+    for (int i = 0; i < 80; ++i) {
+        p.us_since_last += 50000;
+        pr.update(0.05f, p, 3.0f);
+    }
+    CHECK(pr.hz() == 0.0f);
+}
+
+// ------------------------------------------------------------------ kalibrálás
+TEST(flow_calibration_by_weighing) {
+    FlowCalibration c;
+    c.pulses = 120000;
+    c.weight_before_kg = 5200;
+    c.weight_after_kg = 5000;
+    float l = 0, ppl = 0;
+    const char *e = nullptr;
+    CHECK(c.compute(1.0f, l, ppl, &e));
+    CHECK_NEAR(l, 200.0, 1e-3);
+    CHECK_NEAR(ppl, 600.0, 1e-2);
+    CHECK(c.compute(1.25f, l, ppl, &e));
+    CHECK_NEAR(l, 160.0, 1e-3);
+    c.weight_after_kg = 5300;
+    CHECK(!c.compute(1.0f, l, ppl, &e));
+    c.weight_before_kg = c.weight_after_kg = 0;
+    c.liters_entered = 300;
+    CHECK(c.compute(1.0f, l, ppl, &e));
+    CHECK_NEAR(ppl, 400.0, 1e-2);
+}
+
+TEST(flow_calibration_flow_in_controller) {
+    Sprayer s = make([](Settings &st) { st.reg_type = 1; st.sim_speed = 0.0f; st.spray_min_speed = 1.0f; });
+    s.set_master(true);
+    s.set_auto(false);
+    s.flow_cal_start();
+    run(s, 20.0f);
+    CHECK(s.status().main_open);           // álló helyzetben is kijuttat kalibrálás közben
+    s.flow_cal_stop();
+    const std::uint32_t pulses = s.status().flow_cal.pulses;
+    CHECK(pulses > 100);
+    const double liters = pulses / 600.0;
+    s.flow_cal_set_liters(static_cast<float>(liters * 1.1)); // valójában 10%-kal több folyt
+    run(s, 0.1f);
+    CHECK(s.flow_cal_save());
+    CHECK_NEAR(s.settings().flow_ppl, 600.0 / 1.1, 1.0);
+}
+
+TEST(wheel_calibration_100m) {
+    Sprayer s = make([](Settings &st) { st.speed_src = 0; st.sim_wheel = 1; st.wheel_ppm = 250; st.sim_speed = 7.2f; });
+    s.wheel_cal_start();
+    run(s, 50.0f); // 7,2 km/h = 2 m/s → 100 m
+    s.wheel_cal_stop();
+    run(s, 0.1f);
+    CHECK_NEAR(s.status().wheel_cal.pulses, 250, 3);
+    s.wheel_cal_set_pulses(260);
+    run(s, 0.1f);
+    CHECK(s.wheel_cal_save());
+    CHECK_NEAR(s.settings().wheel_ppm, 260, 1e-3);
+}
+
+// ------------------------------------------------------------------ tartály, TC
+TEST(tank_level_and_alarms) {
+    Sprayer s = make([](Settings &st) { st.tank_warn = 990; });
+    s.set_master(true);
+    run(s, 90.0f);
+    CHECK(s.status().tank_l < 990.0f);
+    CHECK((s.status().alarms_active >> static_cast<int>(AlarmId::TankLow)) & 1u);
+    s.tank_set(0.0f);
+    run(s, 0.2f);
+    CHECK((s.status().alarms_active >> static_cast<int>(AlarmId::TankEmpty)) & 1u);
+    s.tank_fill_full();
+    run(s, 0.2f);
+    CHECK_NEAR(s.status().tank_l, 1000.0, 1.0);
+}
+
+TEST(task_controller_section_and_rate_control) {
+    Sprayer s = make([](Settings &st) { st.section_mode = 1; });
+    s.set_master(true);
+    TickInputs in;
+    in.tc_connected = true;
+    s.tc_set_section_auto(true);
+    s.tc_set_section_setpoint(1, false);
+    s.tc_set_rate(300.0f);
+    run(s, 1.0f, in);
+    CHECK(s.status().tc_section_auto);
+    CHECK(s.status().section_on == 0x5);
+    CHECK_NEAR(s.status().base_rate, 300.0, 1e-3);
+    CHECK(s.status().rate_source == RateSource::TaskController);
+    // kézi lekapcsolás felülírja a TC-t
+    s.toggle_section(0);
+    run(s, 0.2f, in);
+    CHECK(s.status().section_on == 0x4);
+    // TC kapcsolat elvesztése: vissza kézi szakaszokra és preset értékre
+    in.tc_connected = false;
+    run(s, 0.2f, in);
+    CHECK(!s.status().tc_section_auto);
+    CHECK_NEAR(s.status().base_rate, 200.0, 1e-3);
+    CHECK((s.status().alarms_active >> static_cast<int>(AlarmId::TcLost)) & 1u);
+}
+
+TEST(status_json_is_wellformed_enough) {
+    Sprayer s = make();
+    s.set_master(true);
+    run(s, 1.0f);
+    const std::string js = s.status_json();
+    CHECK(js.front() == '{' && js.back() == '}');
+    CHECK(js.find("\"target_lpm\"") != std::string::npos);
+    CHECK(js.find(",}") == std::string::npos);
+    CHECK(js.find(",]") == std::string::npos);
+}
+
+TEST(ddop_hash_changes_with_geometry) {
+    Settings a = default_settings();
+    Settings b = a;
+    CHECK(ddop_relevant_hash(a) == ddop_relevant_hash(b));
+    apply_param(b, P_section_count, 5);
+    CHECK(ddop_relevant_hash(a) != ddop_relevant_hash(b));
+    b = a;
+    apply_param(b, P_rate1, 123);
+    CHECK(ddop_relevant_hash(a) == ddop_relevant_hash(b));
+}
+
+int main() {
+    for (auto &t : registry()) {
+        const int before = g_failures;
+        t.second();
+        std::printf("%s %s\n", g_failures == before ? "[ OK ]" : "[HIBA]", t.first);
+    }
+    std::printf("\n%d ellenőrzés, %d hiba\n", g_checks, g_failures);
+    return g_failures ? 1 : 0;
+}
