@@ -99,15 +99,17 @@ A „Tehetetlenség BE/KI” (ms) a TC-SEC kapcsolási késleltetése: ha túl k
 
 ## Hardver
 
-Waveshare **ESP32-S3-ETH-8DI-8RO-C** (ESP32-S3-WROOM-1U-N16R8, izolált CAN). Részletek és
-bekötés: [docs/HARDVER_WAVESHARE_HU.md](docs/HARDVER_WAVESHARE_HU.md).
+Jelenlegi tesztpanel: **AgIsoAuxInputs ESP32-S3R8N8** (8 MB flash, 8 MB PSRAM, beépített CAN
+transceiver) – ugyanaz, amin az ESC monitor prototípusa fut.
 
-| Jel | Panel | GPIO |
+| Jel | GPIO | Megjegyzés |
 |---|---|---|
-| CAN TX / RX | izolált CAN csatlakozó | 17 / 18 |
-| Átfolyásmérő | DI1 | 4 |
-| Kerékszenzor | DI2 | 5 |
-| Kimenetek | – | **nincsenek definiálva** (későbbi hardverrel) |
+| CAN TX / RX | 10 / 11 | 250 kbit/s ISOBUS, Müller A csatlakozó: 1/2 CAN_L, 4/7 CAN_H, 3 CAN_GND |
+| Átfolyásmérő, kerékszenzor | – | ezen a panelen nincs kijelölve → szimuláció |
+| Kimenetek | – | **nincsenek definiálva** |
+
+A Waveshare ESP32-S3-ETH-8DI-8RO-C profil (CAN 17/18, DI1/DI2 impulzusbemenetek) a kódban
+megvan, leírása: [docs/HARDVER_WAVESHARE_HU.md](docs/HARDVER_WAVESHARE_HU.md).
 
 ## Telepítés
 
