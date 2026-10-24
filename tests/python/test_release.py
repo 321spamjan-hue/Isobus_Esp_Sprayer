@@ -4,12 +4,13 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from build_release import fw_version, merge_bin, validate_partition_table  # noqa: E402
+from build_release import BOARDS, fw_version, merge_bin, validate_partition_table  # noqa: E402
 
 
 class Release(unittest.TestCase):
     def test_partition_layout(self):
-        validate_partition_table()
+        for env in BOARDS:
+            validate_partition_table(env)
 
     def test_version_parsed(self):
         self.assertRegex(fw_version(), r"^\d+\.\d+\.\d+")

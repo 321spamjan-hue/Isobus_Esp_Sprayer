@@ -55,7 +55,7 @@ const char *twai_state_name(twai_state_t s) {
 
 extern "C" void app_main() {
     web::init_log();
-    web::log("INFO", "Folyadékkijuttató vezérlő indul (Waveshare ESP32-S3-ETH-8DI-8RO-C)");
+    web::log("INFO", "Folyadékkijuttató vezérlő indul – %s", board::NAME);
     web::log("WARN", "Prototípus: gépkimenetek NINCSENEK vezérelve");
 
     // --- beállítások és tartós adatok

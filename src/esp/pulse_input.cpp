@@ -28,6 +28,7 @@ void IRAM_ATTR PulseInput::on_edge() {
 bool PulseInput::begin(int gpio, std::uint32_t min_period_us) {
     gpio_ = gpio;
     min_period_us_ = min_period_us;
+    if (gpio < 0) return true; // ezen a panelen nincs bekötve
     gpio_config_t cfg{};
     cfg.pin_bit_mask = 1ULL << gpio;
     cfg.mode = GPIO_MODE_INPUT;

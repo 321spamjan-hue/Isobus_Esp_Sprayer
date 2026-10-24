@@ -1,6 +1,7 @@
 #include "web.hpp"
 
 #include "web_api.hpp"
+#include "board.hpp"
 
 #include "esp_event.h"
 #include "esp_http_server.h"
@@ -98,13 +99,14 @@ std::string hw_json() {
     std::snprintf(buf, sizeof(buf),
                   "{\"can_started\":%s,\"can_state\":\"%s\",\"tec\":%u,\"rec\":%u,\"bus_errors\":%lu,"
                   "\"tx_failed\":%lu,\"rx_missed\":%lu,\"flow_total\":%lu,\"wheel_total\":%lu,\"pool\":%lu,"
-                  "\"heap\":%lu,\"heap_min\":%lu,\"saves\":%lu,\"saves_p\":%lu,\"board\":\"Waveshare ESP32-S3-ETH-8DI-8RO-C\"}",
+                  "\"heap\":%lu,\"heap_min\":%lu,\"saves\":%lu,\"saves_p\":%lu,\"board\":\"%s\"}",
                   h.can_started ? "true" : "false", h.can_state, h.tec, h.rec,
                   static_cast<unsigned long>(h.bus_errors), static_cast<unsigned long>(h.tx_failed),
                   static_cast<unsigned long>(h.rx_missed), static_cast<unsigned long>(h.flow_pulses_total),
                   static_cast<unsigned long>(h.wheel_pulses_total), static_cast<unsigned long>(h.pool_size),
                   static_cast<unsigned long>(h.free_heap), static_cast<unsigned long>(h.min_free_heap),
-                  static_cast<unsigned long>(h.saves_settings), static_cast<unsigned long>(h.saves_persistent));
+                  static_cast<unsigned long>(h.saves_settings), static_cast<unsigned long>(h.saves_persistent),
+                  board::NAME);
     return buf;
 }
 

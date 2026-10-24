@@ -19,12 +19,15 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-ENV = "waveshare_8di8ro"
-BUILD = ROOT / ".pio" / "build" / ENV
 OUT = ROOT / "firmware"
 APP_ADDRESS = 0x20000
-SLOT_SIZE = 0x700000
-FLASH_SIZE = 0x1000000
+# környezet → (fájlnév előtag, partíciós tábla, OTA slot méret, flash méret, panel neve)
+BOARDS = {
+    "agisoaux_8mb": ("PERMETEZO_AGISOAUX_8MB", "partitions_8mb.csv", 0x360000, 0x800000,
+                     "AgIsoAuxInputs ESP32-S3R8N8 (8 MB, CAN GPIO10/11)"),
+    "waveshare_8di8ro": ("PERMETEZO_WAVESHARE_16MB", "partitions_16mb.csv", 0x700000, 0x1000000,
+                         "Waveshare ESP32-S3-ETH-8DI-8RO-C (16 MB, CAN GPIO17/18)"),
+}
 
 
 def fw_version() -> str:
@@ -36,14 +39,16 @@ def sha256(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def validate_partition_table():
-    t = (ROOT / "partitions_16mb.csv").read_text(encoding="utf-8")
-    assert "ota_0,      app,  ota_0,    0x20000,   0x700000" in t
-    assert "ota_1,      app,  ota_1,    0x720000,  0x700000" in t
-    assert "otadata,    data, ota,      0x19000,   0x2000" in t
+def validate_partition_table(env: str):
+    _, table, slot, flash, _ = BOARDS[env]
+    t = (ROOT / table).read_text(encoding="utf-8")
+    assert f"ota_0,      app,  ota_0,    0x20000,   {hex(slot)}" in t, table
+    assert f"ota_1,      app,  ota_1,    {hex(0x20000 + slot)},  {hex(slot)}" in t, table
+    assert "otadata,    data, ota,      0x19000,   0x2000" in t, table
+    assert 0x20000 + 2 * slot <= flash, table
 
 
-def merge_bin(parts, destination: Path, max_flash=FLASH_SIZE):
+def merge_bin(parts, destination: Path, max_flash=0x1000000):
     """Nyers ESP képek összefűzése 0x0 címtől, a hézagok 0xFF-fel kitöltve."""
     end = max(a + p.stat().st_size for a, p in parts)
     if end >= max_flash:
@@ -63,18 +68,20 @@ def merge_bin(parts, destination: Path, max_flash=FLASH_SIZE):
             pos = start + path.stat().st_size
 
 
-def build(skip_compile=False):
-    validate_partition_table()
+def build(env: str, skip_compile=False):
+    prefix, _, slot, flash, board = BOARDS[env]
+    validate_partition_table(env)
+    build_dir = ROOT / ".pio" / "build" / env
     if not skip_compile:
         exe = shutil.which("pio") or shutil.which("platformio")
         if not exe:
             raise RuntimeError("PlatformIO nem található (telepítsd: pip install platformio)")
-        subprocess.run([exe, "run", "-e", ENV], cwd=ROOT, check=True)
-    boot, parts, app = BUILD / "bootloader.bin", BUILD / "partitions.bin", BUILD / "firmware.bin"
+        subprocess.run([exe, "run", "-e", env], cwd=ROOT, check=True)
+    boot, parts, app = build_dir / "bootloader.bin", build_dir / "partitions.bin", build_dir / "firmware.bin"
     for p in (boot, parts, app):
         if not p.exists():
             raise RuntimeError("Hiányzó fordítási kimenet: " + str(p))
-    if app.stat().st_size > SLOT_SIZE:
+    if app.stat().st_size > slot:
         raise RuntimeError("Az alkalmazás nagyobb az OTA partíciónál")
     head = app.read_bytes()[:36]
     if len(head) < 36 or head[0] != 0xE9 or head[32:36] != bytes.fromhex("3254cdab"):
@@ -82,30 +89,32 @@ def build(skip_compile=False):
     if boot.read_bytes()[:1] != b"\xe9":
         raise RuntimeError("A bootloader nem ESP kép")
     OUT.mkdir(exist_ok=True)
-    ver = fw_version().replace(".", "")
-    stem = f"PERMETEZO_WS8DI8RO_v{ver}"
+    stem = f"{prefix}_v{fw_version().replace('.', '')}"
     ota, full = OUT / f"{stem}_OTA.bin", OUT / f"{stem}_FULL_0x0.bin"
     shutil.copyfile(app, ota)
-    merge_bin([(0x0, boot), (0x8000, parts), (APP_ADDRESS, app)], full)
-    manifest = {
-        "firmware": fw_version(),
-        "board": "Waveshare ESP32-S3-ETH-8DI-8RO-C (ESP32-S3-WROOM-1U-N16R8)",
-        "flash_size_bytes": FLASH_SIZE,
+    merge_bin([(0x0, boot), (0x8000, parts), (APP_ADDRESS, app)], full, flash)
+    manifest_path = OUT / "MANIFEST.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+    manifest["firmware"] = fw_version()
+    manifest[env] = {
+        "board": board,
+        "flash_size_bytes": flash,
         "usb_full_flash_address": "0x0",
-        "ota": "csak a webes felületen (Rendszer → Firmware frissítés)",
         "files": {p.name: {"bytes": p.stat().st_size, "sha256": sha256(p)} for p in (full, ota)},
     }
-    (OUT / "MANIFEST.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
-    print("USB (0x0):", full)
-    print("OTA      :", ota)
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"[{env}] USB (0x0):", full)
+    print(f"[{env}] OTA      :", ota)
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--env", choices=list(BOARDS) + ["all"], default="all")
     a = ap.parse_args()
     try:
-        build(skip_compile=a.no_build)
+        for env in (BOARDS if a.env == "all" else [a.env]):
+            build(env, skip_compile=a.no_build)
     except (RuntimeError, ValueError, AssertionError, subprocess.CalledProcessError) as exc:
         print("[HIBA] Nem készült BIN: " + str(exc), file=sys.stderr)
         sys.exit(1)
