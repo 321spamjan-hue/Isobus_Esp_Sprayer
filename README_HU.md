@@ -114,18 +114,15 @@ bekötés: [docs/HARDVER_WAVESHARE_HU.md](docs/HARDVER_WAVESHARE_HU.md).
 ### 1. A .bin fájlok letöltése
 Minden `main` ágra küldés után a GitHub lefordítja a firmware-t, és a repó jobb oldalán a
 **Releases → „Legújabb firmware”** alatt közvetlenül letölthető .bin fájlként teszi közzé:
-**Két panelre készül külön firmware – a panelnek megfelelőt válaszd:**
-
-| Panel | Fájlok | Flash | CAN |
-|---|---|---|---|
-| AgIsoAuxInputs ESP32-S3R8N8 (amin az ESC monitor is fut) | `PERMETEZO_AGISOAUX_8MB_v011_…` | 8 MB | GPIO10/11 (beépített) |
-| Waveshare ESP32-S3-ETH-8DI-8RO-C | `PERMETEZO_WAVESHARE_16MB_v011_…` | 16 MB | GPIO17/18 |
+**Panel: AgIsoAuxInputs ESP32-S3R8N8** (amin az ESC monitor is fut) – 8 MB flash, beépített CAN
+(GPIO10/11). Fájlok: `PERMETEZO_AGISOAUX_8MB_v011_…`
 
 * `…_FULL_0x0.bin` – USB-s telepítés, **0x0 címre**
 * `…_OTA.bin` – frissítés Wi-Fi-n, a vezérlő saját weboldalán
 
-Rossz panelre írt kép nem indul el (pl. 16 MB-os kép 8 MB-os flash-en: nincs Wi-Fi, nincs ISOBUS).
-Az AgIsoAux panelen nincs kijelölt impulzusbemenet, ott szimulált átfolyással és sebességgel tesztelünk.
+Ezen a panelen nincs kijelölt impulzusbemenet, ezért szimulált átfolyással és sebességgel tesztelünk.
+(A Waveshare ESP32-S3-ETH-8DI-8RO-C profil a kódban megvan – `waveshare_8di8ro` környezet –, de
+jelenleg nem készül hozzá kiadás.)
 * `MANIFEST.json` – méretek, SHA256
 
 (Ugyanezek ZIP-ben az Actions futás „Artifacts” részében is megvannak.)
