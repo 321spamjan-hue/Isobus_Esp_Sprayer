@@ -7,7 +7,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write   # a kiadás (Release) létrehozásához
 
 jobs:
   tests:
@@ -61,3 +61,21 @@ jobs:
           path: firmware/
           if-no-files-found: error
           retention-days: 30
+      - name: Közvetlenül letölthető .bin fájlok (GitHub Release)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(python -c "import build_release as b; print(b.fw_version())")
+          NOTES="Firmware v${VER} – ${GITHUB_SHA::7} ($(date -u +%Y-%m-%d))
+
+          ELSŐ TELEPÍTÉS USB-n (https://espressif.github.io/esptool-js/):
+            *_FULL_0x0.bin  → Flash Address: 0x0
+
+          FRISSÍTÉS Wi-Fi-n (http://192.168.4.1 → Rendszer → Firmware frissítés):
+            *_OTA.bin
+
+          A FULL fájlt soha ne töltsd fel az OTA oldalon!"
+          gh release delete legujabb --cleanup-tag --yes || true
+          gh release create legujabb firmware/*.bin firmware/MANIFEST.json \
+            --title "Legújabb firmware (v${VER})" --notes "$NOTES" --target "$GITHUB_SHA"

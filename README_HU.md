@@ -111,17 +111,32 @@ bekötés: [docs/HARDVER_WAVESHARE_HU.md](docs/HARDVER_WAVESHARE_HU.md).
 
 ## Telepítés
 
-### 1. Firmware fordítás (GitHub, saját gép nélkül)
-Minden `main` ágra küldéskor lefut az **Actions → „Firmware és tesztek”**. A sikeres futás alján
-az **Artifacts** részből letölthető a `PERMETEZO-firmware` csomag:
-* `PERMETEZO_WS8DI8RO_v010_FULL_0x0.bin` – első, USB-s telepítés **0x0 címre**
-* `PERMETEZO_WS8DI8RO_v010_OTA.bin` – későbbi frissítés a weben keresztül
+### 1. A .bin fájlok letöltése
+Minden `main` ágra küldés után a GitHub lefordítja a firmware-t, és a repó jobb oldalán a
+**Releases → „Legújabb firmware”** alatt közvetlenül letölthető .bin fájlként teszi közzé:
+* `PERMETEZO_WS8DI8RO_v010_FULL_0x0.bin` – USB-s telepítés, **0x0 címre**
+* `PERMETEZO_WS8DI8RO_v010_OTA.bin` – frissítés Wi-Fi-n, a vezérlő saját weboldalán
 * `MANIFEST.json` – méretek, SHA256
 
-### 2. Első telepítés USB-n
-Chrome/Edge: <https://espressif.github.io/esptool-js/> → Connect → a **FULL_0x0.bin**, cím
-**0x0** → Program. (Szükség esetén BOOT gombot nyomva tartva RESET.) A FULL kép a partíciós
-táblát is írja: a korábbi (pl. vetőgépes) firmware és beállításai lecserélődnek.
+(Ugyanezek ZIP-ben az Actions futás „Artifacts” részében is megvannak.)
+
+### 2. Telepítés USB-n az Espressif oldalán (első alkalommal és bármikor később)
+1. Chrome vagy Edge böngészőben: <https://espressif.github.io/esptool-js/>
+2. A panel USB-C csatlakozóját kösd a géphez → **Connect** → válaszd a soros portot
+   (ha nem csatlakozik: BOOT gombot nyomva tartva nyomd meg a RESET-et, majd engedd el a BOOT-ot).
+3. **Flash Address: `0x0`**, fájl: a **`…_FULL_0x0.bin`** → **Program**.
+4. Kész után RESET (vagy táp ki/be).
+
+A FULL kép tartalmazza a bootloadert és a partíciós táblát is, ezért USB-n mindig ezt használd
+(a korábbi, pl. vetőgépes firmware-t is lecseréli). A beállítások az első telepítéskor alapra
+állnak, utána a FULL újratelepítése sem törli őket (NVS megmarad), csak az esptool-js „Erase
+Flash” gombja.
+
+### 2/b. Frissítés Wi-Fi-n (OTA), USB nélkül
+Az esptool-js csak USB-n működik; vezeték nélkül a vezérlő saját weboldala frissít:
+<http://192.168.4.1> → **Rendszer → Firmware frissítés (OTA)** → a **`…_OTA.bin`** kiválasztása →
+Feltöltés (főkapcsoló KI). Az eszköz újraindul; ha az új firmware nem indul el rendben,
+automatikusan visszaáll az előzőre. **A FULL fájlt ide ne töltsd fel** (a firmware elutasítja).
 
 ### 3. Wi-Fi és web
 Hálózat: `PERMETEZO-XXXX`, jelszó: `12345678` (a webes Beállítások → Rendszer alatt
