@@ -128,9 +128,9 @@ Minden `main` ágra küldés után a GitHub lefordítja a firmware-t, és a rep�
 4. Kész után RESET (vagy táp ki/be).
 
 A FULL kép tartalmazza a bootloadert és a partíciós táblát is, ezért USB-n mindig ezt használd
-(a korábbi, pl. vetőgépes firmware-t is lecseréli). A beállítások az első telepítéskor alapra
-állnak, utána a FULL újratelepítése sem törli őket (NVS megmarad), csak az esptool-js „Erase
-Flash” gombja.
+(a korábbi, pl. vetőgépes firmware-t is lecseréli). **Figyelem:** a FULL kép a beállításokat és a
+számlálókat is alapra állítja – előtte érdemes a weben exportálni a beállításokat (Rendszer →
+Exportálás), utána visszaimportálni. Az OTA frissítés megtartja őket.
 
 ### 2/b. Frissítés Wi-Fi-n (OTA), USB nélkül
 Az esptool-js csak USB-n működik; vezeték nélkül a vezérlő saját weboldala frissít:
