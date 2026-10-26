@@ -31,10 +31,8 @@ jobs:
         run: |
           cmake -S host -B build-host -DCMAKE_BUILD_TYPE=Release
           cmake --build build-host -j 4
-      - name: Unit tesztek + pool ellenőrzés + ISOBUS szimuláció (480 px)
+      - name: Unit tesztek, pool ellenőrzés és méretezés, ISOBUS szimuláció 4 terminálmérettel
         run: ctest --test-dir build-host --output-on-failure
-      - name: ISOBUS szimuláció 400 px-es terminállal (pool átméretezés)
-        run: ./build-host/isobus_sim generated/object_pool.iop 400
 
   firmware:
     name: ESP32-S3 firmware (AgIsoAuxInputs 8 MB)

@@ -29,6 +29,7 @@ from vtdraw import (BLACK, BLUE, GREEN, GREY, NAVY, RED, SILVER, TRANSPARENT, WH
 
 OUT_IOP = ROOT / "generated" / "object_pool.iop"
 OUT_HPP = ROOT / "include" / "sprayer" / "vt_ids.hpp"
+OUT_SCALE = ROOT / "include" / "sprayer" / "vt_scale.hpp"
 ICON_DIR = ROOT / "assets" / "icons"
 PREVIEW_DIR = ROOT / "docs" / "vt_preview"
 
@@ -208,9 +209,22 @@ FL_BLACK = P.fill_attr(25003, BLACK, "FL_BLACK")
 FL_SEC = [P.fill_attr(25010 + i, GREY, f"FL_SEC{i + 1}") for i in range(pd.MAX_SECTIONS)]
 
 # ------------------------------------------------------------------ képek
+# Maszkon használt képek (30000-től). A softkey-k és a working set jelölő képei KÜLÖN objektumok
+# (KPIC, 31000-től), mert a feltöltéskori méretezés a kettőt eltérően kezeli: a maszkképek a maszk
+# arányában, a softkey-képek a gomb méretéhez igazodnak (src/app/pool_scaler.cpp).
+_MASK_ICONS = [n for n in sorted(p.stem for p in ICON_DIR.glob("*.png"))
+               if (not n.startswith("sk_") or n in ("sk_master_on", "sk_master_off")) and n != "logo"]
 PIC: dict[str, int] = {}
-for i, icon in enumerate(sorted(p.stem for p in ICON_DIR.glob("*.png"))):
+for i, icon in enumerate(_MASK_ICONS):
     PIC[icon] = P.picture(30000 + i, icon, "PIC_" + icon.upper())
+KPIC: dict[str, int] = {}
+
+
+def key_pic(icon: str) -> int:
+    """Softkey / working set kép (egy ikonhoz egy objektum, csak gombokon használva)."""
+    if icon not in KPIC:
+        KPIC[icon] = P.picture(31000 + len(KPIC), icon, "KPIC_" + icon.upper())
+    return KPIC[icon]
 
 # ------------------------------------------------------------------ közös szövegek
 _str_id = [11000]
@@ -245,14 +259,16 @@ _key_code = [1]
 def KEY(name, icon=None, child=None):
     code = _key_code[0]
     _key_code[0] += 1
-    c = child if child is not None else PIC[icon]
+    c = child if child is not None else key_pic(icon)
     w = P.objs[c].meta.get("w", 64) if P.objs[c].type == T_PIC else 64
     off = max(0, (SOFTKEY - w) // 2)
     return P.key(P.new_id(5000), code, [(c, off, off)], name=name)
 
 
-OP_K_MASTER = P.obj_ptr(27000, PIC["sk_master_off"], "OP_K_MASTER")
-OP_K_MODE = P.obj_ptr(27001, PIC["sk_auto"], "OP_K_MODE")
+for _ic in ("sk_master_on", "sk_master_off", "sk_auto", "sk_manual"):
+    key_pic(_ic)
+OP_K_MASTER = P.obj_ptr(27000, KPIC["sk_master_off"], "OP_K_MASTER")
+OP_K_MODE = P.obj_ptr(27001, KPIC["sk_auto"], "OP_K_MODE")
 K_MASTER = KEY("K_MASTER", child=OP_K_MASTER)
 K_MODE = KEY("K_MODE", child=OP_K_MODE)
 K_PLUS = KEY("K_PLUS", "sk_plus")
@@ -620,7 +636,7 @@ alarm_kids = [(PIC["al_alarm"], 192, 40),
 DM_ALARM = P.alarm_mask(1100, SK_ALARM, alarm_kids, name="AM_ALARM")
 
 # ================================================================== WORKING SET
-P.working_set(0, DM_MAIN, [(PIC["logo"], 0, 0)])
+P.working_set(0, DM_MAIN, [(key_pic("logo"), 8, 8)])
 P.names["WORKING_SET"] = 0
 
 
@@ -629,7 +645,105 @@ def pool_version(data: bytes) -> str:
     """7 karakteres verziócímke a pool tartalmából: ha bármi változik, a VT nem a régi tárolt
     poolt tölti be (a korábbi tesztekben ez okozott "régi képernyőt")."""
     import zlib
-    return "SP" + format(zlib.crc32(data) & 0xFFFFF, "05X")
+    return "SP" + format(zlib.crc32(data + SCALER_REV) & 0xFFFFF, "05X")
+
+
+# ------------------------------------------------------------------ méretezési tábla (saját átméretezés)
+# A firmware a feltöltés előtt a terminál valódi méreteihez igazítja a poolt (src/app/pool_scaler.cpp):
+#  * maszk-tartalom: pozíció és méret × (VT maszk / 480), fontok a legközelebbi támogatott méretre,
+#  * softkey-k és a working set jelölője: a kép a gomb valódi méretéhez (min(szél., mag.) / 80) igazítva,
+#    a gomb közepére téve. (Az AgIsoStack saját méretezése a softkey-képeket a maszk arányával méretezné,
+#    a pozíciójukat a gomb szélességével – nem négyzetes gomboknál / más arányú terminálon kilóg.)
+SCALER_REV = b"scaler-1"
+SC_MASK_U16, SC_MASK_I16, SC_FONT, SC_KEY_PIC_W, SC_KEY_CHILD = 0, 1, 2, 3, 4
+
+
+def scale_map(pool):
+    key_pics = set(KPIC.values())
+    entries = []   # (abszolút offset, fajta, w, h)
+    off = 0
+    for ident in sorted(pool.objs):
+        o = pool.objs[ident]
+        base = off + 3
+        t, m = o.type, o.meta
+
+        def kids_at(start, key_like=False):
+            for k, (c, _x, _y) in enumerate(m["kids"]):
+                pos = base + start + 6 * k + 2
+                if key_like:
+                    tgt = pool.objs[c]
+                    if tgt.type == T_OBJPTR:
+                        tgt = pool.objs[tgt.meta["value"]]
+                    w, h = (tgt.meta.get("w", 0), tgt.meta.get("h", 0)) if tgt.type == T_PIC else (0, 0)
+                    entries.append((pos, SC_KEY_CHILD, w, h))
+                else:
+                    entries.append((pos, SC_MASK_I16, 0, 0))
+                    entries.append((pos + 2, SC_MASK_I16, 0, 0))
+
+        if t == T_WS:
+            kids_at(7, key_like=True)
+        elif t == T_DATAMASK:
+            kids_at(5)
+        elif t == T_ALARMMASK:
+            kids_at(7)
+        elif t == T_CONTAINER:
+            entries += [(base, SC_MASK_U16, 0, 0), (base + 2, SC_MASK_U16, 0, 0)]
+            kids_at(7)
+        elif t == T_KEY:
+            kids_at(4, key_like=True)
+        elif t == T_BUTTON:
+            entries += [(base, SC_MASK_U16, 0, 0), (base + 2, SC_MASK_U16, 0, 0)]
+            kids_at(10)
+        elif t in (T_OUTSTR, T_OUTNUM, T_INNUM, T_INLIST, T_BAR):
+            entries += [(base, SC_MASK_U16, 0, 0), (base + 2, SC_MASK_U16, 0, 0)]
+        elif t in (T_RECT, T_LINE):
+            entries += [(base + 2, SC_MASK_U16, 0, 0), (base + 4, SC_MASK_U16, 0, 0)]
+        elif t == T_PIC:
+            if ident in key_pics:
+                entries.append((base, SC_KEY_PIC_W, m["w"], m["h"]))
+            else:
+                entries.append((base, SC_MASK_U16, 0, 0))
+        elif t == T_FONT:
+            entries.append((base + 1, SC_FONT, 0, 0))
+        off += 3 + len(o.body)
+    # egy kép vagy softkey-ben, vagy maszkon szerepel – a kettő keveredése hibás méretet adna
+    for o in pool.objs.values():
+        if o.type in (T_DATAMASK, T_ALARMMASK, T_CONTAINER, T_BUTTON):
+            for c, _x, _y in o.meta["kids"]:
+                assert c not in key_pics, f"softkey-kép maszkon: {c}"
+                if pool.objs[c].type == T_OBJPTR:
+                    assert pool.objs[c].meta["value"] not in key_pics, f"softkey-kép maszkon (mutató): {c}"
+        if o.type == T_KEY:
+            for c, _x, _y in o.meta["kids"]:
+                tgt = pool.objs[c]
+                if tgt.type == T_OBJPTR:
+                    tgt = pool.objs[tgt.meta["value"]]
+                assert tgt.type != T_PIC or tgt.id in key_pics, f"maszk-kép softkey-ben: {o.id}"
+    return entries
+
+
+def scale_header(pool) -> str:
+    e = scale_map(pool)
+    lines = ["// GENERÁLT FÁJL – ne szerkeszd kézzel! Forrás: tools/pool/generate_pool.py",
+             "// A pool saját átméretezésének táblája (src/app/pool_scaler.cpp).", "#pragma once", "#include <cstdint>",
+             "", "namespace vt {",
+             "enum ScaleKind : std::uint8_t { SC_MASK_U16 = 0, SC_MASK_I16 = 1, SC_FONT = 2, SC_KEY_PIC_W = 3, SC_KEY_CHILD = 4 };",
+             "struct ScaleEntry { std::uint32_t offset; std::uint8_t kind; std::uint8_t w; std::uint8_t h; };",
+             f"constexpr std::uint32_t SCALE_DESIGN_MASK_PX = {MASK};",
+             f"constexpr std::uint32_t SCALE_DESIGN_KEY_PX = {SOFTKEY};",
+             f"constexpr std::uint32_t SCALE_ENTRY_COUNT = {len(e)};",
+             "constexpr ScaleEntry SCALE_MAP[SCALE_ENTRY_COUNT] = {"]
+    row = []
+    for (o, k, w, h) in e:
+        assert w < 256 and h < 256
+        row.append(f"{{{o},{k},{w},{h}}}")
+        if len(row) == 8:
+            lines.append("    " + ", ".join(row) + ",")
+            row = []
+    if row:
+        lines.append("    " + ", ".join(row) + ",")
+    lines += ["};", "} // namespace vt", ""]
+    return "\n".join(lines)
 
 
 def header_text(pool_bytes: bytes) -> str:
@@ -671,15 +785,18 @@ def header_text(pool_bytes: bytes) -> str:
 def main():
     data = P.binary()
     hdr = header_text(data)
+    sc = scale_header(P)
     if "--check" in sys.argv:
         ok = OUT_IOP.exists() and OUT_IOP.read_bytes() == data and OUT_HPP.exists() and \
-            OUT_HPP.read_text(encoding="utf-8") == hdr
+            OUT_HPP.read_text(encoding="utf-8") == hdr and OUT_SCALE.exists() and \
+            OUT_SCALE.read_text(encoding="utf-8") == sc
         print("object pool naprakész" if ok else "object_pool.iop / vt_ids.hpp ELAVULT – futtasd: "
               "python tools/pool/generate_pool.py", file=sys.stdout if ok else sys.stderr)
         return 0 if ok else 1
     OUT_IOP.parent.mkdir(parents=True, exist_ok=True)
     OUT_IOP.write_bytes(data)
     OUT_HPP.write_text(hdr, encoding="utf-8")
+    OUT_SCALE.write_text(sc, encoding="utf-8")
     pics = sum(1 for o in P.objs.values() if o.type == T_PIC)
     print(f"Object pool: {len(P.objs)} objektum ({pics} kép), {len(data)} bájt → {OUT_IOP.relative_to(ROOT)}")
     if "--preview" in sys.argv:

@@ -389,8 +389,8 @@ void VtUi::update_main(const Snapshot &s) {
     num(vt::OP_ALARM, any_alarm ? vt::PIC_B_ALARM : (any_warn ? vt::PIC_B_WARNING : vt::PIC_B_OK));
     num(vt::OP_SIM, ((st.alarms_active >> static_cast<int>(AlarmId::SimulationActive)) & 1u) ? vt::PIC_B_SIM : 0xFFFF);
     num(vt::OP_MASTER, st.master ? vt::PIC_SK_MASTER_ON : vt::PIC_SK_MASTER_OFF);
-    num(vt::OP_K_MASTER, st.master ? vt::PIC_SK_MASTER_ON : vt::PIC_SK_MASTER_OFF);
-    num(vt::OP_K_MODE, st.auto_mode ? vt::PIC_SK_AUTO : vt::PIC_SK_MANUAL);
+    num(vt::OP_K_MASTER, st.master ? vt::KPIC_SK_MASTER_ON : vt::KPIC_SK_MASTER_OFF);
+    num(vt::OP_K_MODE, st.auto_mode ? vt::KPIC_SK_AUTO : vt::KPIC_SK_MANUAL);
     num(vt::BAR_TANK, std::lround(std::min(100.0f, st.tank_pct)));
     num(vt::OUT_TANK, std::lround(st.tank_l));
     num(vt::OUT_TANK_PCT, std::lround(st.tank_pct));

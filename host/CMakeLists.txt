@@ -48,6 +48,12 @@ if(SPRAYER_WITH_ISOBUS)
   target_include_directories(sprayer_app PUBLIC ${ROOT}/include ${ROOT}/src/app ${ROOT}/generated)
   target_link_libraries(sprayer_app PUBLIC sprayer_core isobus::Isobus isobus::HardwareIntegration isobus::Utility)
 
+  # A pool saját méretezésének unit tesztjei
+  add_executable(test_scaler ${ROOT}/tests/host/test_scaler.cpp)
+  target_link_libraries(test_scaler sprayer_app isobus::Isobus isobus::HardwareIntegration)
+  target_compile_definitions(test_scaler PRIVATE SPRAYER_POOL_FILE="${ROOT}/generated/object_pool.iop")
+  add_test(NAME pool_scaler COMMAND test_scaler)
+
   # Object pool ellenőrzése az AgIsoStack++ saját VT-szerver parserével
   add_executable(iop_check ${ROOT}/tests/host/iop_check.cpp)
   target_link_libraries(iop_check isobus::Isobus isobus::HardwareIntegration isobus::Utility)
@@ -56,7 +62,12 @@ if(SPRAYER_WITH_ISOBUS)
   # Teljes ISOBUS-szimuláció virtuális CAN-en: saját ECU + TC szerver + VT szerver-teszt
   add_executable(isobus_sim ${ROOT}/tests/host/isobus_sim.cpp)
   target_link_libraries(isobus_sim sprayer_app)
-  add_test(NAME isobus_sim COMMAND isobus_sim ${ROOT}/generated/object_pool.iop)
+  add_test(NAME isobus_sim_480 COMMAND isobus_sim ${ROOT}/generated/object_pool.iop 480 80 80)
+  # Müller BASIC (400×400, 120×80 softkey)
+  add_test(NAME isobus_sim_basic_400 COMMAND isobus_sim ${ROOT}/generated/object_pool.iop 400 120 80)
+  # négyzetes / kisebb softkey-k (pl. Dammann HD12 / Touch1200 jellegű terminál)
+  add_test(NAME isobus_sim_hd12_square COMMAND isobus_sim ${ROOT}/generated/object_pool.iop 576 80 80)
+  add_test(NAME isobus_sim_wide_keys COMMAND isobus_sim ${ROOT}/generated/object_pool.iop 600 100 64)
 endif()
 
 # Webes felület demószerver (opcionális, a cpp-httplib fejlécet letölti)

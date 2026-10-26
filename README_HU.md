@@ -40,9 +40,13 @@ a szabályzót mozgatja (nyomva tartva folyamatosan).
 **Szakaszok színei:** kék = permetez (csepp alatta) · szürke = kész, de a főelzáró zárva ·
 piros = zárva munka közben · fehér = kikapcsolva.
 
-A tervezési méret 480×480 (softkey 80×80). Más felbontású terminálnál (pl. 400×400) az
-AgIsoStack++ feltöltés előtt automatikusan átméretezi a poolt – ezt PC-s szimulációval
-400 és 480 px-re is ellenőrizzük. A pool verziócímkéje a tartalomból képződik, így a terminál
+A tervezési méret 480×480 (softkey 80×80). Más méretű terminálon (Müller BASIC 400×400 / 120×80,
+Dammann HD12 / Touch1200 stb.) a firmware **feltöltéskor maga méretezi át a poolt** a terminál
+valódi méreteire: a maszk tartalma a maszk szélességével arányos, a fontok a legközelebbi
+támogatott méretre váltanak, a softkey-ikonok pedig a gomb kisebbik oldalához igazodnak, középre
+zárva – így nem lógnak ki. (Az AgIsoStack++ beépített méretezője a softkey-képeket a maszk
+arányában nagyította, ezért négyzetes vagy kisebb softkey-s terminálon kilógtak.) PC-s
+szimulációval négy terminálméretre ellenőrizzük. A pool verziócímkéje a tartalomból képződik, így a terminál
 nem tölt be régi, tárolt változatot.
 
 ## Működési logika röviden
@@ -117,7 +121,7 @@ megvan, leírása: [docs/HARDVER_WAVESHARE_HU.md](docs/HARDVER_WAVESHARE_HU.md).
 Minden `main` ágra küldés után a GitHub lefordítja a firmware-t, és a repó jobb oldalán a
 **Releases → „Legújabb firmware”** alatt közvetlenül letölthető .bin fájlként teszi közzé:
 **Panel: AgIsoAuxInputs ESP32-S3R8N8** (amin az ESC monitor is fut) – 8 MB flash, beépített CAN
-(GPIO10/11). Fájlok: `PERMETEZO_AGISOAUX_8MB_v011_…`
+(GPIO10/11). Fájlok: `PERMETEZO_AGISOAUX_8MB_v012_…`
 
 * `…_FULL_0x0.bin` – USB-s telepítés, **0x0 címre**
 * `…_OTA.bin` – frissítés Wi-Fi-n, a vezérlő saját weboldalán

@@ -161,7 +161,7 @@ def render_all(pool, outdir: Path):
         n["OUT_ACT_RATE"]: 198, n["OUT_TGT_RATE"]: 200, n["OUT_OFFSET"]: 100, n["OUT_BASE_RATE"]: 200,
         n["OUT_TGT_LPM"]: 107, n["OUT_SPEED"]: 82, n["OUT_FLOW"]: 106, n["OP_SPDSRC"]: n["PIC_B_SRC_GPS"],
         n["OP_VALVE"]: n["PIC_B_VALVE_OPEN"], n["OP_SECAUTO"]: n["PIC_B_SEC_AUTO"], n["OP_ALARM"]: n["PIC_B_OK"],
-        n["OP_MASTER"]: n["PIC_SK_MASTER_ON"], n["OP_K_MASTER"]: n["PIC_SK_MASTER_ON"], n["BAR_TANK"]: 72,
+        n["OP_MASTER"]: n["PIC_SK_MASTER_ON"], n["OP_K_MASTER"]: n["KPIC_SK_MASTER_ON"], n["BAR_TANK"]: 72,
         n["OUT_TANK"]: 720, n["OUT_TANK_PCT"]: 72, n["OUT_REMAIN_HA"]: 360, n["OUT_REMAIN_KM"]: 900,
         n["OP_MSG"]: n["STR_MSG_SPRAYING"], n["OUT_ACTW"]: 320, n["OUT_PWM"]: 42, n["OUT_ERR"]: 999,
         n["OUT_RETURN"]: 0, n["OUT_ACTW2"]: 320,
