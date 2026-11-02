@@ -3,7 +3,9 @@
 #include <cstring>
 #include <vector>
 
+#include "aux_n.hpp"
 #include "pool_scaler.hpp"
+#include "vt_sink.hpp"
 #include "tc_link.hpp"
 #include "vt_ui.hpp"
 
@@ -54,15 +56,64 @@ bool pool_chunk(std::uint32_t, std::uint32_t offset, std::uint32_t n, std::uint8
                 if (vt->get_font_size_supported(static_cast<isobus::VirtualTerminalClient::FontSize>(c)))
                     fonts |= static_cast<std::uint16_t>(1u << c);
             t.font_supported = [fonts](std::uint8_t c) { return c < 15 && ((fonts >> c) & 1u); };
+            t.aux_objects = vt->get_connected_vt_version() != isobus::VirtualTerminalClient::VTVersion::Version2OrOlder;
         }
         g_pool.target = t;
     }
     return scale_chunk(g_pool.pool, g_pool.size, g_pool.target, offset, n, buf);
 }
+// AUX-N hozzárendelések betöltése / mentése (a VT kliens hívja, context = AuxN)
+using AuxFn = isobus::VirtualTerminalClient::AssignedAuxiliaryFunction;
+std::vector<AuxFn> aux_load(std::uint64_t name, std::uint16_t model, void *ctx) {
+    std::vector<AuxFn> r;
+    if (!ctx) return r;
+    for (const auto &a : static_cast<AuxN *>(ctx)->load(name, model))
+        r.emplace_back(a.function, a.input, static_cast<isobus::VirtualTerminalClient::AuxiliaryTypeTwoFunctionType>(a.type));
+    return r;
+}
+void aux_store(std::uint64_t name, std::uint16_t model, const std::vector<AuxFn> &list, void *ctx) {
+    if (!ctx) return;
+    std::vector<AuxAssignment> v;
+    for (const auto &a : list)
+        v.push_back({a.functionObjectID, a.inputObjectID, static_cast<std::uint8_t>(a.functionType)});
+    static_cast<AuxN *>(ctx)->store(name, model, v);
+}
 } // namespace
 
-SprayerApp::SprayerApp(Shared &shared) : shared_(shared) {}
-SprayerApp::~SprayerApp() = default;
+SprayerApp::SprayerApp(Shared &shared) : shared_(shared) {
+    auto screen = std::make_unique<VirtualScreen>(vt::DM_MAIN);
+    vscreen_ = screen.get();
+    vui_ = std::make_unique<VtUi>(shared_, std::move(screen));
+    // AUX gomb → az azonos softkey művelete a valódi VT felületen (ha még nincs, a virtuálison)
+    aux_ = std::make_unique<AuxN>([this](std::uint16_t key, std::uint8_t act) {
+        VtUi *ui = ui_ ? ui_.get() : vui_.get();
+        if (ui) ui->on_softkey(key, act);
+    });
+}
+
+SprayerApp::~SprayerApp() {
+    // a VT kliens leállításkor még menthet AUX hozzárendelést (aux_ legyen még élő)
+    if (vt_) vt_->terminate();
+}
+
+void SprayerApp::set_aux_storage(std::function<std::vector<std::uint8_t>()> load,
+                                 std::function<bool(const std::vector<std::uint8_t> &)> save) {
+    aux_->set_storage(std::move(load), std::move(save));
+}
+
+std::string SprayerApp::aux_json() const { return aux_->json(); }
+
+std::string SprayerApp::virtual_vt_json() const { return vscreen_ ? vscreen_->json(vt::POOL_VERSION) : "{}"; }
+
+bool SprayerApp::virtual_vt_event(const std::string &kind, std::uint16_t id, std::uint8_t act, std::uint32_t value) {
+    if (!vui_) return false;
+    if (kind == "key") vui_->on_softkey(id, act);
+    else if (kind == "button") vui_->on_button(id, act);
+    else if (kind == "num") vui_->on_numeric(id, value);
+    else if (kind == "aux") return aux_->on_input(id, static_cast<std::uint16_t>(value));   // AUX-N próba
+    else return false;
+    return true;
+}
 
 bool SprayerApp::start(std::uint8_t can_channel, const std::uint8_t *pool, std::uint32_t pool_size) {
     int ecu_instance = 0;
@@ -99,7 +150,19 @@ bool SprayerApp::start(std::uint8_t can_channel, const std::uint8_t *pool, std::
     g_pool.target = ScaleTarget{};
     // saját méretezés feltöltés közben (lásd pool_chunk)
     vt_->register_object_pool_data_chunk_callback(0, pool_size, &pool_chunk, vt::POOL_VERSION);
-    ui_ = std::make_unique<VtUi>(shared_, vt_);
+    ui_ = std::make_unique<VtUi>(shared_, make_real_vt_sink(vt_));
+    ui_->attach(*vt_);
+    // AUX-N: a terminál AUX menüjében a joystick / gombdoboz gombjai a pool AUX funkcióihoz köthetők
+    vt_->set_auxiliary_assignment_callbacks(&aux_load, &aux_store, aux_.get());
+    vt_->set_auxiliary_functions_enabled(true);
+    vt_->get_auxiliary_function_event_dispatcher().add_listener(
+        [this](const isobus::VirtualTerminalClient::AuxiliaryFunctionEvent &e) {
+            aux_->on_input(e.function.functionObjectID, e.value1);
+        });
+    vt_->get_auxiliary_assignment_failure_event_dispatcher().add_listener(
+        [this](const isobus::VirtualTerminalClient::AuxiliaryAssignmentFailureEvent &e) {
+            aux_->failed(static_cast<unsigned>(e.reason));
+        });
     vt_->initialize(true);
 
     tc_ = std::make_unique<TcLink>(shared_, tc_partner_, ecu_);
@@ -137,13 +200,18 @@ sprayer::IsobusSpeeds SprayerApp::read_speeds() {
     return r;
 }
 
-void SprayerApp::update(float dt_s, const sprayer::PulseSample &flow, const sprayer::PulseSample &wheel) {
+void SprayerApp::update(float dt_s, const HwInputs &hw) {
     if (speed_) speed_->update();
     sprayer::TickInputs in;
     in.dt_s = dt_s;
-    in.flow = flow;
-    in.wheel = wheel;
+    in.flow = hw.flow;
+    in.wheel = hw.wheel;
     in.isobus = read_speeds();
+    in.isobus.aog = hw.aog_speed;
+    in.aog = hw.aog;
+    in.pressure_valid = hw.pressure_valid;
+    in.pressure_v = hw.pressure_v;
+    in.hw = hw.hw;
     in.tc_connected = tc_ && tc_->connected();
     Snapshot snap;
     {
@@ -153,6 +221,11 @@ void SprayerApp::update(float dt_s, const sprayer::PulseSample &flow, const spra
         snap.set = shared_.core.settings();
         snap.per = shared_.core.persistent();
         snap.out = shared_.core.outputs();
+    }
+    vui_timer_ += dt_s;
+    if (vui_ && vui_timer_ >= 0.2f) {
+        vui_timer_ = 0.0f;
+        vui_->update(snap);
     }
     if (!started_) return;
     if (tc_) tc_->update(snap);

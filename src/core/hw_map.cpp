@@ -10,9 +10,16 @@ ValveMap map_valves(const Settings &s, const Outputs &o, int output_count) {
     const int main_k = s.main_out >= 1 && s.main_out <= output_count ? s.main_out - 1 : -1;
     m.main_index = main_k;
     if (main_k >= 0) m.used |= static_cast<std::uint16_t>(1u << main_k);
+    const int edge_out[2] = {s.edge_l_mode ? s.edge_l_out : 0, s.edge_r_mode ? s.edge_r_out : 0};
+    for (int side = 0; side < 2; ++side) {
+        const int k = edge_out[side] - 1;
+        if (k < 0 || k >= output_count || ((m.used >> k) & 1u)) continue;   // ütköző kiosztás: kimarad
+        m.edge_index[side] = k;
+        m.used |= static_cast<std::uint16_t>(1u << k);
+    }
     int section = 0;
     for (int k = 0; k < output_count; ++k) {
-        if (k == main_k) continue;
+        if (k == main_k || k == m.edge_index[0] || k == m.edge_index[1]) continue;
         if (section >= s.section_count || section >= MAX_SECTIONS) break;
         m.section_of[k] = section + 1;
         m.used |= static_cast<std::uint16_t>(1u << k);
@@ -21,6 +28,8 @@ ValveMap map_valves(const Settings &s, const Outputs &o, int output_count) {
     m.sections_mapped = section;
     if (!s.out_enable) return m;
     if (main_k >= 0 && o.main_valve) m.on |= static_cast<std::uint16_t>(1u << main_k);
+    for (int side = 0; side < 2; ++side)
+        if (m.edge_index[side] >= 0 && ((o.edge >> side) & 1u)) m.on |= static_cast<std::uint16_t>(1u << m.edge_index[side]);
     for (int k = 0; k < output_count; ++k) {
         const int sec = m.section_of[k];
         if (sec > 0 && (o.section_mask >> (sec - 1)) & 1u) m.on |= static_cast<std::uint16_t>(1u << k);

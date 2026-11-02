@@ -33,7 +33,8 @@ std::string isobus_diag_json(const IsobusDiag &d) {
 }
 
 ApiResult handle_api(Shared &shared, SprayerApp *isobus, const std::string &method, const std::string &path,
-                     const std::string &body, const std::string &hw_json, const char *fw_version, const char *ssid) {
+                     const std::string &body, const std::string &hw_json, const char *fw_version, const char *ssid,
+                     const std::string &aog_json) {
     if (method == "GET" && path == "/api/state") {
         std::string st, cfg;
         {
@@ -41,7 +42,9 @@ ApiResult handle_api(Shared &shared, SprayerApp *isobus, const std::string &meth
             st = shared.core.status_json();
         }
         const IsobusDiag d = isobus ? isobus->diag() : IsobusDiag{};
-        return ok("{\"status\":" + st + ",\"isobus\":" + isobus_diag_json(d) + ",\"hw\":" +
+        return ok("{\"status\":" + st + ",\"isobus\":" + isobus_diag_json(d) +
+                  ",\"aux\":" + (isobus ? isobus->aux_json() : std::string("{}")) +
+                  (aog_json.empty() ? std::string() : ",\"aog\":" + aog_json) + ",\"hw\":" +
                   (hw_json.empty() ? std::string("{}") : hw_json) + ",\"fw\":\"" + sprayer::json_escape(fw_version) +
                   "\",\"ssid\":\"" + sprayer::json_escape(ssid) + "\"}");
     }
@@ -83,6 +86,24 @@ ApiResult handle_api(Shared &shared, SprayerApp *isobus, const std::string &meth
         }
         if (!done) return error("Érvénytelen érték");
         return ok("{\"ok\":true,\"config\":" + cfg + "}");
+    }
+    if (method == "GET" && path == "/api/vt") {
+        if (!isobus) return error("Nincs virtuális terminál");
+        return ok(isobus->virtual_vt_json());
+    }
+    if (method == "POST" && path == "/api/vt/event") {
+        if (!isobus) return error("Nincs virtuális terminál");
+        std::string kind;
+        double id = 0, act = 0, value = 0;
+        if (!sprayer::json_get_string(body.c_str(), "kind", kind) || !sprayer::json_get_number(body.c_str(), "id", id))
+            return error("Hiányzó 'kind' / 'id'");
+        sprayer::json_get_number(body.c_str(), "act", act);
+        sprayer::json_get_number(body.c_str(), "value", value);
+        if (id < 0 || id > 65535 || act < 0 || act > 3 || value < 0) return error("Érvénytelen esemény");
+        if (!isobus->virtual_vt_event(kind, static_cast<std::uint16_t>(id), static_cast<std::uint8_t>(act),
+                                      static_cast<std::uint32_t>(value)))
+            return error("Ismeretlen esemény: " + kind);
+        return ok("{\"ok\":true}");
     }
     if (method == "POST" && path == "/api/cmd") {
         std::string cmd, err;

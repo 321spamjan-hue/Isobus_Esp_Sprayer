@@ -13,6 +13,7 @@
 #include "isobus/hardware_integration/virtual_can_plugin.hpp"
 #include "isobus/isobus/can_network_manager.hpp"
 #include "isobus/isobus/can_stack_logger.hpp"
+#include "isobus/isobus/isobus_device_descriptor_object_pool.hpp"
 #include "isobus/isobus/isobus_standard_data_description_indices.hpp"
 #include "isobus/isobus/isobus_task_controller_server.hpp"
 #include "isobus/isobus/isobus_virtual_terminal_objects.hpp"
@@ -192,11 +193,13 @@ public:
                                              const std::vector<std::uint8_t> &pool, bool) override {
         this->client = client;
         ddop_bytes = pool.size();
+        ddop = pool;
         return true;
     }
     using TaskControllerServer::send_set_value;
     std::shared_ptr<isobus::ControlFunction> client;
     std::size_t ddop_bytes = 0;
+    std::vector<std::uint8_t> ddop;
     bool activated = false;
     int values = 0;
     std::int32_t tank_ml = -1;
@@ -271,7 +274,7 @@ int main(int argc, char **argv) {
     check(sprayer_app.start(0, pool.data(), static_cast<std::uint32_t>(pool.size())), "ECU indítás");
 
     auto step = [&]() {
-        sprayer_app.update(0.05f, {}, {});
+        sprayer_app.update(0.05f, app::HwInputs{});
         vt.update();
         tc.update();
     };
@@ -355,6 +358,81 @@ int main(int argc, char **argv) {
           "szakaszszám változás után a DDOP újratöltődött");
     wait_for([] { return false; }, step, 2);
     check(!vt.hidden(vt::CONT_SEC[4]), "VT: 5 szakasz látszik");
+
+    // --- főképernyő: szakaszok balról zár / jobbról nyit softkey, Funkciók oldal
+    if (ecu_cf) {
+        auto press = [&](std::uint16_t key) {
+            vt.send_soft_key_activation_message(isobus::VirtualTerminalBase::KeyActivationCode::ButtonPressedOrLatched,
+                                                key, vt::SK_MAIN, 1, ecu_cf);
+            vt.send_soft_key_activation_message(
+                isobus::VirtualTerminalBase::KeyActivationCode::ButtonUnlatchedOrReleased, key, vt::SK_MAIN, 1, ecu_cf);
+        };
+        {
+            std::lock_guard<std::mutex> g(shared.lock);
+            shared.core.set_all_sections(true);
+        }
+        press(vt::K_L_CLOSE);
+        press(vt::K_L_CLOSE);
+        press(vt::K_R_CLOSE);
+        wait_for([] { return false; }, step, 1);
+        {
+            std::lock_guard<std::mutex> g(shared.lock);
+            check((shared.core.status().section_manual & 0x1F) == 0x0C, "softkey: balról 2 szakasz zár, jobbról 1");
+        }
+        press(vt::K_L_OPEN);
+        wait_for([] { return false; }, step, 1);
+        {
+            std::lock_guard<std::mutex> g(shared.lock);
+            check((shared.core.status().section_manual & 0x1F) == 0x0E, "softkey: balról visszanyit (2. szakasz)");
+        }
+        press(vt::K_FUNCS);
+        wait_for([] { return false; }, step, 1);
+        check(sprayer_app.diag().page == "Funkciók", "softkey: Funkciók oldal");
+        vt.send_button_activation_message(isobus::VirtualTerminalBase::KeyActivationCode::ButtonUnlatchedOrReleased,
+                                          vt::BTN_F_DIAG, vt::DM_FUNCS, 0, ecu_cf);
+        wait_for([] { return false; }, step, 1);
+        check(sprayer_app.diag().page == "Diagnosztika", "érintőgomb: Diagnosztika (I/O) oldal");
+        press(vt::K_BACK);
+        wait_for([] { return false; }, step, 1);
+        check(sprayer_app.diag().page == "Funkciók", "vissza: a Funkciókba");
+    }
+
+    // --- szakasz előre/hátra eltolás → a DDOP-ban a szakasz X eltolása
+    const unsigned uploads_x = sprayer_app.diag().ddop_uploads;
+    {
+        std::lock_guard<std::mutex> g(shared.lock);
+        shared.core.set_param(sprayer::P_sec_x3, 0.5f);
+    }
+    check(wait_for([&] { return sprayer_app.diag().ddop_uploads > uploads_x && sprayer_app.diag().tc_connected; },
+                   step, 40),
+          "szakasz eltolás után a DDOP újratöltődött");
+    {
+        isobus::DeviceDescriptorObjectPool parsed(4);
+        // a tárolt adat elején a TC parancsbájt is ott lehet: a pool a "DVC" objektummal kezdődik
+        std::vector<std::uint8_t> bin = tc.ddop;
+        for (std::size_t k = 0; k + 3 <= bin.size() && k < 4; ++k)
+            if (bin[k] == 'D' && bin[k + 1] == 'V' && bin[k + 2] == 'C') {
+                bin.erase(bin.begin(), bin.begin() + static_cast<std::ptrdiff_t>(k));
+                break;
+            }
+        std::vector<std::int32_t> xs;
+        const bool parsed_ok = parsed.deserialize_binary_object_pool(bin);
+        if (parsed_ok) {
+            for (std::uint16_t i = 0; i < parsed.size(); ++i) {
+                auto o = parsed.get_object_by_index(i);
+                auto prop = std::dynamic_pointer_cast<isobus::task_controller_object::DevicePropertyObject>(o);
+                if (prop && prop->get_ddi() == static_cast<std::uint16_t>(isobus::DataDescriptionIndex::DeviceElementOffsetX) &&
+                    prop->get_designator() == "X")
+                    xs.push_back(prop->get_value());
+            }
+        }
+        // függesztett gép: a keret 1,0 m-rel a hárompont mögött (−1000 mm); a 3. szakasz 0,5 m-rel előrébb
+        const bool ok = xs.size() == 5 && xs[0] == -1000 && xs[2] == -500 && xs[4] == -1000;
+        std::printf("       szakaszok X eltolása (mm):");
+        for (auto x : xs) std::printf(" %d", x);
+        std::printf("\n");
+        check(ok, "DDOP: a 3. szakasz X eltolása −500 mm, a többi −1000 mm");
+    }
 
     const auto d = sprayer_app.diag();
     std::printf("\nVT parancsok: %u elküldve, %u sikertelen\n", d.vt_cmd_sent, d.vt_cmd_failed);

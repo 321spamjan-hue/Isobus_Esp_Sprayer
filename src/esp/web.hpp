@@ -5,6 +5,7 @@
 #include "board_io.hpp"
 
 #include <cstdint>
+#include <string>
 
 namespace web {
 
@@ -25,6 +26,10 @@ void log(const char *severity, const char *format, ...);
 bool start(app::Shared *shared, app::SprayerApp *isobus_app, const char *wifi_password);
 void attach_isobus(app::SprayerApp *isobus_app);
 void update_hw(const HwDiag &d);
+/// A beágyazott VT object pool (/api/pool – a Windows-program ezt rajzolja ki).
+void set_pool(const std::uint8_t *pool, std::uint32_t size);
+/// AgOpenGPS / Ethernet diagnosztika JSON-ja az /api/state-hez.
+void set_aog_json_provider(std::string (*fn)());
 void confirm_running_firmware();
 /// a web felületről kért gyári visszaállítás / újraindítás jelzése a fő ciklusnak
 bool factory_reset_requested();

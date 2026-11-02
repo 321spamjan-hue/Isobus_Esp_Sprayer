@@ -154,6 +154,18 @@ void chunked_equals_full(const std::vector<std::uint8_t> &pool) {
             CHECK(out == full);
         }
     }
+    // VT2: AUX objektumok cseréje darabonként is ugyanaz
+    app::ScaleTarget v2;
+    v2.mask_px = 480;
+    v2.aux_objects = false;
+    const auto full2 = app::scale_pool(pool.data(), size, v2);
+    CHECK(vt::AUX_OBJECT_COUNT > 0 && full2[vt::AUX_OBJECTS[0].offset + 2] == 22);
+    std::vector<std::uint8_t> out2(size);
+    for (std::uint32_t off = 0; off < size; off += 997) {
+        const std::uint32_t n = std::min(997u, size - off);
+        app::scale_chunk(pool.data(), size, v2, off, n, out2.data() + off);
+    }
+    CHECK(out2 == full2);
     std::uint8_t b[8];
     CHECK(!app::scale_chunk(pool.data(), size, app::ScaleTarget{}, size - 4, 8, b));   // túlolvasás
 }

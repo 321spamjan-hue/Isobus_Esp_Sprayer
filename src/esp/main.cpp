@@ -3,6 +3,7 @@
 // Panelprofil: board.hpp. A gépkimeneteket (főelzáró, szakaszszelepek, szabályzó) csak kimenetekkel
 // rendelkező panelen (RCv1.7) és csak a 'Kimenetek engedélyezése' beállítás mellett vezéreljük;
 // a többi panelen a számított értékek a VT diagnosztikai oldalán és a weben látszanak.
+#include "aog_net.hpp"
 #include "board.hpp"
 #include "board_io.hpp"
 #include "pulse_input.hpp"
@@ -89,6 +90,12 @@ extern "C" void app_main() {
     // --- Wi-Fi + web (a hálózati hiba nem állítja meg a vezérlést)
     const bool wifi_ok = web::start(&shared, nullptr, settings.wifi_pass);
     if (!wifi_ok) web::log("ERROR", "Wi-Fi / web indítás sikertelen");
+    web::set_pool(pool_start, static_cast<std::uint32_t>(pool_end - pool_start));
+    // --- Ethernet (W5500) + AgOpenGPS UDP: a web és a Windows-program a kábelen is elérhető
+    if (board::HAS_ETH) {
+        if (aognet::start(&shared, settings)) web::set_aog_json_provider(&aognet::diag_json);
+        else web::log("WARN", "Ethernet nem indult (W5500)");
+    }
 
     // --- impulzusbemenetek
     if (!flow_in.begin(board::FLOW_GPIO, board::FLOW_MIN_PERIOD_US, board::FLOW_RISING_EDGE))
@@ -115,6 +122,8 @@ extern "C" void app_main() {
     web::log("INFO", "Object pool: %lu bájt, verzió %s", static_cast<unsigned long>(hwd.pool_size), vt::POOL_VERSION);
 
     isobus_app = std::make_unique<app::SprayerApp>(shared);
+    isobus_app->set_aux_storage([] { return storage::load_blob("aux"); },
+                                [](const std::vector<std::uint8_t> &b) { return storage::save_blob("aux", b); });
     if (hwd.can_started) {
         if (!isobus_app->start(0, pool_start, hwd.pool_size)) web::log("ERROR", "ISOBUS alkalmazás indítás hiba");
     }
@@ -127,9 +136,48 @@ extern "C" void app_main() {
     unsigned tick = 0;
     for (;;) {
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(50));
-        isobus_app->update(0.05f, flow_in.take(), wheel_in.take());
         {
+            app::HwInputs hw;
+            hw.flow = flow_in.take();
+            hw.wheel = wheel_in.take();
             sprayer::Settings s_now;
+            sprayer::Status st_now;
+            {
+                std::lock_guard<std::mutex> g(shared.lock);
+                s_now = shared.core.settings();
+                st_now = shared.core.status();
+            }
+            hw.pressure_valid = board_io.ain(s_now.press_ch, hw.pressure_v);
+            const hw::IoDiag io = board_io.diag();
+            hw.hw.has_outputs = io.has_outputs;
+            hw.hw.outputs_enabled = io.outputs_enabled;
+            hw.hw.io_ok = io.i2c_ok && io.pca_found;
+            hw.hw.valve_on = io.valve_on;
+            hw.hw.valve_used = io.valve_used;
+            hw.hw.in1_pct = io.in1_pct;
+            hw.hw.in2_pct = io.in2_pct;
+            hw.hw.driver_enable = io.driver_enable;
+            for (int k = 0; k < 4; ++k) {
+                hw.hw.ain_v[k] = io.ain_v[k];
+                if (io.ain_valid[k]) hw.hw.ain_ok |= static_cast<std::uint8_t>(1u << k);
+            }
+            hw.hw.current_sections_a = io.current_sections_a;
+            hw.hw.current_driver_a = io.current_driver_a;
+            hw.hw.flow_total = flow_in.total();
+            hw.hw.wheel_total = wheel_in.total();
+            hw.hw.io_errors = io.i2c_errors;
+            if (board::HAS_ETH) {
+                // festés az AgOpenGPS-nek: automata (zöld), ha az AgOpenGPS vezérli a szakaszokat, különben
+                // kézi (sárga) a ténylegesen permetező szakaszokkal
+                sprayer::aog::PaintState paint;
+                paint.enabled = s_now.aog_paint != 0;
+                paint.work = st_now.main_open;
+                paint.mode = st_now.aog_section_auto ? 0 : 1;
+                paint.sections = st_now.section_count;
+                paint.on_mask = st_now.section_on;
+                aognet::exchange(s_now, paint, hw);
+            }
+            isobus_app->update(0.05f, hw);
             sprayer::Outputs o_now;
             {
                 std::lock_guard<std::mutex> g(shared.lock);

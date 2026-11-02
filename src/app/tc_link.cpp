@@ -130,7 +130,8 @@ bool build_ddop(isobus::DeviceDescriptorObjectPool &p, const sprayer::Settings &
         std::snprintf(name, sizeof(name), "Szakasz %d", i + 1);
         ok &= p.add_device_element(name, static_cast<std::uint16_t>(EN_SECTION0 + i), ID_BOOM, DEO::Type::Section,
                                    static_cast<std::uint16_t>(ID_SEC_EL + i));
-        ok &= p.add_device_property("X", boom_x, d(DDI::DeviceElementOffsetX), ID_VP_MM,
+        // szakaszonkénti előre/hátra eltolás a keret vonalához képest (+ = menetirányban előre)
+        ok &= p.add_device_property("X", boom_x + mm(s.sec_x[i]), d(DDI::DeviceElementOffsetX), ID_VP_MM,
                                     static_cast<std::uint16_t>(ID_SEC_X + i));
         ok &= p.add_device_property("Y", mm(center_y), d(DDI::DeviceElementOffsetY), ID_VP_MM,
                                     static_cast<std::uint16_t>(ID_SEC_Y + i));

@@ -51,9 +51,11 @@ GROUPS = [
     ("regulator", "Szabályzó", "regulator"),
     ("speed", "Sebesség", "speed"),
     ("flow", "Átfolyásmérő", "flow"),
+    ("pressure", "Nyomás és fúvóka", "pressure"),
     ("tank", "Tartály", "tank"),
     ("tc", "Task Controller és geometria", "tc"),
     ("outputs", "Kimenetek (panel)", "outputs"),
+    ("aog", "AgOpenGPS (Ethernet / UDP)", "aog"),
     ("sim", "Szimuláció / teszt", "sim"),
     ("system", "Rendszer", "system"),
 ]
@@ -122,7 +124,7 @@ add("prop_start_pct", "regulator", "Kezdő PWM (arányos szelep)", "Kezdő PWM",
 
 # --------------------------------------------------------------------------- sebesség
 add("speed_src", "speed", "Sebesség forrása", "Sebesség forrása", "enum", 1,
-    options=("Kerékszenzor", "ISOBUS (GPS/radar/traktor)", "ISOBUS, kiesésnél kerék", "Szimulált"),
+    options=("Kerékszenzor", "ISOBUS (GPS/radar/traktor)", "ISOBUS, kiesésnél kerék", "Szimulált", "AgOpenGPS (Ethernet)"),
     vt_page="speed")
 add("isobus_speed_pref", "speed", "ISOBUS sebességüzenet", "ISOBUS üzenet", "enum", 0,
     options=("Automatikus", "Földsebesség (radar/GPS)", "Traktor kerék", "Gép által választott", "NMEA GPS (SOG)"),
@@ -140,6 +142,33 @@ add("calib_density", "flow", "Sűrűség (kalibráláshoz, kg → l)", "Sűrűs�
     vt_page="flow_cal", help="Csak a mérlegeléses kalibrálásnál számít: liter = kg / sűrűség. Víznél 1,00.")
 add("no_flow_timeout_s", "flow", "'Nincs átfolyás' riasztás késleltetése", "Nincs átf. késl.", "float", 5.0, 1, 60,
     0.5, 1, "s")
+
+# --------------------------------------------------------------------------- nyomás, fúvóka
+add("press_src", "pressure", "Nyomás forrása", "Nyomás forrása", "enum", 0,
+    options=("Elméleti (fúvókából számolva)", "Nyomásszenzor (analóg bemenet)"), vt_page="pressure",
+    help="Szenzor nélkül a nyomást a kijuttatott mennyiségből és a fúvóka ISO méretéből számolja "
+         "(q = q3bar × √(p / 3 bar)). Szenzorral a mért érték látszik, az elméleti mellette ellenőrzésnek.")
+add("nozzle_iso", "pressure", "Fúvóka ISO mérete (színe)", "Fúvóka ISO méret", "enum", 4,
+    options=("01 narancs", "015 zöld", "02 sárga", "025 lila", "03 kék", "035 barna-piros", "04 piros", "05 barna", "06 szürke", "08 fehér", "10 világoskék"), vt_page="pressure",
+    help="Névleges átfolyás 3 baron: 01 = 0,4 · 015 = 0,6 · 02 = 0,8 · 025 = 1,0 · 03 = 1,2 · 035 = 1,4 · "
+         "04 = 1,6 · 05 = 2,0 · 06 = 2,4 · 08 = 3,2 · 10 = 4,0 l/perc.")
+add("nozzle_spacing", "pressure", "Fúvókatávolság", "Fúvókatávolság", "float", 0.50, 0.10, 2.00, 0.01, 2, "m",
+    vt_page="pressure", help="A fúvókák száma = munkaszélesség / fúvókatávolság.")
+add("press_ch", "pressure", "Szenzor bemenete", "Szenzor bemenet", "enum", 0, options=("AIN0", "AIN1", "AIN2", "AIN3"),
+    vt_page="pressure", help="RCv1.7: az ADS1115 analóg bemenete (0–5 V vagy 4–20 mA sorkapocs).")
+add("press_v0", "pressure", "Szenzorfeszültség 0 baron", "Feszültség 0 bar", "float", 0.50, 0, 5.5, 0.01, 2, "V",
+    vt_page="pressure", help="0,5–4,5 V-os szenzornál 0,50. 4–20 mA-es szenzornál a sönt feszültsége 4 mA-nél "
+                             "(a Diagnosztika oldalon nyomás nélkül leolvasható).")
+add("press_v1", "pressure", "Szenzorfeszültség a méréshatáron", "Feszültség max.", "float", 4.50, 0.1, 5.5, 0.01, 2,
+    "V", vt_page="pressure")
+add("press_range", "pressure", "Szenzor méréshatára", "Méréshatár", "float", 10.0, 1, 100, 0.5, 1, "bar",
+    vt_page="pressure")
+add("press_offset", "pressure", "Nullpont-korrekció", "Nullpont korr.", "float", 0.0, -5, 5, 0.01, 2, "bar",
+    vt_page="pressure", help="Nyomásmentes állapotban a 'Nullázás' gomb állítja be.")
+add("press_min", "pressure", "Riasztás nyomás ez alatt (0 = ki)", "Min. nyomás", "float", 1.0, 0, 50, 0.1, 1, "bar",
+    vt_page="pressure")
+add("press_max", "pressure", "Riasztás nyomás e fölött (0 = ki)", "Max. nyomás", "float", 8.0, 0, 100, 0.1, 1, "bar",
+    vt_page="pressure")
 
 # --------------------------------------------------------------------------- tartály
 add("tank_size", "tank", "Tartályméret", "Tartályméret", "float", 1000.0, 10, 20000, 1, 0, "l", vt_page="tank")
@@ -162,20 +191,54 @@ add("boom_y_m", "tc", "Keret oldaleltolása (+ jobbra)", "Oldaleltolás", "float
     vt_page="geometry")
 add("delay_on_ms", "tc", "Tehetetlenség BE", "Tehetetlenség BE", "int", 600, 0, 5000, 10, 0, "ms", vt_page="geometry")
 add("delay_off_ms", "tc", "Tehetetlenség KI", "Tehetetlenség KI", "int", 300, 0, 5000, 10, 0, "ms", vt_page="geometry")
+for i in range(MAX_SECTIONS):
+    add(f"sec_x{i + 1}", "tc", f"{i + 1}. szakasz előre/hátra eltolása (+ előre)", f"{i + 1}. szakasz", "float", 0.0,
+        -10, 10, 0.01, 2, "m", vt_page="sections_x", array_index=i, c_name="sec_x",
+        help="Ha a szakasz fúvókái nem a keret vonalában vannak (pl. a középső rész előrébb vagy hátrébb), "
+             "a keret vonalához képest. A TC a szakaszonkénti eltolással kapcsol.")
 
 # --------------------------------------------------------------------------- kimenetek (csak valódi kimenetes panelen, pl. RCv1.7)
-add("out_enable", "outputs", "Kimenetek engedélyezése (valódi szelepek, szabályzó)", "", "bool", 0, options=YES_NO,
+add("out_enable", "outputs", "Kimenetek engedélyezése (valódi szelepek, szabályzó)", "Kimenetek engedély.", "bool", 0, options=YES_NO, vt_page="outputs",
     help="Biztonsági kapcsoló: Nem állásban a panel semmit nem kapcsol (szelepek, szabályzómotor), "
          "a számított értékek csak a kijelzőn látszanak. Csak kimenetekkel rendelkező panelen hat.")
-add("main_out", "outputs", "Főelzáró kimenete", "", "enum", 8,
-    options=("Nincs külön kimenet",) + tuple(f"{k}. kimenet" for k in range(1, 9)),
+add("main_out", "outputs", "Főelzáró kimenete", "Főelzáró kimenet", "enum", 8,
+    options=("Nincs külön kimenet",) + tuple(f"{k}. kimenet" for k in range(1, 9)), vt_page="outputs",
     help="Melyik szelepkimenetre kötött a főelzáró. A szakaszok sorban a többi kimenetet kapják "
          "(1. szakasz = első szabad kimenet). 'Szabályzó egyben főelzáró' esetén lehet 'Nincs'.")
-add("valve_wiring", "outputs", "Szelepek bekötése", "", "enum", 0,
+add("valve_wiring", "outputs", "Szelepek bekötése", "Szelep bekötés", "enum", 0, vt_page="outputs",
     options=("Kétvezetékes (irányváltós nyit/zár)", "Egyvezetékes (csak nyitáskor táp)"),
     help="Kétvezetékes: a H-híd zárásnál fordított polaritást ad. Egyvezetékes: nyitva = táp, zárva = nincs táp.")
-add("valve_invert", "outputs", "Szelepirány megfordítása", "", "bool", 0, options=YES_NO,
+add("valve_invert", "outputs", "Szelepirány megfordítása", "Szelepirány fordít", "bool", 0, options=YES_NO,
+    vt_page="outputs",
     help="Ha a szelepek fordítva működnek (nyitás helyett zárnak), ezzel cserélhető a két vezeték szerepe.")
+
+SIDE_MODES = ("Nincs", "Önálló (gombbal)", "Szakasszal együtt")
+OUT_CHOICES = ("Nincs",) + tuple(f"{k}. kimenet" for k in range(1, 9))
+add("edge_l_mode", "outputs", "Bal szélszóró fúvóka", "Bal szélszóró", "enum", 0, options=SIDE_MODES,
+    vt_page="outputs", help="Önálló: gombbal kapcsolható (ha a főelzáró nyitva). Szakasszal együtt: csak akkor "
+                            "nyit, ha a kiválasztott szakasz is permetez.")
+add("edge_l_sec", "outputs", "Bal szélszóró ezzel a szakasszal", "Bal: szakasz", "int", 1, 1, MAX_SECTIONS, 1, 0,
+    "", vt_page="outputs")
+add("edge_l_out", "outputs", "Bal szélszóró kimenete", "Bal: kimenet", "enum", 0, options=OUT_CHOICES,
+    vt_page="outputs")
+add("edge_r_mode", "outputs", "Jobb szélszóró fúvóka", "Jobb szélszóró", "enum", 0, options=SIDE_MODES,
+    vt_page="outputs")
+add("edge_r_sec", "outputs", "Jobb szélszóró ezzel a szakasszal", "Jobb: szakasz", "int", 3, 1, MAX_SECTIONS, 1, 0,
+    "", vt_page="outputs")
+add("edge_r_out", "outputs", "Jobb szélszóró kimenete", "Jobb: kimenet", "enum", 0, options=OUT_CHOICES,
+    vt_page="outputs")
+
+# --------------------------------------------------------------------------- AgOpenGPS (csak Ethernetes panelen, pl. RCv1.7)
+add("aog_enable", "aog", "AgOpenGPS kapcsolat (Ethernet, UDP 8888 / 9999)", "AgOpenGPS", "bool", 0, options=YES_NO,
+    vt_page="aog", help="A panel gépmodulként jelenik meg az AgIO-ban: sebességet (PGN 254) és szakaszállapotot "
+                        "(PGN 239) kap, festést / munkakapcsolót (PGN 234) küld.")
+add("aog_ip_mode", "aog", "IP-cím", "IP-cím", "enum", 0, options=("Fix IP", "DHCP"), vt_page="aog")
+add("aog_ip", "aog", "Fix IP-cím (az AgIO hálózatán)", "", "str", "192.168.5.132", 7, 15)
+add("sec_src", "aog", "Automatikus szakaszvezérlés forrása", "Auto szakasz forrás", "enum", 0,
+    options=("ISOBUS Task Controller", "AgOpenGPS"), vt_page="aog",
+    help="Az automata szakaszkapcsolás (A gomb) melyik rendszerből jöjjön.")
+add("aog_paint", "aog", "Festés / munkakapcsoló küldése az AgOpenGPS-nek", "Festés küldése", "bool", 1,
+    options=YES_NO, vt_page="aog", help="Kijuttatás közben az AgOpenGPS a bekapcsolt szakaszokkal fest.")
 
 # --------------------------------------------------------------------------- szimuláció
 add("sim_flow", "sim", "Átfolyásmérő szimuláció (nincs valódi szenzor)", "Átfolyás szimuláció", "bool", 1,
@@ -201,8 +264,12 @@ VT_PAGES = [
     ("regulator", "SZABÁLYZÓ"),
     ("speed", "SEBESSÉG"),
     ("flow_cal", "ÁTFOLYÁSMÉRŐ"),
+    ("pressure", "NYOMÁS ÉS FÚVÓKA"),
     ("tank", "TARTÁLY"),
     ("geometry", "TC ÉS GEOMETRIA"),
+    ("sections_x", "SZAKASZ ELTOLÁS (ELÕRE/HÁTRA)"),
+    ("outputs", "KIMENETEK, SZÉLSZÓRÓ"),
+    ("aog", "AGOPENGPS (ETHERNET)"),
     ("diag", "SZIMULÁCIÓ / TESZT"),
 ]
 

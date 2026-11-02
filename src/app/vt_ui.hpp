@@ -1,17 +1,24 @@
 #pragma once
 // VT kezelőfelület: az object pool objektumainak frissítése és a kezelői események feldolgozása.
+// Ugyanez a logika fut a valódi ISOBUS terminálra és – külön példányban, saját oldalállapottal – a
+// vezérlőben tárolt virtuális képernyőre (Windows-program, vt_sink.hpp).
 #include "sprayer_app.hpp"
+#include "vt_sink.hpp"
 
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <unordered_map>
 
 namespace app {
 
+/// A valódi ISOBUS terminál mint kimenet.
+std::unique_ptr<VtSink> make_real_vt_sink(std::shared_ptr<isobus::VirtualTerminalClient> client);
+
 class VtUi {
 public:
-    VtUi(Shared &shared, std::shared_ptr<isobus::VirtualTerminalClient> client);
+    VtUi(Shared &shared, std::unique_ptr<VtSink> sink);
 
     /// Kijelzés frissítése a pillanatkép alapján (kb. 200 ms-onként hívandó).
     void update(const Snapshot &snap);
@@ -19,13 +26,20 @@ public:
     unsigned sent() const { return sent_; }
     unsigned failed() const { return failed_; }
     const char *page_name() const;
+    VtSink &sink() { return *sink_; }
 
-private:
-    enum class Page : std::uint8_t { Main, Sections, Info, Menu, Settings, Alarm };
-
+    // kezelői események (VT eseményszál, AUX-N vagy web); activation: 0 elengedve, 1 lenyomva, 2 nyomva
+    // tartva, 3 megszakítva (ISO 11783-6)
     void on_softkey(std::uint16_t object, std::uint8_t activation);
     void on_button(std::uint16_t object, std::uint8_t activation);
     void on_numeric(std::uint16_t object, std::uint32_t value);
+
+    /// a VT esemény-diszpécsereire feliratkozik (valódi terminálnál)
+    void attach(isobus::VirtualTerminalClient &client);
+
+private:
+    enum class Page : std::uint8_t { Main, Sections, Info, Menu, Settings, Alarm, Funcs, Diag };
+
     void go(Page page, std::uint16_t mask = 0);
 
     // gyorsítótárazott küldés: csak változáskor, sikertelen küldésnél a következő ciklus újrapróbálja
@@ -46,18 +60,22 @@ private:
     void update_info(const Snapshot &s);
     void update_inputs(const Snapshot &s);
     void update_pages(const Snapshot &s);
+    void update_funcs(const Snapshot &s);
+    void update_diag(const Snapshot &s);
 
     Shared &shared_;
-    std::shared_ptr<isobus::VirtualTerminalClient> vt_;
+    std::unique_ptr<VtSink> sink_;
+    std::recursive_mutex mx_;   ///< update() és az eseménykezelők között (cache_)
     std::unordered_map<std::uint64_t, std::uint32_t> cache_;
     bool was_connected_ = false;
     float scale_ = 1.0f;
     int budget_ = 0;
     unsigned sent_ = 0, failed_ = 0;
 
-    // A VT eseményszál csak ezeket állítja; minden VT parancsot az update() küld.
+    // Az eseményszál csak ezeket állítja; minden VT parancsot az update() küld.
     std::atomic<std::uint8_t> page_{static_cast<std::uint8_t>(Page::Main)};
     std::atomic<std::uint16_t> page_mask_{0};
+    std::atomic<bool> from_funcs_{false};     ///< a szakasz / számláló / diagnosztika oldal a Funkciókból nyílt
     std::atomic<std::uint8_t> page_before_alarm_{static_cast<std::uint8_t>(Page::Main)};
     std::atomic<std::uint16_t> mask_before_alarm_{0};
     std::atomic<bool> alarm_shown_{false};

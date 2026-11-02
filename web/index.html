@@ -136,6 +136,8 @@ input[type=file]{color:var(--muted);max-width:100%}
       <h2>Átfolyás</h2>
       <div><span class="big" id="flow">–</span><span class="unit">l/min</span></div>
       <div class="muted" style="margin-top:6px">Cél: <b id="tgtFlow" style="color:var(--text)">–</b> l/min · PWM <b id="pwm" style="color:var(--text)">–</b>%</div>
+      <div class="muted" style="margin-top:6px">Nyomás: <b id="press" style="color:var(--text)">–</b> bar <span class="badge" id="pressSrc">–</span>
+        · fúvóka <b id="nozzle" style="color:var(--text)">–</b> l/min</div>
     </div>
   </div>
 
@@ -144,6 +146,17 @@ input[type=file]{color:var(--muted);max-width:100%}
       <div class="badges"><span class="badge" id="bMain">Főelzáró</span><span class="badge" id="bSec">TC-SEC</span><span class="badge" id="bMode">AUTO</span><span class="badge" id="bSim" style="display:none">SZIMULÁCIÓ</span></div></div>
     <div class="boom" id="boom"></div>
     <div class="legend"><span><i style="background:var(--water)"></i>permetez</span><span><i style="background:#47586a"></i>kész (főelzáró zárva)</span><span><i style="background:#a33"></i>zárva</span><span><i style="background:#26313c;border:1px solid #3a4857"></i>kikapcsolva</span></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn wide" onclick="cmd('sec_left_close')" title="A bal szélső nyitott szakasz zár">◀ Balról zár</button>
+      <button class="btn wide" onclick="cmd('sec_left_open')" title="Balra visszanyit">Balra nyit ◀</button>
+      <button class="btn wide" onclick="cmd('sec_right_open')" title="Jobbra visszanyit">▶ Jobbra nyit</button>
+      <button class="btn wide" onclick="cmd('sec_right_close')" title="A jobb szélső nyitott szakasz zár">Jobbról zár ▶</button>
+    </div>
+    <div class="row" style="margin-top:8px" id="edgeRow">
+      <button class="btn wide" id="btnEdgeL" onclick="cmd('edge',0)">Bal szélszóró</button>
+      <button class="btn wide" id="btnSecAuto" onclick="cmd('sec_auto')">Automata szakasz</button>
+      <button class="btn wide" id="btnEdgeR" onclick="cmd('edge',1)">Jobb szélszóró</button>
+    </div>
     <div class="row muted" style="margin-top:8px;font-size:13px">Állapot: <b id="block" style="color:var(--text)">–</b> · Bekapcsolt szélesség <b id="activeW" style="color:var(--text)">–</b> m<span id="retWrap"> · Visszavezetve <b id="returned" style="color:var(--text)">–</b> l/min</span></div>
   </div>
 
@@ -267,8 +280,11 @@ input[type=file]{color:var(--muted);max-width:100%}
 <section class="tab" id="tab-system">
   <div class="grid g2">
     <div class="card"><h2>ISOBUS</h2><div id="isoInfo"></div></div>
-    <div class="card"><h2>Kimenetek (szimulált – nincs bekötve)</h2><div id="outInfo"></div></div>
+    <div class="card"><h2>Kimenetek (számolt)</h2><div id="outInfo"></div></div>
+    <div class="card"><h2>Panel be- és kimenetei (nyers)</h2><div id="ioInfo"></div></div>
     <div class="card"><h2>Hardver</h2><div id="hwInfo"></div></div>
+    <div class="card"><h2>AgOpenGPS / Ethernet</h2><div id="aogInfo"></div></div>
+    <div class="card"><h2>AUX-N (joystick / gombdoboz)</h2><div id="auxInfo"></div></div>
     <div class="card">
       <h2>Beállítások mentése / visszatöltése</h2>
       <div class="row"><a class="btn" href="/api/config?download=1" download="permetezo-beallitasok.json" style="text-decoration:none;display:inline-flex;align-items:center">Exportálás (JSON)</a></div>
@@ -400,12 +416,20 @@ function render(){
   $('devMark').style.left=(50+dev)+'%';
   $('speed').textContent=fmt(st.speed,1);$('speedSrc').textContent=(st.speed_valid?st.speed_src:'Nincs sebességjel')+(st.speed_fallback?' (tartalék)':'');
   $('flow').textContent=fmt(st.flow_lpm,1);$('tgtFlow').textContent=fmt(st.target_lpm,1);$('pwm').textContent=fmt(st.pwm);
+  $('press').textContent=st.p_valid?fmt(st.pressure,1):'–';$('pressSrc').textContent=st.p_measured?'mért':'elméleti';
+  $('pressSrc').className='badge '+(st.p_measured?'ok':'info');$('nozzle').textContent=fmt(st.nozzle_lpm,2);
+  const eL=Math.round(CFG.edge_l_mode||0),eR=Math.round(CFG.edge_r_mode||0);
+  $('btnEdgeL').style.display=eL?'':'none';$('btnEdgeR').style.display=eR?'':'none';
+  $('btnEdgeL').className='btn wide '+((st.edge&1)?'go':'');$('btnEdgeR').className='btn wide '+((st.edge&2)?'go':'');
+  $('btnEdgeL').textContent='Bal szélszóró: '+((st.edge&1)?'BE':'KI')+(eL===2?' (szakasszal)':'');
+  $('btnEdgeR').textContent='Jobb szélszóró: '+((st.edge&2)?'BE':'KI')+(eR===2?' (szakasszal)':'');
+  $('btnSecAuto').className='btn wide '+(CFG.tc_sec?'go':'');$('btnSecAuto').textContent='Automata szakasz: '+(CFG.tc_sec?'BE':'KI')+(Math.round(CFG.sec_src)===1?' (AgOpenGPS)':' (TC)');
   // szórókeret
   const boom=$('boom');const n=st.sections;
   if(boom.children.length!==n){boom.innerHTML='';for(let i=0;i<n;i++){const d=document.createElement('div');d.className='sec';d.onclick=()=>cmd('section',i);boom.appendChild(d)}}
   for(let i=0;i<n;i++){const d=boom.children[i];d.className='sec '+secClass(st,i);d.innerHTML=`${i+1}<small>${fmt(CFG['sec_w'+(i+1)],2)} m</small>`}
   $('bMain').textContent=st.main_open?'Főelzáró NYITVA':'Főelzáró ZÁRVA';$('bMain').className='badge '+(st.main_open?'ok':'');
-  $('bSec').textContent=st.sec_auto?'TC-SEC aktív':'Szakasz kézi';$('bSec').className='badge '+(st.sec_auto?'info':'');
+  $('bSec').textContent=st.sec_any_auto?(st.aog_sec_auto?'AgOpenGPS szakasz':'TC-SEC aktív'):'Szakasz kézi';$('bSec').className='badge '+(st.sec_any_auto?'info':'');
   $('bMode').textContent=st.reg_hold?'Szabályzás áll':(st.auto?'AUTO':'KÉZI');$('bMode').className='badge '+(st.reg_hold?'warn':(st.auto?'ok':'warn'));
   const sim=(st.alarm_list||[]).some(a=>a.code==='SIMULATION');$('bSim').style.display=sim?'':'none';$('bSim').className='badge info';
   $('block').textContent=st.block+(st.reg_hold&&st.main_open?' (szabályzás áll)':'');
@@ -451,6 +475,27 @@ function render(){
       ['Szakaszszelepek',`<span class="badges">${bits.join('')}</span>`],['Szabályzó PWM',fmt(st.pwm,1)+' %'],
       ['Irány (DIR)',(st.dir_more?'több':'kevesebb')+` · szint: ${st.dir_level?'H':'L'}`],['Szabályzó állapot',esc(st.reg_state)],
       ['Becsült szelephelyzet',fmt(st.reg_pos)+' %'],['Eltérés',fmt(st.reg_err,1)+' %'],['Szimulált valós átfolyás',fmt(st.sim_flow,2)+' l/min']]);
+    const H=st.hw||{},io=(S.hw||{}).io||{};
+    const ob=[];for(let k=0;k<8;k++){const u=(H.used>>k)&1,o=(H.valves>>k)&1;let lab='';if(io.main===k)lab='F';
+      ob.push(`<span class="badge ${o?'ok':''}" style="${u?'':'opacity:.35'}">${k+1}${lab?' '+lab:''}</span>`)}
+    const ain=(H.ain||[]).map((v,k)=>((H.ain_ok>>k)&1)?fmt(v,2)+' V':'–').join(' · ');
+    $('ioInfo').innerHTML=H.has?kv([['Kimenetek engedélyezve',yes(H.en)],['I/O bővítők (I2C)',H.io_ok?'<span class="badge ok">rendben</span>':'<span class="badge bad">HIBA</span>'],
+      ['Szelepkimenetek (PCA9685)',`<span class="badges">${ob.join('')}</span>`],['Szakaszok a kimeneteken',fmt(io.secs)],
+      ['H-híd IN1 / IN2',`${fmt(H.in1,1)} % / ${fmt(H.in2,1)} %`+(H.drv?' · <span class="badge ok">EN</span>':'')],
+      ['Átfolyásmérő',`${fmt(st.flow_hz,1)} Hz · ${fmt(H.flow_total)} imp`],['Kerékszenzor',`${fmt(st.wheel_hz,1)} Hz · ${fmt(H.wheel_total)} imp`],
+      ['Analóg bemenetek AIN0–3',ain],['Nyomás mért / elméleti',`${st.p_measured?fmt(st.pressure,2):'–'} / ${fmt(st.p_theory,2)} bar`],
+      ['Áram szakaszok / motor',`${H.i_sec>=0?fmt(H.i_sec,1):'–'} A / ${H.i_drv>=0?fmt(H.i_drv,1):'–'} A`],['I2C hibák',fmt(H.io_err)]])
+      :'<p class="note">Ezen a panelen nincsenek valódi kimenetek (csak számolt értékek).</p>';
+    const ag=S.aog;
+    $('aogInfo').innerHTML=ag?kv([['Ethernet',ag.link?`<span class="badge ok">kábel</span> ${esc(ag.ip)}`:'<span class="badge">nincs kábel</span>'],
+      ['AgOpenGPS',ag.enabled?(ag.connected?'<span class="badge ok">kapcsolódva</span>':'<span class="badge warn">nincs forgalom</span>'):'<span class="badge">kikapcsolva</span>'],
+      ['Sebesség (PGN 254/239)',ag.speed_valid?fmt(ag.speed,1)+' km/h':'–'],['Szakaszok (PGN 239)',ag.sections_valid?'0x'+(ag.sections>>>0).toString(16).toUpperCase():'–'],
+      ['Csomagok',`${fmt(ag.rx)} fogadva (${fmt(ag.rejected)} hibás) · ${fmt(ag.tx_paint)} festés küldve`],['Kiesések',`${fmt(ag.outages)} · leghosszabb szünet ${fmt(ag.max_gap_ms)} ms`]])
+      :'<p class="note">Ezen a panelen nincs Ethernet.</p>';
+    const ax=S.aux||{};
+    $('auxInfo').innerHTML=kv([['Funkciók a poolban',fmt(ax.functions)],['Hozzárendelt gombok',`${fmt(ax.assigned)} (${fmt(ax.devices)} eszköz)`],
+      ['Események / végrehajtva',`${fmt(ax.events)} / ${fmt(ax.actions)}`],['Utolsó',ax.last_fn?`#${ax.last_fn} = ${ax.last_value}`:'–'],
+      ['Hibás hozzárendelés',fmt(ax.failures)]]);
     const hw=S.hw||{};
     $('hwInfo').innerHTML=kv([['Panel',esc(hw.board||'–')],['CAN',esc(hw.can_state||'–')+` · TEC ${hw.tec??'–'} / REC ${hw.rec??'–'}`],
       ['Buszhibák',fmt(hw.bus_errors)],['Átfolyás impulzus (DI1)',fmt(hw.flow_total)+` · ${fmt(st.flow_hz,1)} Hz`],

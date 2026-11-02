@@ -169,7 +169,31 @@ void equalize_sections(Settings &s) {
         if (s.sec_w[i] < PARAMS[P_sec_w1].min) s.sec_w[i] = 1.0f;
 }
 
+bool parse_ipv4(const char *text, std::uint8_t out[4]) {
+    if (!text) return false;
+    const char *p = text;
+    for (int i = 0; i < 4; ++i) {
+        if (*p < '0' || *p > '9') return false;
+        int v = 0, digits = 0;
+        while (*p >= '0' && *p <= '9') {
+            v = v * 10 + (*p++ - '0');
+            if (++digits > 3 || v > 255) return false;
+        }
+        out[i] = static_cast<std::uint8_t>(v);
+        if (i < 3) {
+            if (*p != '.') return false;
+            ++p;
+        }
+    }
+    return *p == '\0';
+}
+
 void normalize(Settings &s, int changed_id) {
+    // 0) érvénytelen IP-cím helyett az alapérték
+    {
+        std::uint8_t ip[4];
+        if (!parse_ipv4(s.aog_ip, ip)) std::snprintf(s.aog_ip, sizeof(s.aog_ip), "%s", PARAMS[P_aog_ip].def_str);
+    }
     // 1) tartományok
     for (std::uint16_t i = 0; i < PARAM_COUNT; ++i) {
         const ParamDef &d = PARAMS[i];
@@ -457,6 +481,8 @@ std::uint32_t ddop_relevant_hash(const Settings &s) {
     for (int i = 0; i < n; ++i) {
         const std::int32_t w = static_cast<std::int32_t>(std::lround(s.sec_w[i] * 1000.0f));
         mix(&w, sizeof(w));
+        const std::int32_t x = static_cast<std::int32_t>(std::lround(s.sec_x[i] * 1000.0f));
+        mix(&x, sizeof(x));
     }
     const std::int32_t geo[] = {
         s.machine_type,

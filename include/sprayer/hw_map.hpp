@@ -15,11 +15,13 @@ struct ValveMap {
     std::uint16_t on = 0;        ///< bit k = k. kimenet (0-tól) bekapcsolva (szelep nyit)
     std::uint16_t used = 0;      ///< bit k = a kimenethez van hozzárendelve funkció
     int main_index = -1;         ///< a főelzáró kimenete (-1 = nincs)
+    int edge_index[2] = {-1, -1};///< szélszóró fúvókák kimenete (bal, jobb; -1 = nincs)
     int section_of[MAX_BOARD_OUTPUTS] = {};  ///< kimenet -> szakasz sorszáma (1-től), 0 = nem szakasz
     int sections_mapped = 0;     ///< ennyi szakasz kapott kimenetet
 };
 
-/// Kimenetkiosztás: a főelzáró a 'main_out' kimenetre kerül, a szakaszok sorban a többire.
+/// Kimenetkiosztás: a főelzáró a 'main_out', a szélszórók az 'edge_l_out' / 'edge_r_out' kimenetre
+/// kerülnek (ha be vannak kapcsolva), a szakaszok sorban a többire.
 /// Ha a kimenetek le vannak tiltva ('out_enable' = Nem), minden kimenet ki.
 ValveMap map_valves(const Settings &s, const Outputs &o, int output_count);
 

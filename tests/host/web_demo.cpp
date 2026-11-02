@@ -16,6 +16,9 @@
 #ifndef WEB_DIR
 #define WEB_DIR "web"
 #endif
+#ifndef POOL_FILE
+#define POOL_FILE "generated/object_pool.iop"
+#endif
 
 int main(int argc, char **argv) {
     const int port = argc > 1 ? std::atoi(argv[1]) : 8080;
@@ -31,22 +34,32 @@ int main(int argc, char **argv) {
         p.total.volume_l = 91350;
         shared.core.load(s, p);
     }
+    // ISOBUS nélkül: a SprayerApp csak a virtuális terminált (Windows-program) és az AUX-N próbát adja
+    app::SprayerApp sprayer_app(shared);
     std::atomic<bool> run{true};
     std::thread ticker([&] {
         while (run) {
+            app::HwInputs hw;
+            hw.hw.has_outputs = true;
+            hw.hw.io_ok = true;
+            sprayer_app.update(0.05f, hw);
             {
                 std::lock_guard<std::mutex> g(shared.lock);
-                sprayer::TickInputs in;
-                in.dt_s = 0.05f;
-                shared.core.tick(in);
                 shared.core.settings_dirty = shared.core.persistent_dirty = false;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
     });
+    std::string pool_bytes;
+    {
+        std::ifstream pf(POOL_FILE, std::ios::binary);
+        std::stringstream ss;
+        ss << pf.rdbuf();
+        pool_bytes = ss.str();
+    }
     httplib::Server srv;
     auto api = [&](const httplib::Request &req, httplib::Response &res) {
-        const auto r = app::handle_api(shared, nullptr, req.method, req.path, req.body,
+        const auto r = app::handle_api(shared, &sprayer_app, req.method, req.path, req.body,
                                        "{\"board\":\"PC demó (szimuláció)\",\"can_state\":\"-\"}", "demo", "PC-DEMO");
         res.status = r.status;
         res.set_content(r.body, r.content_type);
@@ -60,8 +73,11 @@ int main(int argc, char **argv) {
     srv.Get("/api/logs", [](const httplib::Request &, httplib::Response &res) {
         res.set_content("[{\"ms\":0,\"level\":\"INFO\",\"message\":\"PC demó\"}]", "application/json");
     });
-    for (const char *p : {"/api/state", "/api/schema", "/api/config"}) srv.Get(p, api);
-    for (const char *p : {"/api/config", "/api/param", "/api/cmd"}) srv.Post(p, api);
+    srv.Get("/api/pool", [&](const httplib::Request &, httplib::Response &res) {
+        res.set_content(pool_bytes, "application/octet-stream");
+    });
+    for (const char *p : {"/api/state", "/api/schema", "/api/config", "/api/vt"}) srv.Get(p, api);
+    for (const char *p : {"/api/config", "/api/param", "/api/cmd", "/api/vt/event"}) srv.Post(p, api);
     std::printf("Webes demó: http://localhost:%d\n", port);
     srv.listen("0.0.0.0", port);
     run = false;

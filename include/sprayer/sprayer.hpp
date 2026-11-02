@@ -13,7 +13,7 @@
 namespace sprayer {
 
 // ------------------------------------------------------------------------- sebesség
-enum class SpeedSource : std::uint8_t { None, Wheel, IsobusGround, IsobusWheel, IsobusMachine, Nmea, Simulated };
+enum class SpeedSource : std::uint8_t { None, Wheel, IsobusGround, IsobusWheel, IsobusMachine, Nmea, Simulated, Aog };
 const char *speed_source_label(SpeedSource s);
 
 struct IsobusSpeedValue {
@@ -23,6 +23,7 @@ struct IsobusSpeedValue {
 };
 struct IsobusSpeeds {
     IsobusSpeedValue ground, wheel, machine, nmea;
+    IsobusSpeedValue aog;      ///< AgOpenGPS (UDP, PGN 254/239) – nem ISOBUS, de ugyanígy kezeljük
 };
 
 struct SpeedResult {
@@ -33,6 +34,14 @@ struct SpeedResult {
 };
 
 SpeedResult select_speed(const Settings &s, float wheel_kmh, const IsobusSpeeds &isobus);
+
+// ------------------------------------------------------------------------- nyomás
+/// ISO fúvóka névleges átfolyása 3 baron (l/perc), a 'nozzle_iso' választás indexével.
+float nozzle_q3bar(int iso_index);
+/// Elméleti nyomás (bar) a fúvókánkénti átfolyásból: q = q3 × √(p / 3)  →  p = 3 × (q / q3)².
+float theoretical_pressure(float lpm_per_nozzle, int iso_index);
+/// Szenzorfeszültség → nyomás (bar), a beállított jelleggörbével és nullpont-korrekcióval.
+float sensor_pressure(const Settings &s, float volts);
 
 // ------------------------------------------------------------------------- riasztások
 enum class AlarmId : std::uint8_t {
@@ -47,6 +56,11 @@ enum class AlarmId : std::uint8_t {
     SectionWidthSum,
     SimulationActive,
     TcLost,
+    PressureLow,
+    PressureHigh,
+    PressureSensor,
+    AogLost,
+    OutputsDisabled,
     COUNT
 };
 enum class Severity : std::uint8_t { Info = 0, Warning = 1, Alarm = 2 };
@@ -137,12 +151,39 @@ private:
 };
 
 // ------------------------------------------------------------------------- vezérlő
+/// A panel be- és kimeneteinek nyers állapota (diagnosztikához; a hardverréteg tölti).
+struct HwStatus {
+    bool has_outputs = false;      ///< a panel valódi kimeneteket vezérel
+    bool outputs_enabled = false;
+    bool io_ok = false;            ///< I2C bővítők rendben
+    std::uint16_t valve_on = 0;    ///< bekapcsolt szelepkimenetek (bit k = k+1. kimenet)
+    std::uint16_t valve_used = 0;  ///< funkcióhoz rendelt kimenetek
+    float in1_pct = 0.0f, in2_pct = 0.0f;
+    bool driver_enable = false;
+    float ain_v[4] = {0, 0, 0, 0};
+    std::uint8_t ain_ok = 0;       ///< bit k = AINk érvényes
+    float current_sections_a = -1.0f, current_driver_a = -1.0f;
+    std::uint32_t flow_total = 0, wheel_total = 0;
+    std::uint32_t io_errors = 0;
+};
+
+/// AgOpenGPS felől (UDP). A sebesség az IsobusSpeeds::aog mezőben jön.
+struct AogInput {
+    bool connected = false;
+    bool sections_valid = false;
+    std::uint16_t sections = 0;    ///< bit i = i+1. szakasz BE (PGN 239)
+};
+
 struct TickInputs {
     float dt_s = 0.05f;
     PulseSample flow;           ///< valódi átfolyásmérő (sim_flow esetén figyelmen kívül)
     PulseSample wheel;          ///< valódi kerékszenzor
     IsobusSpeeds isobus;
     bool tc_connected = false;
+    bool pressure_valid = false;   ///< van mért szenzorfeszültség
+    float pressure_v = 0.0f;       ///< nyomásszenzor feszültsége (V)
+    AogInput aog;
+    HwStatus hw;
 };
 
 struct Outputs {
@@ -152,6 +193,7 @@ struct Outputs {
     bool reg_dir_level = true;          ///< DIR kimenet szintje (motoros szelep)
     bool reg_dir_more = true;
     bool reg_active = false;
+    std::uint8_t edge = 0;              ///< szélszóró fúvókák: bit0 bal, bit1 jobb
 };
 
 enum class BlockReason : std::uint8_t { None, MasterOff, NoSections, SpeedLow, NoSpeed };
@@ -188,8 +230,26 @@ struct Status {
     std::uint16_t section_tc = 0;       ///< TC-SEC kérés
     std::uint16_t section_on = 0;       ///< eredő: bekapcsolt szakaszok
     bool tc_section_auto = false;       ///< a TC vezérli a szakaszokat
+    bool aog_section_auto = false;      ///< az AgOpenGPS vezérli a szakaszokat
+    bool sec_auto = false;              ///< valamelyik automatika (TC vagy AgOpenGPS) vezérel
+    bool aog_connected = false;
+    std::uint16_t aog_sections = 0;
+    float aog_kmh = -1.0f;
     float active_width_m = 0.0f;        ///< bekapcsolt szakaszok szélessége
     float reg_width_m = 0.0f;           ///< a szabályzás alapjául vett szélesség
+    // nyomás
+    float pressure_bar = 0.0f;          ///< kijelzett nyomás (szenzor vagy elméleti)
+    bool pressure_measured = false;     ///< szenzorból
+    bool pressure_valid = false;
+    float pressure_theory_bar = 0.0f;   ///< elméleti a mért átfolyásból
+    float pressure_target_bar = 0.0f;   ///< elméleti a cél átfolyásból
+    float nozzle_lpm = 0.0f;            ///< fúvókánkénti átfolyás
+    float pressure_v = 0.0f;
+    // szélszóró fúvókák (bit0 bal, bit1 jobb)
+    std::uint8_t edge_on = 0;
+    std::uint8_t edge_manual = 0;
+    // a panel nyers be- és kimenetei
+    HwStatus hw;
     // tartály
     float tank_l = 0.0f;
     float tank_pct = 0.0f;
@@ -242,6 +302,13 @@ public:
     void toggle_section(int index);
     void set_section(int index, bool on);
     void set_all_sections(bool on);
+    /// Szakaszok sorban, a permetezőknél megszokott módon: bal / jobb szélről zár (befelé) vagy nyit (kifelé).
+    void sections_from_left(bool close);
+    void sections_from_right(bool close);
+    /// Önálló szélszóró fúvóka ki/be (0 bal, 1 jobb).
+    void toggle_edge(int side);
+    /// Nyomásszenzor nullázása (nyomásmentes állapotban).
+    bool pressure_zero();
     void manual_hold(int dir) { manual_hold_dir_ = dir; manual_hold_timer_ = 1.0f; }
     void manual_step(int dir) { manual_steps_ += dir; }
 
@@ -316,6 +383,10 @@ private:
     FlowCalibration flow_cal_;
     WheelCalibration wheel_cal_;
 
+    std::uint8_t edge_manual_ = 0;
+    float press_raw_bar_ = 0.0f;      ///< szenzorból, korrekció nélkül
+    bool press_raw_valid_ = false;
+    float press_low_timer_ = 0.0f, press_high_timer_ = 0.0f, press_fault_timer_ = 0.0f;
     float no_flow_timer_ = 0.0f;
     float saturation_timer_ = 0.0f;
     float persist_timer_ = 0.0f;
@@ -333,6 +404,7 @@ bool json_get_number(const char *json, const char *key, double &out);
 
 /// Webes/külső parancs végrehajtása a vezérlőn (a hívó zárol).
 /// Parancsok: master, auto, rate_step, rate_reset, preset, section, all_sections, manual_step,
+/// sec_left_close|sec_left_open|sec_right_close|sec_right_open, edge (0 bal / 1 jobb), press_zero, sec_auto,
 /// tank_set, tank_add, tank_full, reset_day, ack, equalize, flow_cal_start|stop|cancel|save,
 /// flow_cal_before, flow_cal_after, flow_cal_liters, wheel_cal_start|stop|cancel|save,
 /// wheel_cal_pulses, wheel_cal_distance

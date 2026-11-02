@@ -63,16 +63,55 @@ std::uint16_t speed_icon(sprayer::SpeedSource s) {
 }
 } // namespace
 
-VtUi::VtUi(Shared &shared, std::shared_ptr<isobus::VirtualTerminalClient> client)
-    : shared_(shared), vt_(std::move(client)) {
+namespace {
+class RealVtSink final : public VtSink {
+public:
+    explicit RealVtSink(std::shared_ptr<VT> c) : c_(std::move(c)) {}
+    bool connected() const override { return c_->get_is_connected(); }
+    bool numeric(std::uint16_t id, std::uint32_t v) override { return c_->send_change_numeric_value(id, v); }
+    bool hide_show(std::uint16_t id, bool show) override {
+        return c_->send_hide_show_object(id, show ? VT::HideShowObjectCommand::ShowObject
+                                                  : VT::HideShowObjectCommand::HideObject);
+    }
+    bool fill_colour(std::uint16_t id, std::uint8_t colour) override {
+        return c_->send_change_fill_attributes(id, VT::FillType::FillWithSpecifiedColourInFillColourAttribute, colour,
+                                               0xFFFF);
+    }
+    bool string_value(std::uint16_t id, const std::string &s) override { return c_->send_change_string_value(id, s); }
+    bool active_mask(std::uint16_t mask) override { return c_->send_change_active_mask(vt::WORKING_SET, mask); }
+    bool softkey_mask(std::uint16_t dm, std::uint16_t sk) override {
+        return c_->send_change_softkey_mask(VT::MaskType::DataMask, dm, sk);
+    }
+    bool size(std::uint16_t id, std::uint16_t w, std::uint16_t h) override { return c_->send_change_size_command(id, w, h); }
+    bool position(std::uint16_t parent, std::uint16_t child, std::int16_t x, std::int16_t y) override {
+        return c_->send_change_child_position(child, parent, static_cast<std::uint16_t>(x), static_cast<std::uint16_t>(y));
+    }
+    float scale() const override {
+        const unsigned w = c_->get_number_x_pixels();
+        return w > 0 ? static_cast<float>(w) / static_cast<float>(vt::DESIGN_MASK_PX) : 1.0f;
+    }
+
+private:
+    std::shared_ptr<VT> c_;
+};
+} // namespace
+
+std::unique_ptr<VtSink> make_real_vt_sink(std::shared_ptr<isobus::VirtualTerminalClient> client) {
+    return std::make_unique<RealVtSink>(std::move(client));
+}
+
+VtUi::VtUi(Shared &shared, std::unique_ptr<VtSink> sink) : shared_(shared), sink_(std::move(sink)) {
     page_mask_ = vt::DM_MAIN;
-    vt_->get_vt_soft_key_event_dispatcher().add_listener([this](const VT::VTKeyEvent &e) {
+}
+
+void VtUi::attach(isobus::VirtualTerminalClient &client) {
+    client.get_vt_soft_key_event_dispatcher().add_listener([this](const VT::VTKeyEvent &e) {
         on_softkey(e.objectID, static_cast<std::uint8_t>(e.keyEvent));
     });
-    vt_->get_vt_button_event_dispatcher().add_listener([this](const VT::VTKeyEvent &e) {
+    client.get_vt_button_event_dispatcher().add_listener([this](const VT::VTKeyEvent &e) {
         on_button(e.objectID, static_cast<std::uint8_t>(e.keyEvent));
     });
-    vt_->get_vt_change_numeric_value_event_dispatcher().add_listener(
+    client.get_vt_change_numeric_value_event_dispatcher().add_listener(
         [this](const VT::VTChangeNumericValueEvent &e) { on_numeric(e.objectID, e.value); });
 }
 
@@ -84,6 +123,8 @@ const char *VtUi::page_name() const {
     case Page::Info: return "Számlálók";
     case Page::Menu: return "Menü";
     case Page::Settings: return "Beállítás";
+    case Page::Funcs: return "Funkciók";
+    case Page::Diag: return "Diagnosztika";
     default: return "?";
     }
 }
@@ -95,6 +136,8 @@ void VtUi::go(Page page, std::uint16_t mask) {
     case Page::Sections: page_mask_ = vt::DM_SECTIONS; break;
     case Page::Info: page_mask_ = vt::DM_INFO; break;
     case Page::Menu: page_mask_ = vt::DM_MENU; break;
+    case Page::Funcs: page_mask_ = vt::DM_FUNCS; break;
+    case Page::Diag: page_mask_ = vt::DM_DIAG; break;
     default: page_mask_ = mask; break;
     }
 }
@@ -106,6 +149,7 @@ void VtUi::on_softkey(std::uint16_t id, std::uint8_t activation) {
     const bool held = act == VT::KeyActivationCode::ButtonStillHeld;
     const bool released = act == VT::KeyActivationCode::ButtonUnlatchedOrReleased ||
                           act == VT::KeyActivationCode::ButtonPressAborted;
+    std::lock_guard<std::recursive_mutex> lk(mx_);
     std::lock_guard<std::mutex> g(shared_.lock);
     sprayer::Sprayer &c = shared_.core;
 
@@ -138,16 +182,40 @@ void VtUi::on_softkey(std::uint16_t id, std::uint8_t activation) {
             return;
         }
     }
+    const Page cur = static_cast<Page>(page_.load());
     switch (id) {
     case vt::K_MASTER: c.toggle_master(); break;
     case vt::K_MODE: c.toggle_auto(); break;
-    case vt::K_SECTIONS: go(Page::Sections); break;
+    case vt::K_SECTIONS:
+        from_funcs_ = cur == Page::Funcs;
+        go(Page::Sections);
+        break;
     case vt::K_PRESET: c.cycle_preset(); break;
     case vt::K_INFO:
-    case vt::K_PG_INFO: go(Page::Info); break;
+        from_funcs_ = cur == Page::Funcs;
+        go(Page::Info);
+        break;
+    case vt::K_PG_INFO:
+        from_funcs_ = false;
+        go(Page::Info);
+        break;
     case vt::K_MENU: go(Page::Menu); break;
+    case vt::K_FUNCS: go(Page::Funcs); break;
+    case vt::K_DIAG:
+        from_funcs_ = cur == Page::Funcs;
+        go(Page::Diag);
+        break;
+    case vt::K_L_CLOSE: c.sections_from_left(true); break;
+    case vt::K_L_OPEN: c.sections_from_left(false); break;
+    case vt::K_R_CLOSE: c.sections_from_right(true); break;
+    case vt::K_R_OPEN: c.sections_from_right(false); break;
+    case vt::K_EDGE_L: c.toggle_edge(0); break;
+    case vt::K_EDGE_R: c.toggle_edge(1); break;
+    case vt::K_PZERO: c.pressure_zero(); break;
     case vt::K_BACK:
-        go(static_cast<Page>(page_.load()) == Page::Settings ? Page::Menu : Page::Main);
+        if (cur == Page::Settings) go(Page::Menu);
+        else if ((cur == Page::Sections || cur == Page::Info || cur == Page::Diag) && from_funcs_) go(Page::Funcs);
+        else go(Page::Main);
         break;
     case vt::K_SEC_ALL: {
         const std::uint16_t all = static_cast<std::uint16_t>((1u << n) - 1u);
@@ -183,7 +251,14 @@ void VtUi::on_softkey(std::uint16_t id, std::uint8_t activation) {
 
 void VtUi::on_button(std::uint16_t id, std::uint8_t activation) {
     if (static_cast<VT::KeyActivationCode>(activation) != VT::KeyActivationCode::ButtonUnlatchedOrReleased) return;
+    for (const auto &fb : vt::FUNC_BUTTONS) {
+        if (id == fb.button) {   // a Funkciók érintőgombjai = az azonos softkey
+            on_softkey(fb.softkey, static_cast<std::uint8_t>(VT::KeyActivationCode::ButtonUnlatchedOrReleased));
+            return;
+        }
+    }
     if (id == vt::BTN_PAGE_INFO) {
+        from_funcs_ = false;
         go(Page::Info);
         return;
     }
@@ -192,6 +267,8 @@ void VtUi::on_button(std::uint16_t id, std::uint8_t activation) {
 }
 
 void VtUi::on_numeric(std::uint16_t id, std::uint32_t value) {
+    std::lock_guard<std::recursive_mutex> lk(mx_);
+    sink_->input_echo(id, value);
     std::lock_guard<std::mutex> g(shared_.lock);
     sprayer::Sprayer &c = shared_.core;
     // a VT már kijelzi az új értéket: a gyorsítótár is ezt tudja, így csak akkor küldünk vissza,
@@ -227,7 +304,7 @@ void VtUi::num(std::uint16_t id, std::int64_t value) {
     const auto k = key(CMD_NUM, id);
     if (cached(k, v) || !budget_ok()) return;
     --budget_;
-    if (vt_->send_change_numeric_value(id, v)) {
+    if (sink_->numeric(id, v)) {
         remember(k, v);
         ++sent_;
     } else {
@@ -239,8 +316,7 @@ void VtUi::shown(std::uint16_t id, bool show) {
     const auto k = key(CMD_SHOW, id);
     if (cached(k, show) || !budget_ok()) return;
     --budget_;
-    if (vt_->send_hide_show_object(id, show ? VT::HideShowObjectCommand::ShowObject
-                                            : VT::HideShowObjectCommand::HideObject)) {
+    if (sink_->hide_show(id, show)) {
         remember(k, show);
         ++sent_;
     } else {
@@ -252,8 +328,7 @@ void VtUi::fill(std::uint16_t id, std::uint8_t colour) {
     const auto k = key(CMD_FILL, id);
     if (cached(k, colour) || !budget_ok()) return;
     --budget_;
-    if (vt_->send_change_fill_attributes(id, VT::FillType::FillWithSpecifiedColourInFillColourAttribute, colour,
-                                         0xFFFF)) {
+    if (sink_->fill_colour(id, colour)) {
         remember(k, colour);
         ++sent_;
     } else {
@@ -266,7 +341,7 @@ void VtUi::size(std::uint16_t id, int w, int h) {
     const std::uint32_t v = (static_cast<std::uint32_t>(w) << 16) | static_cast<std::uint32_t>(h);
     if (cached(k, v) || !budget_ok()) return;
     --budget_;
-    if (vt_->send_change_size_command(id, static_cast<std::uint16_t>(w), static_cast<std::uint16_t>(h))) {
+    if (sink_->size(id, static_cast<std::uint16_t>(w), static_cast<std::uint16_t>(h))) {
         remember(k, v);
         ++sent_;
     } else {
@@ -279,7 +354,7 @@ void VtUi::pos(std::uint16_t parent, std::uint16_t child, int x, int y) {
     const std::uint32_t v = (static_cast<std::uint32_t>(x) << 16) | static_cast<std::uint32_t>(y);
     if (cached(k, v) || !budget_ok()) return;
     --budget_;
-    if (vt_->send_change_child_position(child, parent, static_cast<std::uint16_t>(x), static_cast<std::uint16_t>(y))) {
+    if (sink_->position(parent, child, static_cast<std::int16_t>(x), static_cast<std::int16_t>(y))) {
         remember(k, v);
         ++sent_;
     } else {
@@ -291,7 +366,7 @@ void VtUi::active_mask(std::uint16_t mask) {
     const auto k = key(CMD_MASK, 0);
     if (cached(k, mask) || !budget_ok()) return;
     --budget_;
-    if (vt_->send_change_active_mask(vt::WORKING_SET, mask)) {
+    if (sink_->active_mask(mask)) {
         remember(k, mask);
         ++sent_;
     } else {
@@ -303,7 +378,7 @@ void VtUi::softkeys(std::uint16_t mask, std::uint16_t sk) {
     const auto k = key(CMD_SK, mask);
     if (cached(k, sk) || !budget_ok()) return;
     --budget_;
-    if (vt_->send_change_softkey_mask(VT::MaskType::DataMask, mask, sk)) {
+    if (sink_->softkey_mask(mask, sk)) {
         remember(k, sk);
         ++sent_;
     } else {
@@ -313,7 +388,8 @@ void VtUi::softkeys(std::uint16_t mask, std::uint16_t sk) {
 
 // ----------------------------------------------------------------------------- frissítés
 void VtUi::update(const Snapshot &s) {
-    const bool connected = vt_->get_is_connected();
+    std::lock_guard<std::recursive_mutex> lk(mx_);
+    const bool connected = sink_->connected();
     if (!connected) {
         was_connected_ = false;
         return;
@@ -322,13 +398,12 @@ void VtUi::update(const Snapshot &s) {
         // új kapcsolat (vagy újrakapcsolódás): a pool a kezdőértékekkel töltődött be,
         // minden értéket újra kell küldeni
         cache_.clear();
-        const unsigned w = vt_->get_number_x_pixels();
-        scale_ = w > 0 ? static_cast<float>(w) / static_cast<float>(vt::DESIGN_MASK_PX) : 1.0f;
+        scale_ = sink_->scale();
         // a pool alapértékeit beírjuk a gyorsítótárba, amit a generátor ismert (pl. maszkok)
         remember(key(CMD_MASK, 0), vt::DM_MAIN);
         was_connected_ = true;
     }
-    budget_ = 30;
+    budget_ = sink_->budget();
 
     // riasztás felugró maszk
     if (s.st.top_alarm != AlarmId::COUNT && !alarm_shown_) {
@@ -355,11 +430,15 @@ void VtUi::update(const Snapshot &s) {
         update_inputs(s);
         update_pages(s);
     }
+    if (pg == Page::Funcs) update_funcs(s);
+    if (pg == Page::Diag) update_diag(s);
     update_main(s);
     update_sections(s);
     update_info(s);
     update_inputs(s);
     update_pages(s);
+    update_funcs(s);
+    update_diag(s);
 }
 
 void VtUi::update_main(const Snapshot &s) {
@@ -378,7 +457,7 @@ void VtUi::update_main(const Snapshot &s) {
                             : presets[std::min<int>(2, std::max<int>(0, s.set.rate_preset))]);
     num(vt::OP_SPDSRC, speed_icon(st.speed_valid ? st.speed_src : sprayer::SpeedSource::None));
     num(vt::OP_VALVE, st.main_open ? vt::PIC_B_VALVE_OPEN : vt::PIC_B_VALVE_CLOSED);
-    num(vt::OP_SECAUTO, st.tc_section_auto ? vt::PIC_B_SEC_AUTO : vt::PIC_B_SEC_MANUAL);
+    num(vt::OP_SECAUTO, st.sec_auto ? vt::PIC_B_SEC_AUTO : vt::PIC_B_SEC_MANUAL);
     bool any_alarm = false, any_warn = false;
     for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(AlarmId::COUNT); ++i) {
         if (!((st.alarms_active >> i) & 1u)) continue;
@@ -391,6 +470,10 @@ void VtUi::update_main(const Snapshot &s) {
     num(vt::OP_MASTER, st.master ? vt::PIC_SK_MASTER_ON : vt::PIC_SK_MASTER_OFF);
     num(vt::OP_K_MASTER, st.master ? vt::KPIC_SK_MASTER_ON : vt::KPIC_SK_MASTER_OFF);
     num(vt::OP_K_MODE, st.auto_mode ? vt::KPIC_SK_AUTO : vt::KPIC_SK_MANUAL);
+    num(vt::OP_K_EDGE_L, (st.edge_on & 1u) ? vt::KPIC_SK_EDGE_L_ON : vt::KPIC_SK_EDGE_L_OFF);
+    num(vt::OP_K_EDGE_R, (st.edge_on & 2u) ? vt::KPIC_SK_EDGE_R_ON : vt::KPIC_SK_EDGE_R_OFF);
+    shown(vt::CONT_EDGE_L, (st.edge_on & 1u) != 0);
+    shown(vt::CONT_EDGE_R, (st.edge_on & 2u) != 0);
     num(vt::BAR_TANK, std::lround(std::min(100.0f, st.tank_pct)));
     num(vt::OUT_TANK, std::lround(st.tank_l));
     num(vt::OUT_TANK_PCT, std::lround(st.tank_pct));
@@ -420,7 +503,8 @@ void VtUi::update_main(const Snapshot &s) {
     num(vt::OUT_ACTW, std::lround(st.active_width_m * 100.0f));
     num(vt::OUT_PWM, std::lround(st.reg.pwm_pct));
     num(vt::OUT_ERR, std::max<long>(0, std::min<long>(2000, std::lround(st.reg.error_pct) + 1000)));
-    num(vt::OUT_RETURN, std::lround(st.returned_lpm * 10.0f));
+    num(vt::OUT_PRESSURE, st.pressure_valid ? std::lround(st.pressure_bar * 10.0f) : 0);
+    num(vt::OP_PSRC, st.pressure_measured ? vt::STR_P_MEAS : vt::STR_P_THEORY);
     num(vt::OUT_PRESET, s.set.rate_preset + 1);
 
     // szórókeret: szakaszok arányos szélességgel
@@ -465,7 +549,7 @@ void VtUi::update_sections(const Snapshot &s) {
     for (int i = 0; i < n; ++i) num(secw[i], std::lround(s.set.sec_w[i] * 100.0f));
     num(vt::OUT_ACTW2, std::lround(st.active_width_m * 100.0f));
     num(vt::OP_SECMODE, s.set.section_mode ? vt::STR_DYNAMIC : vt::STR_BYPASS);
-    num(vt::OP_SECAUTO_TXT, st.tc_section_auto ? vt::STR_YES : vt::STR_NO);
+    num(vt::OP_SECAUTO_TXT, st.sec_auto ? vt::STR_YES : vt::STR_NO);
     softkeys(vt::DM_SECTIONS, vt::SK_SECTIONS[std::max(1, std::min(sprayer::MAX_SECTIONS, n)) - 1]);
 }
 
@@ -503,6 +587,13 @@ void VtUi::update_pages(const Snapshot &s) {
     const auto &st = s.st;
     const int n = st.section_count;
     for (int i = 0; i < sprayer::MAX_SECTIONS; ++i) shown(vt::CONT_SECW[i], i < n);
+    for (int i = 0; i < sprayer::MAX_SECTIONS; ++i) shown(vt::CONT_SECX[i], i < n);
+    num(vt::OUT_PRESS2, st.pressure_valid ? std::lround(st.pressure_bar * 100.0f) : 0);
+    num(vt::OUT_PTHEORY2, std::lround(st.pressure_theory_bar * 100.0f));
+    num(vt::OUT_PVOLT, std::lround(st.pressure_v * 100.0f));
+    num(vt::OP_AOG_STATE, !s.set.aog_enable ? vt::STR_TC_DIS : (st.aog_connected ? vt::STR_TC_ON : vt::STR_TC_OFF));
+    num(vt::OUT_AOG_SECBITS, st.aog_sections);
+    num(vt::OUT_AOG_SPEED, st.aog_kmh >= 0.0f ? std::lround(st.aog_kmh * 10.0f) : 0);
     num(vt::OUT_SECSUM, std::lround(sprayer::section_width_sum(s.set) * 100.0f));
     num(vt::OP_SECSUM_OK, sprayer::section_widths_ok(s.set) ? vt::STR_OK : vt::STR_DIFF);
     num(vt::OUT_SPEED2, std::lround(st.speed_kmh * 10.0f));
@@ -523,6 +614,41 @@ void VtUi::update_pages(const Snapshot &s) {
     num(vt::OUT_DIAG_POS, std::lround(st.reg.position_est * 100.0f));
     num(vt::OUT_DIAG_FLOWHZ, std::lround(st.flow_hz * 10.0f));
     num(vt::OUT_DIAG_WHEELHZ, std::lround(st.wheel_hz * 10.0f));
+}
+
+void VtUi::update_funcs(const Snapshot &s) {
+    const auto &st = s.st;
+    num(vt::OP_F_EDGE_L, (st.edge_on & 1u) ? vt::STR_YES : vt::STR_NO);
+    num(vt::OP_F_EDGE_R, (st.edge_on & 2u) ? vt::STR_YES : vt::STR_NO);
+    num(vt::OUT_F_PRESET, s.set.rate_preset + 1);
+    num(vt::OP_F_MODE, st.auto_mode ? vt::PIC_B_AUTO : vt::PIC_B_MANUAL);
+    num(vt::OUT_F_DAY_AREA, clamp_u(s.per.day.area_m2 / 100.0));
+}
+
+void VtUi::update_diag(const Snapshot &s) {
+    const auto &st = s.st;
+    const auto &hw = st.hw;
+    for (int k = 0; k < 8; ++k) {
+        const bool used = (hw.valve_used >> k) & 1u;
+        const bool on = (hw.valve_on >> k) & 1u;
+        fill(vt::FL_OUT[k], on ? C_BLUE : (used ? C_GREY : C_WHITE));
+    }
+    num(vt::OP_D_EN, hw.outputs_enabled ? vt::STR_YES : vt::STR_NO);
+    num(vt::OP_D_IO, !hw.has_outputs ? vt::STR_IO_NONE : (hw.io_ok ? vt::STR_IO_OK : vt::STR_IO_ERR));
+    num(vt::OUT_D_IN1, std::lround(hw.in1_pct * 10.0f));
+    num(vt::OUT_D_IN2, std::lround(hw.in2_pct * 10.0f));
+    num(vt::OUT_D_FLOWHZ, std::lround(st.flow_hz * 10.0f));
+    num(vt::OUT_D_FLOWTOT, hw.flow_total);
+    num(vt::OUT_D_WHEELHZ, std::lround(st.wheel_hz * 10.0f));
+    num(vt::OUT_D_WHEELTOT, hw.wheel_total);
+    const std::uint16_t ain[4] = {vt::OUT_D_AIN0, vt::OUT_D_AIN1, vt::OUT_D_AIN2, vt::OUT_D_AIN3};
+    for (int k = 0; k < 4; ++k) num(ain[k], ((hw.ain_ok >> k) & 1u) ? std::lround(hw.ain_v[k] * 100.0f) : 0);
+    num(vt::OUT_D_PMEAS, st.pressure_measured ? std::lround(st.pressure_bar * 10.0f) : 0);
+    num(vt::OUT_D_PTHEORY, std::lround(st.pressure_theory_bar * 10.0f));
+    num(vt::OUT_D_ISEC, hw.current_sections_a > 0.0f ? std::lround(hw.current_sections_a * 10.0f) : 0);
+    num(vt::OUT_D_IDRV, hw.current_driver_a > 0.0f ? std::lround(hw.current_driver_a * 10.0f) : 0);
+    num(vt::OP_D_AOG, !s.set.aog_enable ? vt::STR_TC_DIS : (st.aog_connected ? vt::STR_YES : vt::STR_NO));
+    num(vt::OUT_D_AOGSEC, st.aog_sections);
 }
 
 } // namespace app

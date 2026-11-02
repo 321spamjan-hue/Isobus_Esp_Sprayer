@@ -20,6 +20,11 @@ const AlarmInfo ALARMS[] = {
     {"SECTION_WIDTH", "Szakaszszélességek összege eltér", Severity::Warning},
     {"SIMULATION", "Szimuláció aktív", Severity::Info},
     {"TC_LOST", "Task Controller kapcsolat megszakadt", Severity::Warning},
+    {"PRESSURE_LOW", "Nyomás a minimum alatt", Severity::Warning},
+    {"PRESSURE_HIGH", "Nyomás a maximum fölött", Severity::Alarm},
+    {"PRESSURE_SENSOR", "Nyomásszenzor hiba (jel a tartományon kívül)", Severity::Warning},
+    {"AOG_LOST", "AgOpenGPS kapcsolat megszakadt", Severity::Warning},
+    {"OUTPUTS_OFF", "Kimenetek letiltva (Beállítások / Kimenetek)", Severity::Info},
 };
 static_assert(sizeof(ALARMS) / sizeof(ALARMS[0]) == static_cast<std::size_t>(AlarmId::COUNT), "alarm table");
 
@@ -57,6 +62,7 @@ const char *speed_source_label(SpeedSource s) {
     case SpeedSource::IsobusWheel: return "ISOBUS traktor kerék";
     case SpeedSource::IsobusMachine: return "ISOBUS gép által választott";
     case SpeedSource::Nmea: return "NMEA GPS";
+    case SpeedSource::Aog: return "AgOpenGPS";
     case SpeedSource::Simulated: return "Szimulált";
     default: return "Nincs";
     }
@@ -95,6 +101,25 @@ AlarmId Alarms::top_unacked_alarm() const {
     return AlarmId::COUNT;
 }
 
+// ------------------------------------------------------------------------- nyomás
+float nozzle_q3bar(int i) {
+    static const float Q3[] = {0.4f, 0.6f, 0.8f, 1.0f, 1.2f, 1.4f, 1.6f, 2.0f, 2.4f, 3.2f, 4.0f};
+    constexpr int N = static_cast<int>(sizeof(Q3) / sizeof(Q3[0]));
+    return Q3[i < 0 ? 0 : (i >= N ? N - 1 : i)];
+}
+
+float theoretical_pressure(float q, int iso) {
+    if (!(q > 0.0f)) return 0.0f;
+    const float r = q / nozzle_q3bar(iso);
+    return 3.0f * r * r;
+}
+
+float sensor_pressure(const Settings &s, float v) {
+    const float span = s.press_v1 - s.press_v0;
+    if (std::fabs(span) < 0.05f) return 0.0f;
+    return (v - s.press_v0) / span * s.press_range + s.press_offset;
+}
+
 // ------------------------------------------------------------------------- sebesség
 SpeedResult select_speed(const Settings &s, float wheel_kmh, const IsobusSpeeds &iso) {
     SpeedResult r;
@@ -110,6 +135,13 @@ SpeedResult select_speed(const Settings &s, float wheel_kmh, const IsobusSpeeds 
         r.kmh = s.sim_speed;
         r.used = SpeedSource::Simulated;
         r.valid = true;
+        return r;
+    case 4:
+        if (ok(iso.aog)) {
+            r.kmh = iso.aog.kmh < 0.0f ? 0.0f : iso.aog.kmh;
+            r.used = SpeedSource::Aog;
+            r.valid = true;
+        }
         return r;
     default: break;
     }
@@ -336,6 +368,53 @@ void Sprayer::set_section(int i, bool on) {
 
 void Sprayer::set_all_sections(bool on) { section_manual_ = on ? 0xFFFF : 0; }
 
+void Sprayer::sections_from_left(bool close) {
+    const int n = section_count(settings_);
+    std::uint16_t m = section_manual_;
+    int first_on = -1;
+    for (int i = 0; i < n; ++i)
+        if ((m >> i) & 1u) {
+            first_on = i;
+            break;
+        }
+    if (close) {
+        if (first_on >= 0) m &= static_cast<std::uint16_t>(~(1u << first_on));   // a bal szélső nyitott zár
+    } else {
+        // nyitás kifelé: a legbelső zárt szakasz a bal szélső nyitott előtt (ha mind zárt: a jobb szélső)
+        const int k = first_on < 0 ? n - 1 : first_on - 1;
+        if (k >= 0) m |= static_cast<std::uint16_t>(1u << k);
+    }
+    section_manual_ = static_cast<std::uint16_t>((section_manual_ & ~((1u << n) - 1u)) | (m & ((1u << n) - 1u)));
+}
+
+void Sprayer::sections_from_right(bool close) {
+    const int n = section_count(settings_);
+    std::uint16_t m = section_manual_;
+    int last_on = -1;
+    for (int i = n - 1; i >= 0; --i)
+        if ((m >> i) & 1u) {
+            last_on = i;
+            break;
+        }
+    if (close) {
+        if (last_on >= 0) m &= static_cast<std::uint16_t>(~(1u << last_on));
+    } else {
+        const int k = last_on < 0 ? 0 : last_on + 1;
+        if (k < n) m |= static_cast<std::uint16_t>(1u << k);
+    }
+    section_manual_ = static_cast<std::uint16_t>((section_manual_ & ~((1u << n) - 1u)) | (m & ((1u << n) - 1u)));
+}
+
+void Sprayer::toggle_edge(int side) {
+    if (side < 0 || side > 1) return;
+    edge_manual_ ^= static_cast<std::uint8_t>(1u << side);
+}
+
+bool Sprayer::pressure_zero() {
+    if (!press_raw_valid_ || settings_.press_src != 1) return false;
+    return set_param(P_press_offset, -(press_raw_bar_ - settings_.press_offset));
+}
+
 void Sprayer::tc_set_section_setpoint(int i, bool on) {
     if (i < 0 || i >= MAX_SECTIONS) return;
     if (on) section_tc_ |= static_cast<std::uint16_t>(1u << i);
@@ -425,10 +504,14 @@ void Sprayer::tick(const TickInputs &in) {
     const float wheel_kmh = S.wheel_ppm >= 1.0f ? wheel_hz / S.wheel_ppm * 100.0f * 3.6f : 0.0f;
     const SpeedResult sp = select_speed(S, wheel_kmh, in.isobus);
 
-    // --- szakaszok
-    const bool tc_auto = S.tc_enable && S.tc_sec && tc_section_auto_ && in.tc_connected && !cal_running;
+    // --- szakaszok (automatika: ISOBUS TC-SEC vagy AgOpenGPS; a kézi előválasztás mindig korlátoz)
+    const bool tc_auto = S.sec_src == 0 && S.tc_enable && S.tc_sec && tc_section_auto_ && in.tc_connected && !cal_running;
+    const bool aog_auto = S.sec_src == 1 && S.aog_enable && S.tc_sec && in.aog.connected && in.aog.sections_valid &&
+                          !cal_running;
     const std::uint16_t selected = section_manual_ & all;
-    const std::uint16_t on = tc_auto ? static_cast<std::uint16_t>(selected & section_tc_) : selected;
+    const std::uint16_t on = tc_auto    ? static_cast<std::uint16_t>(selected & section_tc_)
+                             : aog_auto ? static_cast<std::uint16_t>(selected & in.aog.sections)
+                                        : selected;
     float active_w = 0.0f;
     for (int i = 0; i < n; ++i)
         if ((on >> i) & 1u) active_w += S.sec_w[i];
@@ -498,6 +581,57 @@ void Sprayer::tick(const TickInputs &in) {
     const float applied_lpm = flow_lpm * applied_fraction;
     const float actual_rate = (sp.kmh > 0.1f && reg_w > 0.0f) ? flow_lpm * 600.0f / (sp.kmh * reg_w) : 0.0f;
 
+    // --- nyomás: elméleti a fúvókaméretből, vagy mért (szenzor)
+    const float spacing = S.nozzle_spacing > 0.05f ? S.nozzle_spacing : 0.5f;
+    const float nozzles_on = active_w / spacing;
+    const float nozzle_lpm = (main_open && nozzles_on >= 0.5f) ? applied_lpm / nozzles_on : 0.0f;
+    const float p_theory = theoretical_pressure(nozzle_lpm, S.nozzle_iso);
+    const float target_nozzle = (main_open && nozzles_on >= 0.5f)
+                                    ? target_lpm * (bypass && total_w > 0.0f ? active_w / total_w : 1.0f) / nozzles_on
+                                    : 0.0f;
+    const float p_target = theoretical_pressure(target_nozzle, S.nozzle_iso);
+    float pressure = p_theory;
+    bool p_measured = false, p_valid = main_open;
+    bool sensor_fault = false;
+    press_raw_valid_ = false;
+    if (S.press_src == 1) {
+        p_valid = false;
+        if (in.pressure_valid) {
+            const float lo = std::fmin(S.press_v0, S.press_v1) - 0.25f;
+            const float hi = std::fmax(S.press_v0, S.press_v1) + 0.25f;
+            sensor_fault = in.pressure_v < lo || in.pressure_v > hi;
+            press_raw_bar_ = sensor_pressure(S, in.pressure_v);
+            press_raw_valid_ = !sensor_fault;
+            if (!sensor_fault) {
+                pressure = press_raw_bar_ < 0.0f ? 0.0f : press_raw_bar_;
+                p_measured = true;
+                p_valid = true;
+            }
+        } else {
+            sensor_fault = true;
+        }
+    }
+    press_fault_timer_ = sensor_fault ? press_fault_timer_ + dt : 0.0f;
+    const bool spraying = main_open && !hold;
+    press_low_timer_ = (spraying && p_valid && S.press_min > 0.0f && pressure < S.press_min) ? press_low_timer_ + dt : 0.0f;
+    press_high_timer_ = (p_valid && S.press_max > 0.0f && pressure > S.press_max && (p_measured || main_open))
+                            ? press_high_timer_ + dt
+                            : 0.0f;
+
+    // --- szélszóró fúvókák
+    std::uint8_t edge = 0;
+    const int edge_mode[2] = {S.edge_l_mode, S.edge_r_mode};
+    const int edge_sec[2] = {S.edge_l_sec, S.edge_r_sec};
+    for (int side = 0; side < 2; ++side) {
+        bool e = false;
+        if (edge_mode[side] == 1) e = main_open && ((edge_manual_ >> side) & 1u);
+        else if (edge_mode[side] == 2) {
+            const int sec = edge_sec[side] - 1;
+            e = main_open && sec >= 0 && sec < n && ((on >> sec) & 1u);
+        }
+        if (e) edge |= static_cast<std::uint8_t>(1u << side);
+    }
+
     // --- riasztások
     if (main_open && target_lpm > 0.2f && flow_lpm < 0.05f * target_lpm) no_flow_timer_ += dt;
     else no_flow_timer_ = 0.0f;
@@ -514,7 +648,12 @@ void Sprayer::tick(const TickInputs &in) {
     alarms_.set(AlarmId::WheelNotCalibrated, wheel_used && S.wheel_ppm == PARAMS[P_wheel_ppm].def);
     alarms_.set(AlarmId::SectionWidthSum, !section_widths_ok(S));
     alarms_.set(AlarmId::SimulationActive, S.sim_flow || S.sim_wheel || S.speed_src == 3);
-    alarms_.set(AlarmId::TcLost, S.tc_enable && S.tc_sec && tc_section_auto_ && !in.tc_connected);
+    alarms_.set(AlarmId::TcLost, S.sec_src == 0 && S.tc_enable && S.tc_sec && tc_section_auto_ && !in.tc_connected);
+    alarms_.set(AlarmId::PressureLow, press_low_timer_ >= 3.0f);
+    alarms_.set(AlarmId::PressureHigh, press_high_timer_ >= 2.0f);
+    alarms_.set(AlarmId::PressureSensor, S.press_src == 1 && press_fault_timer_ >= 2.0f);
+    alarms_.set(AlarmId::AogLost, S.sec_src == 1 && S.aog_enable && S.tc_sec && master_ && !in.aog.connected);
+    alarms_.set(AlarmId::OutputsDisabled, in.hw.has_outputs && !S.out_enable);
 
     // --- tartós mentés jelzése (30 s-onként munka közben)
     persist_timer_ += dt;
@@ -536,6 +675,7 @@ void Sprayer::tick(const TickInputs &in) {
     outputs_.reg_dir_level = reg.dir_level;
     outputs_.reg_dir_more = reg.dir_more;
     outputs_.reg_active = reg.active;
+    outputs_.edge = edge;
 
     // --- állapot
     Status &st = status_;
@@ -564,6 +704,23 @@ void Sprayer::tick(const TickInputs &in) {
     st.section_tc = static_cast<std::uint16_t>(section_tc_ & all);
     st.section_on = on;
     st.tc_section_auto = tc_auto;
+    st.aog_section_auto = aog_auto;
+    st.sec_auto = tc_auto || aog_auto;
+    st.aog_connected = in.aog.connected;
+    st.aog_sections = in.aog.sections;
+    st.aog_kmh = (in.isobus.aog.valid && in.isobus.aog.age_ms <= static_cast<std::uint32_t>(S.speed_timeout_ms))
+                     ? in.isobus.aog.kmh
+                     : -1.0f;
+    st.pressure_bar = pressure;
+    st.pressure_measured = p_measured;
+    st.pressure_valid = p_valid;
+    st.pressure_theory_bar = p_theory;
+    st.pressure_target_bar = p_target;
+    st.nozzle_lpm = nozzle_lpm;
+    st.pressure_v = in.pressure_valid ? in.pressure_v : 0.0f;
+    st.edge_on = edge;
+    st.edge_manual = edge_manual_;
+    st.hw = in.hw;
     st.active_width_m = active_w;
     st.reg_width_m = reg_w;
     st.tank_l = static_cast<float>(persistent_.tank_l);
@@ -631,6 +788,41 @@ std::string Sprayer::status_json() const {
     append_kv(o, "main_valve", outputs_.main_valve);
     append_kv(o, "out_sections", static_cast<double>(outputs_.section_mask), 0);
     append_kv(o, "tc", st.tc_connected);
+    append_kv(o, "aog_sec_auto", st.aog_section_auto);
+    append_kv(o, "sec_any_auto", st.sec_auto);
+    append_kv(o, "aog", st.aog_connected);
+    append_kv(o, "aog_sections", static_cast<double>(st.aog_sections), 0);
+    append_kv(o, "aog_kmh", st.aog_kmh, 1);
+    append_kv(o, "pressure", st.pressure_bar, 2);
+    append_kv(o, "p_measured", st.pressure_measured);
+    append_kv(o, "p_valid", st.pressure_valid);
+    append_kv(o, "p_theory", st.pressure_theory_bar, 2);
+    append_kv(o, "p_target", st.pressure_target_bar, 2);
+    append_kv(o, "nozzle_lpm", st.nozzle_lpm, 3);
+    append_kv(o, "p_volts", st.pressure_v, 3);
+    append_kv(o, "edge", static_cast<double>(st.edge_on), 0);
+    append_kv(o, "edge_manual", static_cast<double>(st.edge_manual), 0);
+    o += "\"hw\":{";
+    append_kv(o, "has", st.hw.has_outputs);
+    append_kv(o, "en", st.hw.outputs_enabled);
+    append_kv(o, "io_ok", st.hw.io_ok);
+    append_kv(o, "valves", static_cast<double>(st.hw.valve_on), 0);
+    append_kv(o, "used", static_cast<double>(st.hw.valve_used), 0);
+    append_kv(o, "in1", st.hw.in1_pct, 1);
+    append_kv(o, "in2", st.hw.in2_pct, 1);
+    append_kv(o, "drv", st.hw.driver_enable);
+    char ain[96];
+    std::snprintf(ain, sizeof(ain), "\"ain\":[%.3f,%.3f,%.3f,%.3f],", st.hw.ain_v[0], st.hw.ain_v[1], st.hw.ain_v[2],
+                  st.hw.ain_v[3]);
+    o += ain;
+    append_kv(o, "ain_ok", static_cast<double>(st.hw.ain_ok), 0);
+    append_kv(o, "i_sec", st.hw.current_sections_a, 2);
+    append_kv(o, "i_drv", st.hw.current_driver_a, 2);
+    append_kv(o, "flow_total", static_cast<double>(st.hw.flow_total), 0);
+    append_kv(o, "wheel_total", static_cast<double>(st.hw.wheel_total), 0);
+    append_kv(o, "io_err", static_cast<double>(st.hw.io_errors), 0);
+    o.back() = '}';
+    o += ',';
     append_kv(o, "alarms", static_cast<double>(st.alarms_active), 0);
     append_kv(o, "alarms_new", static_cast<double>(st.alarms_unacked), 0);
     static const char *const cal_states[] = {"Idle", "Running", "Stopped"};

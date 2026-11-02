@@ -527,6 +527,153 @@ def _(c):
         c.drop(12.5 + i * 13, 44, 14, fill=BLUE, width=1)
 
 
+# ================================================================== szakaszok sorban (bal / jobb) és kiegészítők
+def _seq_icon(c, side, close):
+    """Szórókeret 4 szakasszal; a bal/jobb szélső szakasz zárva/nyitva, nyíl a lépés irányába."""
+    cols = [BLUE, BLUE, BLUE, BLUE]
+    edge = 0 if side == "l" else 3
+    cols[edge] = GREY if close else BLUE
+    boom(c, 2, 62, 40, 4, cols, h=10)
+    if close:
+        ex = 9.5 if side == "l" else 54.5
+        cross(c, ex, 45, 5, RED, 2.5)
+    else:
+        for i in range(4):
+            c.drop(9.5 + i * 15, 52, 10, fill=BLUE, width=1)
+    # nyíl: zárás befelé, nyitás kifelé
+    inward = (side == "l") == close
+    if inward:
+        c.poly([(46, 18), (30, 6), (30, 13), (14, 13), (14, 23), (30, 23), (30, 30)], fill=RED if close else GREEN,
+               outline=BLACK, width=1)
+    else:
+        c.poly([(18, 18), (34, 6), (34, 13), (50, 13), (50, 23), (34, 23), (34, 30)], fill=RED if close else GREEN,
+               outline=BLACK, width=1)
+    c.text("B" if side == "l" else "J", 6 if side == "l" else 58, 2, 10, BLACK, align="center", width=2)
+
+
+for _side in ("l", "r"):
+    for _close in (True, False):
+        ICONS[f"sk_{_side}_{'close' if _close else 'open'}"] = (
+            64, 64, (lambda sd, cl: (lambda c: _seq_icon(c, sd, cl)))(_side, _close))
+
+
+def _edge_icon(c, side, on):
+    # szélszóró fúvóka: a keret vége + kifelé szóró legyező
+    x = 44 if side == "l" else 20
+    c.rect(4 if side == "r" else 40, 14, 24 if side == "r" else 60, 22, fill=BLUE, outline=BLACK, width=1)
+    if on:
+        tip = (x - 26, 58) if side == "l" else (x + 26, 58)
+        c.poly([(x, 24), (tip[0], tip[1]), (x + (6 if side == "l" else -6), 58)], fill=CYAN, outline=NAVY, width=1)
+    else:
+        cross(c, 32, 42, 9, RED, 3)
+    c.circle(x, 24, 4, fill=NAVY)
+    c.text("B" if side == "l" else "J", 10 if side == "l" else 54, 2, 10, BLACK, align="center", width=2)
+
+
+for _side in ("l", "r"):
+    for _on in (True, False):
+        ICONS[f"sk_edge_{_side}_{'on' if _on else 'off'}"] = (
+            64, 64, (lambda sd, o: (lambda c: _edge_icon(c, sd, o)))(_side, _on))
+
+
+@icon("sk_funcs", 64)
+def _(c):
+    for i, col in enumerate((BLUE, GREEN, OLIVE)):
+        y = 8 + i * 18
+        c.rect(6, y, 22, y + 14, fill=col, outline=BLACK, width=1, radius=3)
+        c.rect(26, y + 4, 58, y + 10, fill=BLACK)
+
+
+@icon("sk_zero", 64)
+def _(c):
+    c.circle(32, 32, 26, fill=WHITE, outline=BLACK, width=2)
+    c.text("0", 32, 14, 22, NAVY, align="center", width=3.4)
+    c.text("bar", 32, 40, 10, BLACK, align="center", width=1.8)
+
+
+@icon("sk_diag", 64)
+def _(c):
+    c.rect(4, 8, 60, 50, fill=WHITE, outline=BLACK, width=1.5, radius=4)
+    pts = [(8, 36), (16, 36), (20, 18), (26, 44), (32, 24), (36, 36), (56, 36)]
+    c.line(pts, GREEN, 2.5)
+    c.text("I/O", 32, 52, 9, BLACK, align="center", width=1.8)
+
+
+def _pressure_gauge(c, s):
+    r = s * 0.44
+    cx, cy = s / 2, s / 2 + 2
+    c.circle(cx, cy, r, fill=WHITE, outline=BLACK, width=2)
+    for k in range(5):
+        a = math.radians(210 - k * 60)
+        c.line([(cx + r * 0.7 * math.cos(a), cy - r * 0.7 * math.sin(a)),
+                (cx + r * 0.9 * math.cos(a), cy - r * 0.9 * math.sin(a))], BLACK, 1.5)
+    a = math.radians(60)
+    c.line([(cx, cy), (cx + r * 0.75 * math.cos(a), cy - r * 0.75 * math.sin(a))], RED, 2.5)
+    c.circle(cx, cy, r * 0.12, fill=BLACK)
+    c.text("bar", cx, cy + r * 0.25, s * 0.16, NAVY, align="center", width=1.4)
+
+
+@icon("ic_pressure", 48)
+def _(c):
+    _pressure_gauge(c, 46)
+
+
+@icon("mn_pressure", 48)
+def _(c):
+    _pressure_gauge(c, 46)
+
+
+@icon("mn_offsets", 48)
+def _(c):
+    # felülnézet: keret szakaszai eltérő előre/hátra helyzetben
+    c.rect(4, 26, 16, 32, fill=BLUE, outline=BLACK, width=1)
+    c.rect(18, 14, 30, 20, fill=CYAN, outline=BLACK, width=1)
+    c.rect(32, 26, 44, 32, fill=BLUE, outline=BLACK, width=1)
+    c.line([(2, 38), (46, 38)], BLACK, 1)
+    c.line([(24, 22), (24, 34)], RED, 2)
+    c.poly([(24, 8), (20, 14), (28, 14)], fill=RED)
+
+
+@icon("mn_outputs", 48)
+def _(c):
+    c.rect(4, 8, 44, 40, fill=SILVER, outline=BLACK, width=1.5, radius=3)
+    for i in range(4):
+        x = 8 + i * 9
+        c.rect(x, 14, x + 6, 26, fill=GREEN if i % 2 == 0 else GREY, outline=BLACK, width=1)
+    c.line([(10, 32), (38, 32)], BLACK, 1.5)
+    c.circle(10, 32, 3, fill=BLACK)
+    c.circle(38, 32, 3, fill=BLACK)
+
+
+@icon("mn_aog", 48)
+def _(c):
+    c.rect(4, 6, 44, 34, fill=WHITE, outline=BLACK, width=1.5, radius=3)
+    c.poly([(10, 30), (20, 12), (30, 30)], fill=GREEN, outline=BLACK, width=1)
+    c.line([(20, 30), (36, 14)], RED, 2)
+    c.rect(16, 36, 32, 42, fill=GREY, outline=BLACK, width=1)
+    c.text("UDP", 24, 42, 6, BLACK, align="center", width=1.2)
+
+
+@icon("m_edge_l", 24, 24)
+def _(c):
+    c.poly([(22, 2), (0, 22), (8, 22)], fill=CYAN, outline=NAVY, width=1)
+
+
+@icon("m_edge_r", 24, 24)
+def _(c):
+    c.poly([(2, 2), (24, 22), (16, 22)], fill=CYAN, outline=NAVY, width=1)
+
+
+@icon("b_press_sensor", 40)
+def _(c):
+    badge(c, "P", TEAL)
+
+
+@icon("b_press_theory", 40)
+def _(c):
+    badge(c, "P~", GREY, size=14)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for name, (w, h, fn) in ICONS.items():

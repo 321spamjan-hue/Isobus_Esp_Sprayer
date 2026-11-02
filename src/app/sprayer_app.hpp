@@ -5,9 +5,11 @@
 #include "sprayer/sprayer.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace isobus {
 class InternalControlFunction;
@@ -36,6 +38,17 @@ struct Snapshot {
     sprayer::Outputs out;
 };
 
+/// A hardverréteg bemenetei ciklusonként.
+struct HwInputs {
+    sprayer::PulseSample flow;
+    sprayer::PulseSample wheel;
+    bool pressure_valid = false;
+    float pressure_v = 0.0f;
+    sprayer::AogInput aog;
+    sprayer::IsobusSpeedValue aog_speed;
+    sprayer::HwStatus hw;
+};
+
 struct IsobusDiag {
     bool address_claimed = false;
     int address = -1;
@@ -54,6 +67,8 @@ struct IsobusDiag {
 
 class VtUi;
 class TcLink;
+class AuxN;
+class VirtualScreen;
 
 class SprayerApp {
 public:
@@ -64,10 +79,20 @@ public:
     /// @param pool  a beágyazott object pool (élettartama végig érvényes kell legyen)
     bool start(std::uint8_t can_channel, const std::uint8_t *pool, std::uint32_t pool_size);
 
-    /// Vezérlési ciklus (pl. 50 ms). Bemenet: a hardver impulzusai. Zárolja a magot.
-    void update(float dt_s, const sprayer::PulseSample &flow, const sprayer::PulseSample &wheel);
+    /// Vezérlési ciklus (pl. 50 ms). Bemenet: a hardver jelei. Zárolja a magot.
+    void update(float dt_s, const HwInputs &hw);
 
     IsobusDiag diag() const;
+
+    /// AUX-N hozzárendelések tárolója (NVS blob).
+    void set_aux_storage(std::function<std::vector<std::uint8_t>()> load,
+                         std::function<bool(const std::vector<std::uint8_t> &)> save);
+    std::string aux_json() const;
+
+    /// Virtuális terminál (Windows-program): a képernyő állapota JSON-ban és a kezelői események.
+    std::string virtual_vt_json() const;
+    /// kind: "key" | "button" | "num" | "aux"; act: 0 elengedve, 1 lenyomva, 2 tartva, 3 megszakítva
+    bool virtual_vt_event(const std::string &kind, std::uint16_t id, std::uint8_t act, std::uint32_t value);
 
 private:
     sprayer::IsobusSpeeds read_speeds();
@@ -78,10 +103,14 @@ private:
     std::shared_ptr<isobus::PartneredControlFunction> tc_partner_;
     std::shared_ptr<isobus::VirtualTerminalClient> vt_;
     std::unique_ptr<VtUi> ui_;
+    std::unique_ptr<VtUi> vui_;            ///< a virtuális képernyő kezelőfelülete (Windows-program)
+    VirtualScreen *vscreen_ = nullptr;
+    std::unique_ptr<AuxN> aux_;
     std::unique_ptr<TcLink> tc_;
     std::unique_ptr<isobus::SpeedMessagesInterface> speed_;
     std::unique_ptr<isobus::NMEA2000MessageInterface> nmea_;
     float ui_timer_ = 0.0f;
+    float vui_timer_ = 0.0f;
     bool started_ = false;
 };
 

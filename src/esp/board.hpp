@@ -40,12 +40,16 @@ constexpr std::uint8_t PCF8574_ADDR = 0x20;
 // PCA9685: kimenetenként egy H-híd, két csatorna (kétvezetékes szelep: nyit/zár irány).
 // Kimenet k (0..7) -> csatornák 2k és 2k+1 (az eredeti RC firmware kiosztása).
 constexpr int OUTPUT_COUNT = 8;
-// Áramszenzorok (ADC), Ethernet W5500 (MISO 37, MOSI 35, SCLK 36, CS 38, INT 45, RST 48) – nem használt.
+// Ethernet W5500 (SPI2): AgOpenGPS / AgIO hálózat, a web és a Windows-program is elérhető rajta
+constexpr bool HAS_ETH = true;
+constexpr int ETH_MISO = 37, ETH_MOSI = 35, ETH_SCLK = 36, ETH_CS = 38, ETH_INT = 45, ETH_RST = 48;
 // FONTOS: a GPIO45 strapping láb a W5500 INT-re kötött, ezért a flash VDD_SPI eFuse-t 3,3 V-ra kell
 // égetni az első feltöltés előtt (espefuse.py set_flash_voltage 3.3V), lásd docs/HARDVER_RCV17_HU.md.
 #elif defined(SPRAYER_BOARD_AGISOAUX)
 constexpr const char *NAME = "AgIsoAuxInputs ESP32-S3 (8 MB)";
 constexpr bool HAS_OUTPUTS = false;
+constexpr bool HAS_ETH = false;
+constexpr int ETH_MISO = -1, ETH_MOSI = -1, ETH_SCLK = -1, ETH_CS = -1, ETH_INT = -1, ETH_RST = -1;
 constexpr int CAN_TX_GPIO = 10;   // beépített CAN transceiver
 constexpr int CAN_RX_GPIO = 11;
 // Impulzusbemenet ezen a panelen nincs kijelölve (szimulációval tesztelünk): -1 = nem használt
@@ -55,6 +59,8 @@ constexpr bool FLOW_RISING_EDGE = false;
 #else
 constexpr const char *NAME = "Waveshare ESP32-S3-ETH-8DI-8RO-C (16 MB)";
 constexpr bool HAS_OUTPUTS = false;
+constexpr bool HAS_ETH = true;
+constexpr int ETH_SCLK = 15, ETH_MOSI = 13, ETH_MISO = 14, ETH_CS = 16, ETH_INT = 12, ETH_RST = -1;
 constexpr int CAN_TX_GPIO = 17;   // izolált CAN, 120 Ω lezárás jumperrel
 constexpr int CAN_RX_GPIO = 18;
 // Optocsatolt digitális bemenetek: DI1..DI8 = GPIO4..GPIO11
@@ -63,7 +69,7 @@ constexpr int FLOW_GPIO = DI_GPIO[0];   // DI1: átfolyásmérő
 constexpr int WHEEL_GPIO = DI_GPIO[1];  // DI2: kerékszenzor
 constexpr bool FLOW_RISING_EDGE = false; // optocsatoló: aktív alacsony
 // Nem használt perifériák: relék TCA9554-en (I2C 0x20), RTC (SCL 41 / SDA 42), WS2812 GPIO38,
-// berregő GPIO46, W5500 Ethernet (12–16), TF kártya (45/47/48).
+// berregő GPIO46, TF kártya (45/47/48).
 #endif
 
 // Pergésszűrés: ennél rövidebb impulzusközt eldobunk

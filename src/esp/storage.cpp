@@ -76,4 +76,25 @@ bool factory_reset() {
     return ok;
 }
 
+std::vector<std::uint8_t> load_blob(const char *key) {
+    std::vector<std::uint8_t> out;
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return out;
+    std::size_t len = 0;
+    if (nvs_get_blob(h, key, nullptr, &len) == ESP_OK && len > 0 && len < 4096) {
+        out.resize(len);
+        if (nvs_get_blob(h, key, out.data(), &len) != ESP_OK) out.clear();
+    }
+    nvs_close(h);
+    return out;
+}
+
+bool save_blob(const char *key, const std::vector<std::uint8_t> &data) {
+    nvs_handle_t h;
+    if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) return false;
+    const bool ok = nvs_set_blob(h, key, data.data(), data.size()) == ESP_OK && nvs_commit(h) == ESP_OK;
+    nvs_close(h);
+    return ok;
+}
+
 } // namespace storage

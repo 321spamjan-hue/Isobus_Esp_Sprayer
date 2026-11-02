@@ -55,6 +55,15 @@ bool apply_command(Sprayer &s, const std::string &c, double v, std::string &erro
     else if (c == "preset") s.select_preset(iv);
     else if (c == "section") s.toggle_section(iv);
     else if (c == "all_sections") s.set_all_sections(iv != 0);
+    else if (c == "sec_left_close") s.sections_from_left(true);
+    else if (c == "sec_left_open") s.sections_from_left(false);
+    else if (c == "sec_right_close") s.sections_from_right(true);
+    else if (c == "sec_right_open") s.sections_from_right(false);
+    else if (c == "sec_auto") s.set_param(P_tc_sec, s.settings().tc_sec ? 0.0f : 1.0f);
+    else if (c == "edge") s.toggle_edge(iv);
+    else if (c == "press_zero") {
+        if (!s.pressure_zero()) { error = "Nullázás csak érvényes nyomásszenzor-jellel (Nyomás forrása: szenzor)"; return false; }
+    }
     else if (c == "manual_step") s.manual_step(iv >= 0 ? +1 : -1);
     else if (c == "tank_set") s.tank_set(fv);
     else if (c == "tank_add") s.tank_add(fv);

@@ -1,5 +1,6 @@
 // A vezérlőmag unit tesztjei (PC-n futnak, hardver nélkül).
 // Fordítás: cmake -S host -B build-host && cmake --build build-host && ctest --test-dir build-host
+#include "sprayer/aog.hpp"
 #include "sprayer/hw_map.hpp"
 #include "sprayer/sprayer.hpp"
 
@@ -477,6 +478,12 @@ TEST(ddop_hash_changes_with_geometry) {
     b = a;
     apply_param(b, P_rate1, 123);
     CHECK(ddop_relevant_hash(a) == ddop_relevant_hash(b));
+    b = a;
+    apply_param(b, P_sec_x2, 0.35f);   // szakasz előre/hátra eltolás → új DDOP
+    CHECK(ddop_relevant_hash(a) != ddop_relevant_hash(b));
+    b = a;
+    apply_param(b, P_sec_x5, 0.35f);   // nem létező (5.) szakasz: nem számít
+    CHECK(ddop_relevant_hash(a) == ddop_relevant_hash(b));
 }
 
 TEST(hw_map_main_and_sections) {
@@ -558,6 +565,261 @@ TEST(hw_map_regulator_drive) {
     o.reg_pwm_pct = 150.0f;
     d = regulator_drive(s, o);
     CHECK(d.in1_pct == 100.0f);
+}
+
+// ------------------------------------------------------------------ nyomás
+TEST(theoretical_pressure_from_iso_nozzle) {
+    CHECK_NEAR(nozzle_q3bar(4), 1.2, 1e-6);               // 03 kék
+    CHECK_NEAR(theoretical_pressure(1.2f, 4), 3.0, 1e-4); // névleges átfolyás = 3 bar
+    CHECK_NEAR(theoretical_pressure(0.6f, 4), 0.75, 1e-4);// fele átfolyás = negyed nyomás
+    CHECK_NEAR(theoretical_pressure(1.6f, 6), 3.0, 1e-4); // 04 piros
+    CHECK(theoretical_pressure(0.0f, 4) == 0.0f);
+    CHECK_NEAR(nozzle_q3bar(99), 4.0, 1e-6);              // tartományon kívül: a legnagyobb
+}
+
+TEST(pressure_theory_while_spraying) {
+    // 200 l/ha, 8 km/h, 4 m, 0,5 m fúvókatáv (8 fúvóka): 10,67 l/perc → 1,333 l/perc/fúvóka; 03-as: 3,7 bar
+    Sprayer s = make();
+    s.set_master(true);
+    run(s, 25.0f);
+    const Status &st = s.status();
+    CHECK(st.main_open);
+    CHECK(!st.pressure_measured);
+    CHECK_NEAR(st.nozzle_lpm, 1.333, 0.05);
+    CHECK_NEAR(st.pressure_theory_bar, 3.7, 0.25);
+    CHECK_NEAR(st.pressure_target_bar, 3.7, 0.05);
+    CHECK_NEAR(st.pressure_bar, st.pressure_theory_bar, 1e-6);
+    // master KI: nincs kijuttatás, a nyomás 0
+    s.set_master(false);
+    run(s, 1.0f);
+    CHECK(s.status().pressure_bar == 0.0f);
+}
+
+TEST(pressure_sensor_scaling_zero_and_alarms) {
+    Sprayer s = make([](Settings &st) {
+        st.press_src = 1;
+        st.press_v0 = 0.5f;
+        st.press_v1 = 4.5f;
+        st.press_range = 10.0f;
+        st.press_max = 8.0f;
+    });
+    TickInputs in;
+    in.pressure_valid = true;
+    in.pressure_v = 2.5f;   // a tartomány közepe: 5 bar
+    run(s, 0.5f, in);
+    CHECK(s.status().pressure_measured);
+    CHECK_NEAR(s.status().pressure_bar, 5.0, 1e-3);
+    // nyomásmentesen 0,6 V (0,25 bar) → nullázás
+    in.pressure_v = 0.6f;
+    run(s, 0.5f, in);
+    CHECK_NEAR(s.status().pressure_bar, 0.25, 1e-3);
+    CHECK(s.pressure_zero());
+    run(s, 0.2f, in);
+    CHECK_NEAR(s.status().pressure_bar, 0.0, 1e-3);
+    CHECK_NEAR(s.settings().press_offset, -0.25, 0.006);
+    // túl nagy nyomás 2 s után riaszt (álló gépen is, ha mért)
+    in.pressure_v = 4.4f;
+    run(s, 2.5f, in);
+    CHECK((s.status().alarms_active >> static_cast<unsigned>(AlarmId::PressureHigh)) & 1u);
+    // szakadt szenzor (0 V) → szenzorhiba, nincs érvényes nyomás, nullázás tiltva
+    in.pressure_v = 0.0f;
+    run(s, 2.5f, in);
+    CHECK(!s.status().pressure_valid);
+    CHECK((s.status().alarms_active >> static_cast<unsigned>(AlarmId::PressureSensor)) & 1u);
+    CHECK(!s.pressure_zero());
+    // elméleti módban nem nullázható
+    Sprayer t = make();
+    CHECK(!t.pressure_zero());
+}
+
+// ------------------------------------------------------------------ szakaszok sorban
+TEST(sections_from_left_and_right) {
+    Sprayer s = make([](Settings &st) { st.section_count = 5; });
+    run(s, 0.1f);
+    auto mask = [&]() { return s.status().section_manual; };
+    CHECK(mask() == 0b11111);
+    s.sections_from_left(true);
+    run(s, 0.1f);
+    CHECK(mask() == 0b11110);
+    s.sections_from_left(true);
+    run(s, 0.1f);
+    CHECK(mask() == 0b11100);
+    s.sections_from_left(false);   // visszanyit kifelé: a 2. szakasz
+    run(s, 0.1f);
+    CHECK(mask() == 0b11110);
+    s.sections_from_right(true);
+    s.sections_from_right(true);
+    run(s, 0.1f);
+    CHECK(mask() == 0b00110);
+    s.sections_from_right(false);
+    run(s, 0.1f);
+    CHECK(mask() == 0b01110);
+    // mind zárva: balról nyitás a jobb szélsővel kezd (a fordított sorrend visszaállítása), jobbról a bal szélsővel
+    s.set_all_sections(false);
+    s.sections_from_left(false);
+    run(s, 0.1f);
+    CHECK(mask() == 0b10000);
+    s.set_all_sections(false);
+    s.sections_from_right(false);
+    run(s, 0.1f);
+    CHECK(mask() == 0b00001);
+    // nincs mit zárni / nyitni: nem változik
+    s.set_all_sections(true);
+    s.sections_from_left(false);
+    run(s, 0.1f);
+    CHECK(mask() == 0b11111);
+    std::string err;
+    CHECK(apply_command(s, "sec_right_close", 0, err));
+    run(s, 0.1f);
+    CHECK(mask() == 0b01111);
+}
+
+// ------------------------------------------------------------------ szélszóró fúvókák
+TEST(edge_nozzles_independent_and_linked) {
+    Sprayer s = make([](Settings &st) {
+        st.edge_l_mode = 1;    // önálló
+        st.edge_r_mode = 2;    // a 3. szakasszal
+        st.edge_r_sec = 3;
+    });
+    run(s, 0.2f);
+    CHECK(s.status().edge_on == 0);       // főkapcsoló KI
+    s.set_master(true);
+    run(s, 0.2f);
+    CHECK(s.status().edge_on == 0b10);    // jobb: a 3. szakasszal megy
+    s.toggle_edge(0);
+    run(s, 0.2f);
+    CHECK(s.status().edge_on == 0b11);
+    CHECK(s.outputs().edge == 0b11);
+    s.set_section(2, false);              // 3. szakasz KI → a jobb szélszóró is
+    run(s, 0.2f);
+    CHECK(s.status().edge_on == 0b01);
+    s.set_master(false);
+    run(s, 0.2f);
+    CHECK(s.status().edge_on == 0);       // zárt főelzárónál semmi
+    CHECK(s.status().edge_manual == 0b01);// a kézi választás megmarad
+}
+
+TEST(hw_map_edge_outputs) {
+    Settings s = default_settings();
+    s.out_enable = 1;
+    s.main_out = 1;
+    s.edge_l_mode = 1;
+    s.edge_l_out = 2;
+    s.edge_r_mode = 2;
+    s.edge_r_out = 8;
+    Outputs o;
+    o.main_valve = true;
+    o.section_mask = 0b111;
+    o.edge = 0b10;
+    ValveMap m = map_valves(s, o, 8);
+    CHECK(m.main_index == 0 && m.edge_index[0] == 1 && m.edge_index[1] == 7);
+    CHECK(m.section_of[2] == 1 && m.section_of[3] == 2 && m.section_of[4] == 3);
+    CHECK(m.on == (1u | (1u << 2) | (1u << 3) | (1u << 4) | (1u << 7)));
+    // ütköző kiosztás (a főelzáró kimenetére tett szélszóró) kimarad; kikapcsolt szélszóró nem foglal
+    s.edge_l_out = 1;
+    s.edge_r_mode = 0;
+    m = map_valves(s, o, 8);
+    CHECK(m.edge_index[0] == -1 && m.edge_index[1] == -1);
+    CHECK(m.section_of[1] == 1);
+}
+
+// ------------------------------------------------------------------ AgOpenGPS
+TEST(aog_speed_and_section_control) {
+    Sprayer s = make([](Settings &st) {
+        st.speed_src = 4;
+        st.aog_enable = 1;
+        st.sec_src = 1;
+        st.tc_sec = 1;
+    });
+    TickInputs in;
+    in.isobus.aog = {true, 10.0f, 100};
+    in.aog.connected = true;
+    in.aog.sections_valid = true;
+    in.aog.sections = 0b101;
+    s.set_master(true);
+    run(s, 1.0f, in);
+    CHECK(s.status().speed_src == SpeedSource::Aog);
+    CHECK_NEAR(s.status().speed_kmh, 10.0, 1e-4);
+    CHECK(s.status().aog_section_auto);
+    CHECK(s.status().section_on == 0b101);
+    // kapcsolat megszakad: kézi előválasztás marad, riasztás
+    in.aog.connected = false;
+    in.isobus.aog.age_ms = 5000;
+    run(s, 0.5f, in);
+    CHECK(!s.status().aog_section_auto);
+    CHECK(!s.status().speed_valid);
+    CHECK((s.status().alarms_active >> static_cast<unsigned>(AlarmId::AogLost)) & 1u);
+}
+
+// ------------------------------------------------------------------ AgOpenGPS protokoll (UDP)
+namespace {
+std::vector<std::uint8_t> aog_frame(std::uint8_t pgn, std::vector<std::uint8_t> data) {
+    std::vector<std::uint8_t> f = {0x80, 0x81, 0x7F, pgn, static_cast<std::uint8_t>(data.size())};
+    f.insert(f.end(), data.begin(), data.end());
+    f.push_back(0);
+    f.back() = aog::checksum(f.data(), f.size());
+    return f;
+}
+} // namespace
+
+TEST(aog_protocol_frames) {
+    aog::Link link;
+    std::vector<std::vector<std::uint8_t>> sent;
+    const aog::Link::Sender send = [&](const std::uint8_t *d, std::size_t n) {
+        sent.emplace_back(d, d + n);
+        return true;
+    };
+    // hello → gépmodul válasz (érvényes keret)
+    auto hello = aog_frame(200, {56, 0, 0, 0});
+    link.on_packet(hello.data(), hello.size(), 1000, send);
+    CHECK(sent.size() == 1 && aog::valid_frame(sent[0].data(), sent[0].size()) && sent[0][3] == 0x7B);
+    // PGN 254: 12,3 km/h
+    auto steer = aog_frame(254, {123, 0, 0, 0, 0, 0, 0, 0});
+    link.on_packet(steer.data(), steer.size(), 1100, send);
+    CHECK(link.speed_valid(1200));
+    CHECK_NEAR(link.speed_kmh(), 12.3, 1e-4);
+    CHECK(!link.speed_valid(1100 + 2000));
+    // PGN 239: szakaszok 1, 3 és 9
+    std::vector<std::uint8_t> m(8, 0);
+    m[1] = 80;          // sebesség (8,0 km/h)
+    m[6] = 0b101;       // 1–8
+    m[7] = 0b1;         // 9–16
+    auto mach = aog_frame(239, m);
+    link.on_packet(mach.data(), mach.size(), 1300, send);
+    CHECK(link.sections_valid(1400));
+    CHECK(link.sections() == 0x105);
+    CHECK(link.connected(1400) && !link.connected(1300 + 2500));
+    // hibás ellenőrzőösszeg: eldobva
+    auto bad = aog_frame(254, {200, 0, 0, 0, 0, 0, 0, 0});
+    bad.back() ^= 0xFF;
+    link.on_packet(bad.data(), bad.size(), 1500, send);
+    CHECK_NEAR(link.speed_kmh(), 12.3, 1e-4);
+    CHECK(link.stats().rx_rejected == 1);
+    // festés: munka közben kézi módban a bekapcsolt szakaszok (PGN 234), kiemeléskor KI
+    sent.clear();
+    aog::PaintState p;
+    p.enabled = true;
+    p.work = true;
+    p.mode = 1;
+    p.sections = 3;
+    p.on_mask = 0b011;
+    link.update(2000, p, send);
+    CHECK(!sent.empty() && sent[0][3] == 0xEA && sent[0][5] == 0x01 && sent[0][9] == 0b011 && sent[0][10] == 0b100);
+    sent.clear();
+    p.work = false;
+    link.update(2100, p, send);
+    CHECK(!sent.empty() && sent[0][5] == 0x02);
+}
+
+TEST(parse_ipv4_and_settings) {
+    std::uint8_t ip[4];
+    CHECK(parse_ipv4("192.168.5.132", ip) && ip[0] == 192 && ip[3] == 132);
+    CHECK(!parse_ipv4("192.168.5", ip));
+    CHECK(!parse_ipv4("256.1.1.1", ip));
+    CHECK(!parse_ipv4("1.2.3.4x", ip));
+    Settings s = default_settings();
+    CHECK(std::strcmp(s.aog_ip, "192.168.5.132") == 0);
+    CHECK(!param_set_str(s, P_aog_ip, "x"));
 }
 
 int main() {

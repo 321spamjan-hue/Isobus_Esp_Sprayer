@@ -49,6 +49,9 @@ std::string schema_json();
 /// Változásakor a DDOP-t újra kell tölteni a TC-re.
 std::uint32_t ddop_relevant_hash(const Settings &s);
 
+/// "a.b.c.d" IPv4 cím értelmezése.
+bool parse_ipv4(const char *text, std::uint8_t out[4]);
+
 /// Egyszerű JSON segédek (a status/config JSON-hoz).
 std::string json_escape(const char *text);
 

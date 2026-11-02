@@ -86,6 +86,16 @@ void patch(std::uint8_t *p, const vt::ScaleEntry &e, const Factors &f, const Sca
     }
 }
 
+/// VT2: az AUX-N funkció (31) helyett azonos hosszú String Variable (22) szóközökkel – az azonosító marad.
+/// A span i. bájtjának új értéke, vagy -1, ha az eredeti marad.
+int aux_replacement(const vt::AuxObjectSpan &a, std::uint32_t i) {
+    if (i == 2) return 22;
+    if (i == 3) return static_cast<int>((a.len - 5) & 0xFF);
+    if (i == 4) return static_cast<int>((a.len - 5) >> 8);
+    if (i >= 5) return ' ';
+    return -1;
+}
+
 bool table_fits(std::uint32_t size) {
     for (std::uint32_t i = 0; i < vt::SCALE_ENTRY_COUNT; ++i)
         if (vt::SCALE_MAP[i].offset + 4 > size) return false;
@@ -98,6 +108,16 @@ std::vector<std::uint8_t> scale_pool(const std::uint8_t *pool, std::uint32_t siz
     if (!table_fits(size)) return out;
     const Factors f = factors(t);
     for (std::uint32_t i = 0; i < vt::SCALE_ENTRY_COUNT; ++i) patch(out.data() + vt::SCALE_MAP[i].offset, vt::SCALE_MAP[i], f, t);
+    if (!t.aux_objects) {
+        for (std::uint32_t k = 0; k < vt::AUX_OBJECT_COUNT; ++k) {
+            const auto &a = vt::AUX_OBJECTS[k];
+            if (a.offset + a.len > size || a.len < 5 || pool[a.offset + 2] != 31) continue;
+            for (std::uint32_t i = 0; i < a.len; ++i) {
+                const int r = aux_replacement(a, i);
+                if (r >= 0) out[a.offset + i] = static_cast<std::uint8_t>(r);
+            }
+        }
+    }
     return out;
 }
 
@@ -117,6 +137,18 @@ bool scale_chunk(const std::uint8_t *pool, std::uint32_t size, const ScaleTarget
         for (std::uint32_t b = 0; b < 4; ++b) {
             const std::uint32_t at = e.offset + b;
             if (at >= offset && at < end) buf[at - offset] = tmp[b];
+        }
+    }
+    if (!t.aux_objects) {
+        for (std::uint32_t k = 0; k < vt::AUX_OBJECT_COUNT; ++k) {
+            const auto &a = vt::AUX_OBJECTS[k];
+            if (a.offset >= end || a.offset + a.len <= offset) continue;
+            if (a.offset + a.len > size || a.len < 5 || pool[a.offset + 2] != 31) continue;
+            for (std::uint32_t i = 0; i < a.len; ++i) {
+                const std::uint32_t at = a.offset + i;
+                const int r = aux_replacement(a, i);
+                if (r >= 0 && at >= offset && at < end) buf[at - offset] = static_cast<std::uint8_t>(r);
+            }
         }
     }
     return true;

@@ -47,6 +47,9 @@ SemaphoreHandle_t log_lock = nullptr;
 std::array<LogLine, LOG_CAPACITY> lines{};
 std::size_t count = 0, head = 0;
 SemaphoreHandle_t hw_lock = nullptr;
+const std::uint8_t *pool_data = nullptr;
+std::uint32_t pool_len = 0;
+std::string (*aog_json_fn)() = nullptr;
 HwDiag hw{};
 app::Shared *shared = nullptr;
 std::atomic<app::SprayerApp *> isobus{nullptr};
@@ -133,7 +136,9 @@ esp_err_t api_generic(httpd_req_t *req) {
     const bool download = q != std::string::npos && path.find("download", q) != std::string::npos;
     if (q != std::string::npos) path.resize(q);
     const app::ApiResult r = app::handle_api(*shared, isobus.load(), req->method == HTTP_POST ? "POST" : "GET",
-                                             path, body, hw_json(), SPRAYER_FW_VERSION, ssid);
+                                             path, body, path == "/api/state" ? hw_json() : std::string(),
+                                             SPRAYER_FW_VERSION, ssid,
+                                             (path == "/api/state" && aog_json_fn) ? aog_json_fn() : std::string());
     if (r.status == 404) return httpd_resp_send_404(req);
     if (download) httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"permetezo-beallitasok.json\"");
     if (r.status == 400 && path == "/api/config") log("WARN", "Beállítás import elutasítva");
@@ -171,6 +176,18 @@ esp_err_t api_logs(httpd_req_t *req) {
         if (httpd_resp_send_chunk(req, item.c_str(), item.size()) != ESP_OK) return ESP_FAIL;
     }
     if (!txt && httpd_resp_send_chunk(req, "]", 1) != ESP_OK) return ESP_FAIL;
+    return httpd_resp_send_chunk(req, nullptr, 0);
+}
+
+/// A beágyazott object pool letöltése (a Windows-program VT nézetéhez), darabokban.
+esp_err_t api_pool(httpd_req_t *req) {
+    if (!pool_data || !pool_len) return httpd_resp_send_404(req);
+    httpd_resp_set_type(req, "application/octet-stream");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    for (std::uint32_t off = 0; off < pool_len; off += 4096) {
+        const std::uint32_t n = pool_len - off < 4096 ? pool_len - off : 4096;
+        if (httpd_resp_send_chunk(req, reinterpret_cast<const char *>(pool_data + off), n) != ESP_OK) return ESP_FAIL;
+    }
     return httpd_resp_send_chunk(req, nullptr, 0);
 }
 
@@ -310,7 +327,7 @@ bool start(app::Shared *sh, app::SprayerApp *ia, const char *wifi_password) {
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 10240;
-    cfg.max_uri_handlers = 16;
+    cfg.max_uri_handlers = 20;
     cfg.recv_wait_timeout = 20;
     cfg.send_wait_timeout = 15;
     cfg.lru_purge_enable = true;
@@ -328,6 +345,9 @@ bool start(app::Shared *sh, app::SprayerApp *ia, const char *wifi_password) {
         {"/api/config", HTTP_POST, api_generic},
         {"/api/param", HTTP_POST, api_generic},
         {"/api/cmd", HTTP_POST, api_generic},
+        {"/api/vt", HTTP_GET, api_generic},
+        {"/api/vt/event", HTTP_POST, api_generic},
+        {"/api/pool", HTTP_GET, api_pool},
         {"/api/logs", HTTP_GET, api_logs},
         {"/api/log.txt", HTTP_GET, api_logs},
         {"/api/ota", HTTP_POST, api_ota},
@@ -345,6 +365,13 @@ bool start(app::Shared *sh, app::SprayerApp *ia, const char *wifi_password) {
     log("INFO", "Wi-Fi AP és webszerver kész: %s", ssid);
     return true;
 }
+
+void set_pool(const std::uint8_t *pool, std::uint32_t size) {
+    pool_data = pool;
+    pool_len = size;
+}
+
+void set_aog_json_provider(std::string (*fn)()) { aog_json_fn = fn; }
 
 void confirm_running_firmware() {
     const esp_partition_t *running = esp_ota_get_running_partition();
