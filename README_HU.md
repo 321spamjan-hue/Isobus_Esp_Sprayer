@@ -75,6 +75,8 @@ nem tölt be régi, tárolt változatot.
 
 A részletes paraméterlista: [docs/PARAMETEREK_HU.md](docs/PARAMETEREK_HU.md).
 
+Tervezett fejlesztések (feljegyzés): [docs/FEJLESZTESI_LISTA_HU.md](docs/FEJLESZTESI_LISTA_HU.md).
+
 ## Kalibrálás
 
 **Átfolyásmérő (tartály mérlegeléssel)** – VT: Beállítások → Átfolyásmérő, vagy web: Kalibrálás.
