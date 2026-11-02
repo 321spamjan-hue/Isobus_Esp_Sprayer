@@ -40,3 +40,22 @@ bypass és dinamikus módban, motoros/arányos szabályzó váltás.
 Küldd el: a web *Rendszer* fülének képét, a letöltött eseménynaplót (`permetezo-naplo.txt`) és a
 terminál képernyőfotóját. Ha a pool feltöltése sikertelen, a naplóban az objektum azonosítója is
 szerepel.
+
+## 5. RCv1.7 panel – kimenetek, nyomás, AgOpenGPS (v0.2.0)
+1. **eFuse** (új panelen, egyszer): `espefuse.py --port COMx set_flash_voltage 3.3V`, majd a
+   `PERMETEZO_RCV17_16MB_…_FULL_0x0.bin` 0x0-ra (esptool-js, natív USB).
+2. Indulás után a webes **Rendszer → Panel be- és kimenetei**: „I/O bővítők: rendben” (PCA9685 megvan).
+   Napló: `I2C: OK · PCA9685: megvan · ADS1115: …`.
+3. Beállítások → **Kimenetek**: főelzáró kimenete, szelep bekötés (két-/egyvezetékes), szélszórók.
+   Ellenőrizd a Diagnosztikán a kiosztást (F = főelzáró), majd **Kimenetek engedélyezése = Igen**.
+4. Főkapcsoló BE, szakaszok BE → a szelepek nyitnak; főkapcsoló KI → zárnak. Ha fordítva: *Szelepirány fordítva*.
+5. Szabályzó: KÉZI módban a +/− nyomva tartva mozgatja (Diagnosztika: IN1 / IN2 %). Ha a motor
+   rossz irányba megy: Szabályzó → *DIR fordítva*. PWM frekvencia a Cytronhoz: Szabályzó → PWM frekvencia.
+6. Átfolyásmérő (GPIO21): Szimuláció = Nem (RCv1.7-en alapból Nem), a Diagnosztikán nő az impulzusszám.
+7. Nyomásszenzor: Nyomás forrása = Szenzor, bemenet (AIN0…3), a Diagnosztikán nyomás nélkül
+   leolvasott feszültség → *Feszültség 0 bar*, majd *Nullázás*.
+8. AgOpenGPS: Ethernet kábel az AgIO hálózatra, Beállítások → AgOpenGPS = Igen (192.168.5.132);
+   az AgIO-ban megjelenik a gépmodul; a webes Rendszer → AgOpenGPS mutatja a forgalmat.
+9. Windows-program: `PERMETEZO_WINDOWS_…exe` → cím: 192.168.5.132 (vagy Wi-Fi-n 192.168.4.1).
+10. AUX-N: a terminál AUX hozzárendelés menüjében a gombdoboz gombjai → a permetező funkciói
+    (főkapcsoló, dózis ±, balról/jobbról zár/nyit, szakaszok 1–12 …).

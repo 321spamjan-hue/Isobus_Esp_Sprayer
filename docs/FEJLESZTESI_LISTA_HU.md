@@ -1,45 +1,61 @@
-# Fejlesztési lista (feljegyzés – még nincs megvalósítva)
+# Fejlesztési lista
 
-Felvétel dátuma: 2026-11-02. Ezek a pontok csak fel vannak jegyezve, a firmware-ben még nincsenek benne.
+Felvétel: 2026-11-02. Megvalósítva a v0.2.0-ban (RCv1.7 panel), lent a részletek és a még nyitott pontok.
 
-## 1. Nyomásmérő szenzor és elméleti nyomás
-- Beállítható legyen, hogy **van-e nyomásszenzor**.
-- **Ha nincs szenzor:** a rendszer **elméleti nyomást számol** egy előre kiválasztott ISO méretű fúvókából
-  (ISO színkód / méret, pl. 01, 015, 02, 025, 03, 04, 05…), a tényleges l/perc/fúvóka és a fúvókaosztás alapján.
-- **Ha van szenzor:** a szenzor beállítható legyen (bemenet típusa, méréshatár, nullpont / kalibrálás,
-  min/max riasztási határ).
-- A nyomás látszódjon a főképernyőn és a weben.
+| # | Pont | Állapot |
+|---|---|---|
+| 1 | Nyomásszenzor kezelése / elméleti nyomás ISO fúvókából | ✅ kész |
+| 2 | Szakaszok egyszerűbb kezelése | ✅ kész (balról/jobbról sorban; egyenként a Funkciókból) |
+| 3 | AUX-N | ✅ kész |
+| 4 | Szélszóró fúvóka | ✅ kész |
+| 5 | Szakaszonkénti előre/hátra eltolás a geometriában | ✅ kész |
+| 6 | Windows-program + UDP (AgOpenGPS) | ✅ kész |
+| 7 | Diagnosztika | ✅ kész |
+| 8 | Menü optimalizálása | ✅ kész |
 
-## 2. Szakaszok egyszerűbb kezelése
-- Jelenleg a szakaszok menüből érhetők el, és onnan kell visszalépni – ez nehézkes.
-- Lehetséges megoldások:
-  - a **főképernyőn a szakaszra kattintva** lehessen ki/be kapcsolni, vagy
-  - a permetezőknél megszokott softkey-k: **balról zár / balról nyit** sorban, és ugyanez **jobbról**.
+## 1. Nyomás
+- Beállítások → Nyomás és fúvóka: **Nyomás forrása** = elméleti / nyomásszenzor.
+- Elméleti: a kijuttatott mennyiség / bekapcsolt fúvókák száma (bekapcsolt szélesség / fúvókatávolság)
+  → `p = 3 bar × (q / q3bar)²`, ISO 01 … 10 (névleges átfolyás 3 baron).
+- Szenzor: ADS1115 AIN0–3, feszültség 0 baron és a méréshatáron, méréshatár, nullpont-korrekció
+  (Nullázás gomb), szenzorhiba-figyelés (a jel a tartományon kívül).
+- Riasztás: min. (permetezés közben, 3 s) és max. (2 s) nyomás.
+- Kijelzés: főképernyő (mért / elméleti), Nyomás oldal, Diagnosztika, web, Windows-program.
 
-## 3. AUX-N (kiegészítő kezelőszerv) támogatás
-AUX-N bemenetre kiosztható legyen:
-- minden szakasz külön,
-- balról zár / balról nyit, jobbról zár / jobbról nyit (sorban),
-- főelzáró,
-- dózis fel / le.
+## 2. Szakaszok
+- Főképernyő softkey-ek: **balról zár / balra nyit / jobbra nyit / jobbról zár** (a permetezőknél
+  megszokott sorrend), ugyanez AUX-N-en és a weben.
+- Egyenként: Funkciók → Szakaszok (vagy a weben a szakaszra koppintva).
+- Nyitott kérdés: a szakaszokra koppintás a VT főképernyőjén (Button objektumokkal) – terminálfüggő,
+  a tesztek után dönthető el.
 
-## 4. Szélszóró (határ-) fúvóka kiegészítőként
-- A rendszer kezeljen szélszóró fúvókát (bal és/vagy jobb oldal).
-- Mutassa a kijelző, hogy melyik működik.
-- Választható legyen: **önállóan** kapcsolható, vagy **egy adott szakasszal együtt** megy.
-- Ha együtt: kiválasztható, melyik szakasszal; ekkor csak akkor nyit, amikor az a szakasz is nyitva van.
+## 3. AUX-N
+Főkapcsoló (= főelzáró), dózis + / −, balról zár / balra nyit / jobbra nyit / jobbról zár, automata
+szakasz, minden szakasz, bal / jobb szélszóró, AUTO/KÉZI, nyugtázás, 1–12. szakasz külön. A
+hozzárendelés NVS-ben megmarad (eszközönként). VT2 terminálnál az AUX objektumok kicserélődnek.
 
-## 5. Geometria: szakaszonkénti előre/hátra eltolás
-- A geometriában szakaszonként megadható legyen az eltolás a munkaponthoz képest, ha a szakasz
-  nem a keret vonalában van (sok gépen a keretgeometria miatt a középső rész máshol van).
-- A TC-nek (DDOP) és a szakaszolásnak ezt figyelembe kell vennie – a szakaszolás pontossága miatt fontos.
+## 4. Szélszóró fúvóka
+Bal és jobb külön: nincs / önálló (gombbal, ha a főelzáró nyitva) / szakasszal együtt (a kiválasztott
+szakasszal nyit). Kimenet választható (1–8). Főképernyőn a keret végén látszik, ha működik.
 
-## 6. Windows szoftver + UDP kapcsolat
-- Ugyanúgy, mint a vetőgépes és a műtrágyaszórós projektnél: Windows-os program, UDP kapcsolaton.
+## 5. Szakasz eltolás
+Beállítások → Szakasz eltolás: szakaszonként ± m (+ = előre) a keret vonalához képest. A DDOP-ban
+szakaszonkénti X eltolásként megy a TC-nek (változáskor a DDOP újratöltődik).
+
+## 6. Windows-program + UDP
+- `PERMETEZO_WINDOWS_vXXX.exe`: a terminál felülete (virtuális VT), diagnosztika, napló, felvétel,
+  OTA, export/import, lábkiosztás – Etherneten (192.168.5.132) vagy Wi-Fi-n (192.168.4.1).
+- AgOpenGPS (UDP 8888/9999): sebesség, szakaszállapot (automata szakaszkapcsolás), festés.
 
 ## 7. Diagnosztika
-- Ugyanolyan diagnosztika, mint a vetőgépes és a szórós projektnél (bemenetek, kimenetek, CAN/VT/TC állapot,
-  impulzusok, szabályzó állapota).
+VT: Funkciók → Diagnosztika (I/O); web: Rendszer; Windows: Diagnosztika fül.
 
-## 8. Menü optimalizálása
-- A VT-menü átszervezése, kevesebb lépés a gyakran használt funkciókhoz.
+## 8. Menü
+- Főképernyő legfeljebb 10 softkey (Müller BASIC 2 × 5).
+- Funkciók oldal a ritkábban használtakhoz (érintőgombok + softkey-ek).
+- Beállítások: 3 oszlopos rács, minden oldal egy érintéssel.
+
+## Még nyitott / tesztre vár
+- Terepi teszt az RCv1.7 panelen: szelepirány, PWM frekvencia a Cytronhoz, nyomásszenzor jelleggörbe.
+- Szélszóró fúvóka mennyiségi korrekciója (jelenleg a szabályzás a szakaszszélességgel számol, a
+  szélszóró átfolyását az átfolyásmérő méri).
