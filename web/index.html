@@ -285,6 +285,7 @@ input[type=file]{color:var(--muted);max-width:100%}
     <div class="card"><h2>Hardver</h2><div id="hwInfo"></div></div>
     <div class="card"><h2>AgOpenGPS / Ethernet</h2><div id="aogInfo"></div></div>
     <div class="card"><h2>AUX-N (joystick / gombdoboz)</h2><div id="auxInfo"></div></div>
+    <div class="card"><h2>Lábkiosztás</h2><div id="pinInfo"><p class="note">–</p></div></div>
     <div class="card">
       <h2>Beállítások mentése / visszatöltése</h2>
       <div class="row"><a class="btn" href="/api/config?download=1" download="permetezo-beallitasok.json" style="text-decoration:none;display:inline-flex;align-items:center">Exportálás (JSON)</a></div>
@@ -496,6 +497,8 @@ function render(){
     $('auxInfo').innerHTML=kv([['Funkciók a poolban',fmt(ax.functions)],['Hozzárendelt gombok',`${fmt(ax.assigned)} (${fmt(ax.devices)} eszköz)`],
       ['Események / végrehajtva',`${fmt(ax.events)} / ${fmt(ax.actions)}`],['Utolsó',ax.last_fn?`#${ax.last_fn} = ${ax.last_value}`:'–'],
       ['Hibás hozzárendelés',fmt(ax.failures)]]);
+    const pins=io.pins||[];
+    $('pinInfo').innerHTML=pins.length?pins.map(p=>`<div class="kv"><span>${esc(p[0])}</span><b style="text-align:right">${esc(p[1])}${p[2]?`<br><small class="muted">${esc(p[2])}</small>`:''}</b></div>`).join(''):'<p class="note">–</p>';
     const hw=S.hw||{};
     $('hwInfo').innerHTML=kv([['Panel',esc(hw.board||'–')],['CAN',esc(hw.can_state||'–')+` · TEC ${hw.tec??'–'} / REC ${hw.rec??'–'}`],
       ['Buszhibák',fmt(hw.bus_errors)],['Átfolyás impulzus (DI1)',fmt(hw.flow_total)+` · ${fmt(st.flow_hz,1)} Hz`],

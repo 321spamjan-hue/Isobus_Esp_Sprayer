@@ -13,6 +13,13 @@
 
 namespace board {
 
+/// Lábkiosztás a webes felülethez és a Windows-programhoz (Rendszer → Lábkiosztás)
+struct PinInfo {
+    const char *pin;        ///< csatlakozó / GPIO
+    const char *function;   ///< funkció
+    const char *note;       ///< bekötés, megjegyzés
+};
+
 #if defined(SPRAYER_BOARD_RCV17)
 constexpr const char *NAME = "ESP32S3 RCv1.7 (16 MB, PSRAM nélkül)";
 constexpr bool HAS_OUTPUTS = true;
@@ -43,6 +50,20 @@ constexpr int OUTPUT_COUNT = 8;
 // Ethernet W5500 (SPI2): AgOpenGPS / AgIO hálózat, a web és a Windows-program is elérhető rajta
 constexpr bool HAS_ETH = true;
 constexpr int ETH_MISO = 37, ETH_MOSI = 35, ETH_SCLK = 36, ETH_CS = 38, ETH_INT = 45, ETH_RST = 48;
+constexpr PinInfo PINMAP[] = {
+    {"CAN TX / RX – GPIO17 / GPIO16", "ISOBUS (250 kbit/s)", "MCP2562, 120 Ω lezárás jumperrel"},
+    {"FLOW Sensor0 – GPIO21", "Átfolyásmérő", "felfutó él, belső felhúzás"},
+    {"FLOW Sensor1 – GPIO47", "Tartalék impulzusbemenet", ""},
+    {"F1: IN1 / IN2 – GPIO15 / GPIO7", "Szabályzó (motoros szelep / arányos szelep, hidromotor)", "H-híd PWM"},
+    {"F2: IN1 / IN2 – GPIO4 / GPIO5", "Tartalék H-híd", "alacsony szinten"},
+    {"GPIO13", "Cytron engedélyezés", "a kimenetek engedélyezésekor magas"},
+    {"PCA9685 (I2C 0x40), csatorna 2k / 2k+1", "Szelepkimenet k+1 (1–8)", "főelzáró, szakaszok, szélszórók – Beállítások / Kimenetek"},
+    {"ADS1115 (I2C 0x48) AIN0–AIN3", "Analóg bemenetek", "nyomásszenzor (0–5 V / 4–20 mA)"},
+    {"I2C SDA8 / SCL18", "PCA9685, ADS1115, PCF8574", "400 kHz"},
+    {"GPIO6 / GPIO14 (ADC)", "Áramszenzor: szakaszok / Cytron", "diagnosztika"},
+    {"W5500: MISO37 MOSI35 SCLK36 CS38 INT45 RST48", "Ethernet", "AgOpenGPS, web, Windows-program"},
+    {"IO1 IO2 IO3 IO9 IO10 IO11 IO12 IO46", "Szabad", ""},
+};
 // FONTOS: a GPIO45 strapping láb a W5500 INT-re kötött, ezért a flash VDD_SPI eFuse-t 3,3 V-ra kell
 // égetni az első feltöltés előtt (espefuse.py set_flash_voltage 3.3V), lásd docs/HARDVER_RCV17_HU.md.
 #elif defined(SPRAYER_BOARD_AGISOAUX)
@@ -57,6 +78,10 @@ constexpr int CAN_RX_GPIO = 11;
 constexpr int FLOW_GPIO = -1;
 constexpr int WHEEL_GPIO = -1;
 constexpr bool FLOW_RISING_EDGE = false;
+constexpr PinInfo PINMAP[] = {
+    {"CAN TX / RX – GPIO10 / GPIO11", "ISOBUS (250 kbit/s)", "beépített adó-vevő"},
+    {"–", "Kimenetek", "ezen a panelen nincsenek (csak számolt értékek)"},
+};
 #else
 constexpr const char *NAME = "Waveshare ESP32-S3-ETH-8DI-8RO-C (16 MB)";
 constexpr bool HAS_OUTPUTS = false;
@@ -70,6 +95,11 @@ constexpr int DI_GPIO[8] = {4, 5, 6, 7, 8, 9, 10, 11};
 constexpr int FLOW_GPIO = DI_GPIO[0];   // DI1: átfolyásmérő
 constexpr int WHEEL_GPIO = DI_GPIO[1];  // DI2: kerékszenzor
 constexpr bool FLOW_RISING_EDGE = false; // optocsatoló: aktív alacsony
+constexpr PinInfo PINMAP[] = {
+    {"CAN TX / RX – GPIO17 / GPIO18", "ISOBUS (250 kbit/s)", ""},
+    {"DI1 – GPIO4", "Átfolyásmérő", "optós bemenet"},
+    {"DI2 – GPIO5", "Kerékszenzor", "optós bemenet"},
+};
 // Nem használt perifériák: relék TCA9554-en (I2C 0x20), RTC (SCL 41 / SDA 42), WS2812 GPIO38,
 // berregő GPIO46, TF kártya (45/47/48).
 #endif

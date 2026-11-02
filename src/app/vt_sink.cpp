@@ -162,14 +162,16 @@ std::string VirtualScreen::json(const char *pool_version) const {
     o += "},\"size\":{";
     first = true;
     for (const auto &kv : size_) {
-        std::snprintf(b, sizeof(b), "%s\"%u\":[%u,%u]", first ? "" : ",", kv.first, kv.second >> 16, kv.second & 0xFFFF);
+        std::snprintf(b, sizeof(b), "%s\"%u\":[%u,%u]", first ? "" : ",", static_cast<unsigned>(kv.first),
+                      static_cast<unsigned>(kv.second >> 16), static_cast<unsigned>(kv.second & 0xFFFF));
         o += b;
         first = false;
     }
     o += "},\"pos\":{";
     first = true;
     for (const auto &kv : pos_) {
-        std::snprintf(b, sizeof(b), "%s\"%u.%u\":[%d,%d]", first ? "" : ",", kv.first >> 16, kv.first & 0xFFFF,
+        std::snprintf(b, sizeof(b), "%s\"%u.%u\":[%d,%d]", first ? "" : ",", static_cast<unsigned>(kv.first >> 16),
+                      static_cast<unsigned>(kv.first & 0xFFFF),
                       static_cast<std::int16_t>(kv.second >> 16), static_cast<std::int16_t>(kv.second & 0xFFFF));
         o += b;
         first = false;

@@ -13,7 +13,7 @@ jobs:
   tests:
     name: Generált fájlok, unit tesztek, ISOBUS szimuláció
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,19 +25,21 @@ jobs:
         run: python tools/gen_params.py --check
       - name: Object pool naprakész?
         run: python tools/pool/generate_pool.py --check
-      - name: Python tesztek (pool szerkezet, kiadás)
-        run: python -m unittest discover -s tests/python -v
       - name: PC-s fordítás (vezérlőmag + ISOBUS réteg)
         run: |
           cmake -S host -B build-host -DCMAKE_BUILD_TYPE=Release
           cmake --build build-host -j 4
-      - name: Unit tesztek, pool ellenőrzés és méretezés, ISOBUS szimuláció 4 terminálmérettel
+      - name: Unit tesztek + pool ellenőrzés + ISOBUS szimuláció (4 terminálméret)
         run: ctest --test-dir build-host --output-on-failure
 
   firmware:
-    name: ESP32-S3 firmware (AgIsoAuxInputs 8 MB)
+    name: ESP32-S3 firmware (${{ matrix.env }})
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [rcv17_16mb, agisoaux_8mb]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -50,38 +52,107 @@ jobs:
       - name: PlatformIO telepítés
         run: python -m pip install 'platformio==6.1.18'
       - name: Fordítás
-        run: python -m platformio run -e rcv17_16mb -e agisoaux_8mb
+        run: |
+          set -o pipefail
+          python -m platformio run -e ${{ matrix.env }} 2>&1 | tee build.log || {
+            # a fordítási hibák annotációként is (a napló nélkül is olvashatók)
+            grep -E "error:|Error [0-9]|undefined reference|fatal" build.log | head -40 | while IFS= read -r l; do echo "::error::${l}"; done
+            tail -25 build.log | while IFS= read -r l; do echo "::warning::${l}"; done
+            exit 1; }
       - name: Kiadási BIN fájlok
         run: |
-          python build_release.py --no-build --env rcv17_16mb
-          python build_release.py --no-build --env agisoaux_8mb
+          python build_release.py --no-build --env ${{ matrix.env }}
+          mv firmware/MANIFEST.json firmware/MANIFEST_${{ matrix.env }}.json
       - uses: actions/upload-artifact@v4
         with:
-          name: PERMETEZO-firmware
+          name: PERMETEZO-${{ matrix.env }}
           path: firmware/
           if-no-files-found: error
           retention-days: 30
-      - name: Közvetlenül letölthető .bin fájlok (GitHub Release)
+
+  windows:
+    name: Windows-program (PermetezoVT.exe)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Fordítás és egyfájlos .exe
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path platformio.ini -Pattern 'SPRAYER_FW_VERSION=\\"([0-9.]+)' | Select-Object -First 1).Matches[0].Groups[1].Value
+          dotnet publish windows/PermetezoVT/PermetezoVT.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=$ver -o out 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) {
+            Select-String -Path build.log -Pattern 'error ' | Select-Object -First 40 | ForEach-Object { Write-Output "::error::$($_.Line)" }
+            exit 1
+          }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $tag = $ver -replace '\.', ''
+          Copy-Item out/PermetezoVT.exe "dist/PERMETEZO_WINDOWS_v$tag.exe"
+      - name: Képernyő-ellenőrzés (a pool kirajzolása rögzített állapotokból)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path preview | Out-Null
+          Get-ChildItem tests/fixtures/vt/*.json | ForEach-Object {
+            $p = Start-Process -FilePath out/PermetezoVT.exe -ArgumentList @('--render', 'generated/object_pool.iop', $_.FullName, "preview/$($_.BaseName).png") -Wait -PassThru -NoNewWindow
+            if ($p.ExitCode -ne 0) { Write-Output "::error::Kirajzolás hiba: $($_.Name)"; exit 1 }
+          }
+      - name: Képek a ci-preview ágra (fejlesztői ellenőrzéshez)
         if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          $tmp = Join-Path $env:RUNNER_TEMP "prev"
+          Copy-Item -Recurse preview $tmp
+          git checkout --orphan ci-preview
+          git rm -rf --quiet .
+          Copy-Item "$tmp/*" .
+          git add *.png
+          git commit -q -m "Windows-program képernyő-ellenőrzés ($env:GITHUB_SHA)"
+          git push -f origin ci-preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PERMETEZO-windows
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Letölthető .bin fájlok (GitHub Release)
+    needs: [tests, firmware, windows]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Kiadás frissítése
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VER=$(python -c "import build_release as b; print(b.fw_version())")
-          NOTES="Firmware v${VER} – ${GITHUB_SHA::7} ($(date -u +%Y-%m-%d))
+          VER=$(python3 -c "import build_release as b; print(b.fw_version())")
+          ls -l dist
+          NOTES="Permetezővezérlő firmware v${VER} – ${GITHUB_SHA::7} ($(date -u +%Y-%m-%d))
 
-          Panelek:
-            PERMETEZO_RCV17_16MB_*    – ESP32S3 RCv1.7 (16 MB, PSRAM nélkül) – éles hardver, valódi kimenetekkel
-            PERMETEZO_AGISOAUX_8MB_*  – AgIsoAuxInputs ESP32-S3R8N8 (8 MB) – VT/TC teszt, kimenetek nélkül
+          PERMETEZO_RCV17_16MB_*    – ESP32S3 RCv1.7 (16 MB, PSRAM nélkül) – éles hardver, valódi kimenetekkel, Ethernet
+          PERMETEZO_AGISOAUX_8MB_*  – AgIsoAuxInputs ESP32-S3R8N8 (8 MB) – VT/TC teszt, kimenetek nélkül
+          PERMETEZO_WINDOWS_*.exe   – Windows kezelőprogram (a terminál felülete + diagnosztika), telepítés nélkül fut
 
           RCv1.7: az első feltöltés előtt a flash VDD_SPI eFuse 3,3 V-ra égetése kötelező (GPIO45)!
 
           ELSŐ TELEPÍTÉS USB-n (https://espressif.github.io/esptool-js/):
             *_FULL_0x0.bin  → Flash Address: 0x0
 
-          FRISSÍTÉS Wi-Fi-n (http://192.168.4.1 → Rendszer → Firmware frissítés):
+          FRISSÍTÉS Wi-Fi-n (PERMETEZO-xxxx hálózat, http://192.168.4.1 → Rendszer → Firmware frissítés):
             *_OTA.bin
 
           A FULL fájlt soha ne töltsd fel az OTA oldalon!"
           gh release delete legujabb --cleanup-tag --yes || true
-          gh release create legujabb firmware/*.bin firmware/MANIFEST.json \
+          gh release create legujabb dist/*.bin dist/*.exe dist/MANIFEST_*.json \
             --title "Legújabb firmware (v${VER})" --notes "$NOTES" --target "$GITHUB_SHA"

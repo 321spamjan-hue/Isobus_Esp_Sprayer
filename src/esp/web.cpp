@@ -124,6 +124,19 @@ std::string hw_json() {
                   io.ain_v[1], io.ain_v[2], io.ain_v[3], io.ain_valid[0], io.ain_valid[1], io.ain_valid[2],
                   io.ain_valid[3], io.current_sections_a, io.current_driver_a);
     out += buf;
+    // lábkiosztás (Windows-program / web Rendszer fül)
+    out.pop_back();   // a "io" objektum záró }
+    out.pop_back();   // a hw objektum záró }
+    out += ",\"board\":\"";
+    out += board::NAME;
+    out += "\",\"pins\":[";
+    bool first = true;
+    for (const auto &p : board::PINMAP) {
+        out += first ? "[\"" : ",[\"";
+        out += esc(p.pin) + "\",\"" + esc(p.function) + "\",\"" + esc(p.note) + "\"]";
+        first = false;
+    }
+    out += "]}}";
     return out;
 }
 
