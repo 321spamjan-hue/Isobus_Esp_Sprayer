@@ -48,6 +48,7 @@ constexpr int ETH_MISO = 37, ETH_MOSI = 35, ETH_SCLK = 36, ETH_CS = 38, ETH_INT 
 #elif defined(SPRAYER_BOARD_AGISOAUX)
 constexpr const char *NAME = "AgIsoAuxInputs ESP32-S3 (8 MB)";
 constexpr bool HAS_OUTPUTS = false;
+constexpr int OUTPUT_COUNT = 0;
 constexpr bool HAS_ETH = false;
 constexpr int ETH_MISO = -1, ETH_MOSI = -1, ETH_SCLK = -1, ETH_CS = -1, ETH_INT = -1, ETH_RST = -1;
 constexpr int CAN_TX_GPIO = 10;   // beépített CAN transceiver
@@ -59,6 +60,7 @@ constexpr bool FLOW_RISING_EDGE = false;
 #else
 constexpr const char *NAME = "Waveshare ESP32-S3-ETH-8DI-8RO-C (16 MB)";
 constexpr bool HAS_OUTPUTS = false;
+constexpr int OUTPUT_COUNT = 0;
 constexpr bool HAS_ETH = true;
 constexpr int ETH_SCLK = 15, ETH_MOSI = 13, ETH_MISO = 14, ETH_CS = 16, ETH_INT = 12, ETH_RST = -1;
 constexpr int CAN_TX_GPIO = 17;   // izolált CAN, 120 Ω lezárás jumperrel

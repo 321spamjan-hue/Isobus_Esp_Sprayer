@@ -200,7 +200,7 @@ void BoardIo::apply(const sprayer::Settings &s, const sprayer::Outputs &o) {
         if (i2c_master_probe(bus, board::PCA9685_ADDR, I2C_TIMEOUT_MS) == ESP_OK) diag_.pca_found = pca_init();
     }
     write_valves(s, m, enabled);
-    const int f = std::clamp(s.pwm_freq_hz, 20, 5000);
+    const int f = std::clamp(static_cast<int>(s.pwm_freq_hz), 20, 5000);
     if (f != pwm_freq_ && ledc_set_freq(LEDC_LOW_SPEED_MODE, LEDC_TIMER_0, static_cast<std::uint32_t>(f)) == ESP_OK)
         pwm_freq_ = f;
     set_duty(CH_IN1, enabled ? d.in1_pct : 0.0f);
