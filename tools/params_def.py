@@ -53,6 +53,7 @@ GROUPS = [
     ("flow", "Átfolyásmérő", "flow"),
     ("tank", "Tartály", "tank"),
     ("tc", "Task Controller és geometria", "tc"),
+    ("outputs", "Kimenetek (panel)", "outputs"),
     ("sim", "Szimuláció / teszt", "sim"),
     ("system", "Rendszer", "system"),
 ]
@@ -161,6 +162,20 @@ add("boom_y_m", "tc", "Keret oldaleltolása (+ jobbra)", "Oldaleltolás", "float
     vt_page="geometry")
 add("delay_on_ms", "tc", "Tehetetlenség BE", "Tehetetlenség BE", "int", 600, 0, 5000, 10, 0, "ms", vt_page="geometry")
 add("delay_off_ms", "tc", "Tehetetlenség KI", "Tehetetlenség KI", "int", 300, 0, 5000, 10, 0, "ms", vt_page="geometry")
+
+# --------------------------------------------------------------------------- kimenetek (csak valódi kimenetes panelen, pl. RCv1.7)
+add("out_enable", "outputs", "Kimenetek engedélyezése (valódi szelepek, szabályzó)", "", "bool", 0, options=YES_NO,
+    help="Biztonsági kapcsoló: Nem állásban a panel semmit nem kapcsol (szelepek, szabályzómotor), "
+         "a számított értékek csak a kijelzőn látszanak. Csak kimenetekkel rendelkező panelen hat.")
+add("main_out", "outputs", "Főelzáró kimenete", "", "enum", 8,
+    options=("Nincs külön kimenet",) + tuple(f"{k}. kimenet" for k in range(1, 9)),
+    help="Melyik szelepkimenetre kötött a főelzáró. A szakaszok sorban a többi kimenetet kapják "
+         "(1. szakasz = első szabad kimenet). 'Szabályzó egyben főelzáró' esetén lehet 'Nincs'.")
+add("valve_wiring", "outputs", "Szelepek bekötése", "", "enum", 0,
+    options=("Kétvezetékes (irányváltós nyit/zár)", "Egyvezetékes (csak nyitáskor táp)"),
+    help="Kétvezetékes: a H-híd zárásnál fordított polaritást ad. Egyvezetékes: nyitva = táp, zárva = nincs táp.")
+add("valve_invert", "outputs", "Szelepirány megfordítása", "", "bool", 0, options=YES_NO,
+    help="Ha a szelepek fordítva működnek (nyitás helyett zárnak), ezzel cserélhető a két vezeték szerepe.")
 
 # --------------------------------------------------------------------------- szimuláció
 add("sim_flow", "sim", "Átfolyásmérő szimuláció (nincs valódi szenzor)", "Átfolyás szimuláció", "bool", 1,

@@ -36,50 +36,90 @@ std::uint8_t scale_font(std::uint8_t code, float f, const std::function<bool(std
     return 0;
 }
 
+namespace {
+struct Factors {
+    float mf, kf;
+    unsigned kw, kh;
+};
+Factors factors(const ScaleTarget &t) {
+    Factors f;
+    f.mf = static_cast<float>(t.mask_px > 0 ? t.mask_px : vt::SCALE_DESIGN_MASK_PX) /
+           static_cast<float>(vt::SCALE_DESIGN_MASK_PX);
+    f.kw = t.key_w > 0 ? t.key_w : vt::SCALE_DESIGN_KEY_PX;
+    f.kh = t.key_h > 0 ? t.key_h : vt::SCALE_DESIGN_KEY_PX;
+    f.kf = static_cast<float>(std::min(f.kw, f.kh)) / static_cast<float>(vt::SCALE_DESIGN_KEY_PX);
+    return f;
+}
+
+/// Egy bejegyzés átírása helyben (p: a mező első bájtja, legalább 4 bájt).
+void patch(std::uint8_t *p, const vt::ScaleEntry &e, const Factors &f, const ScaleTarget &t) {
+    switch (e.kind) {
+    case vt::SC_MASK_U16:
+        wr16(p, clamp16(std::lround(rd16(p) * f.mf), 1, 65535));
+        break;
+    case vt::SC_MASK_I16: {
+        const auto v = static_cast<std::int16_t>(rd16(p));
+        wr16(p, static_cast<std::uint16_t>(static_cast<std::int16_t>(std::lround(v * f.mf))));
+        break;
+    }
+    case vt::SC_FONT:
+        *p = scale_font(*p, f.mf, t.font_supported);
+        break;
+    case vt::SC_KEY_PIC_W:
+        wr16(p, clamp16(std::lround(e.w * f.kf), 1, 65535));
+        break;
+    case vt::SC_KEY_CHILD: {
+        // a gyerek (kép) a gomb közepére; ismeretlen méretű gyerek: arányos pozíció
+        long x, y;
+        if (e.w && e.h) {
+            x = std::lround((static_cast<float>(f.kw) - e.w * f.kf) / 2.0f);
+            y = std::lround((static_cast<float>(f.kh) - e.h * f.kf) / 2.0f);
+        } else {
+            x = std::lround(static_cast<std::int16_t>(rd16(p)) * f.kf);
+            y = std::lround(static_cast<std::int16_t>(rd16(p + 2)) * f.kf);
+        }
+        wr16(p, static_cast<std::uint16_t>(std::max(0L, x)));
+        wr16(p + 2, static_cast<std::uint16_t>(std::max(0L, y)));
+        break;
+    }
+    default: break;
+    }
+}
+
+bool table_fits(std::uint32_t size) {
+    for (std::uint32_t i = 0; i < vt::SCALE_ENTRY_COUNT; ++i)
+        if (vt::SCALE_MAP[i].offset + 4 > size) return false;
+    return true;
+}
+} // namespace
+
 std::vector<std::uint8_t> scale_pool(const std::uint8_t *pool, std::uint32_t size, const ScaleTarget &t) {
     std::vector<std::uint8_t> out(pool, pool + size);
-    const float mf = static_cast<float>(t.mask_px > 0 ? t.mask_px : vt::SCALE_DESIGN_MASK_PX) /
-                     static_cast<float>(vt::SCALE_DESIGN_MASK_PX);
-    const unsigned kw = t.key_w > 0 ? t.key_w : vt::SCALE_DESIGN_KEY_PX;
-    const unsigned kh = t.key_h > 0 ? t.key_h : vt::SCALE_DESIGN_KEY_PX;
-    const float kf = static_cast<float>(std::min(kw, kh)) / static_cast<float>(vt::SCALE_DESIGN_KEY_PX);
+    if (!table_fits(size)) return out;
+    const Factors f = factors(t);
+    for (std::uint32_t i = 0; i < vt::SCALE_ENTRY_COUNT; ++i) patch(out.data() + vt::SCALE_MAP[i].offset, vt::SCALE_MAP[i], f, t);
+    return out;
+}
+
+bool scale_chunk(const std::uint8_t *pool, std::uint32_t size, const ScaleTarget &t, std::uint32_t offset,
+                 std::uint32_t n, std::uint8_t *buf) {
+    if (static_cast<std::uint64_t>(offset) + n > size) return false;
+    std::memcpy(buf, pool + offset, n);
+    if (!table_fits(size)) return true;
+    const Factors f = factors(t);
+    const std::uint32_t end = offset + n;
     for (std::uint32_t i = 0; i < vt::SCALE_ENTRY_COUNT; ++i) {
         const auto &e = vt::SCALE_MAP[i];
-        if (e.offset + 4 > size) return std::vector<std::uint8_t>(pool, pool + size);
-        std::uint8_t *p = out.data() + e.offset;
-        switch (e.kind) {
-        case vt::SC_MASK_U16:
-            wr16(p, clamp16(std::lround(rd16(p) * mf), 1, 65535));
-            break;
-        case vt::SC_MASK_I16: {
-            const auto v = static_cast<std::int16_t>(rd16(p));
-            wr16(p, static_cast<std::uint16_t>(static_cast<std::int16_t>(std::lround(v * mf))));
-            break;
-        }
-        case vt::SC_FONT:
-            *p = scale_font(*p, mf, t.font_supported);
-            break;
-        case vt::SC_KEY_PIC_W:
-            wr16(p, clamp16(std::lround(e.w * kf), 1, 65535));
-            break;
-        case vt::SC_KEY_CHILD: {
-            // a gyerek (kép) a gomb közepére; ismeretlen méretű gyerek: arányos pozíció
-            long x, y;
-            if (e.w && e.h) {
-                x = std::lround((static_cast<float>(kw) - e.w * kf) / 2.0f);
-                y = std::lround((static_cast<float>(kh) - e.h * kf) / 2.0f);
-            } else {
-                x = std::lround(static_cast<std::int16_t>(rd16(p)) * kf);
-                y = std::lround(static_cast<std::int16_t>(rd16(p + 2)) * kf);
-            }
-            wr16(p, static_cast<std::uint16_t>(std::max(0L, x)));
-            wr16(p + 2, static_cast<std::uint16_t>(std::max(0L, y)));
-            break;
-        }
-        default: break;
+        if (e.offset >= end || e.offset + 4 <= offset) continue;
+        std::uint8_t tmp[4];
+        std::memcpy(tmp, pool + e.offset, 4);
+        patch(tmp, e, f, t);
+        for (std::uint32_t b = 0; b < 4; ++b) {
+            const std::uint32_t at = e.offset + b;
+            if (at >= offset && at < end) buf[at - offset] = tmp[b];
         }
     }
-    return out;
+    return true;
 }
 
 } // namespace app

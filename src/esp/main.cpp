@@ -1,9 +1,10 @@
-// Folyadékkijuttató ISOBUS vezérlő – ESP32-S3 (Waveshare ESP32-S3-ETH-8DI-8RO-C)
+// Folyadékkijuttató ISOBUS vezérlő – ESP32-S3
 //
-// PROTOTÍPUS: a gépkimenetek (főelzáró, szakaszszelepek, PWM/DIR szabályzó) NINCSENEK
-// fizikailag vezérelve. A számított kimeneti értékek a VT diagnosztikai oldalán és a weben látszanak.
-// Bemenetek: DI1 átfolyásmérő, DI2 kerékszenzor (szimuláció bekapcsolható).
+// Panelprofil: board.hpp. A gépkimeneteket (főelzáró, szakaszszelepek, szabályzó) csak kimenetekkel
+// rendelkező panelen (RCv1.7) és csak a 'Kimenetek engedélyezése' beállítás mellett vezéreljük;
+// a többi panelen a számított értékek a VT diagnosztikai oldalán és a weben látszanak.
 #include "board.hpp"
+#include "board_io.hpp"
 #include "pulse_input.hpp"
 #include "storage.hpp"
 #include "web.hpp"
@@ -41,6 +42,9 @@ WebLogger stack_logger;
 app::Shared shared;
 std::unique_ptr<app::SprayerApp> isobus_app;
 hw::PulseInput flow_in, wheel_in;
+hw::BoardIo board_io;
+
+void outputs_off_on_shutdown() { board_io.all_off(); }
 
 const char *twai_state_name(twai_state_t s) {
     switch (s) {
@@ -56,7 +60,16 @@ const char *twai_state_name(twai_state_t s) {
 extern "C" void app_main() {
     web::init_log();
     web::log("INFO", "Folyadékkijuttató vezérlő indul – %s", board::NAME);
-    web::log("WARN", "Prototípus: gépkimenetek NINCSENEK vezérelve");
+    if (!board::HAS_OUTPUTS) web::log("WARN", "Ezen a panelen a gépkimenetek NINCSENEK vezérelve");
+    // kimenetek: induláskor minden KI (a PCA9685 bekapcsoláskor is KI állásban van)
+    const bool io_ok = board_io.begin();
+    esp_register_shutdown_handler(&outputs_off_on_shutdown);
+    if (board::HAS_OUTPUTS) {
+        const hw::IoDiag io = board_io.diag();
+        web::log(io_ok ? "INFO" : "ERROR", "I2C: %s · PCA9685: %s · ADS1115: %s · PCF8574: %s",
+                 io.i2c_ok ? "OK" : "HIBA", io.pca_found ? "megvan" : "NINCS", io.ads_found ? "megvan" : "nincs",
+                 io.pcf_found ? "megvan" : "nincs");
+    }
 
     // --- beállítások és tartós adatok
     if (!storage::init()) web::log("ERROR", "NVS inicializálás sikertelen");
@@ -64,6 +77,11 @@ extern "C" void app_main() {
     sprayer::Persistent persistent;
     const bool had_settings = storage::load_settings(settings);
     const bool had_persistent = storage::load_persistent(persistent);
+    if (!had_settings && board::HAS_OUTPUTS) {
+        // valódi átfolyásmérős panel: első indításkor nincs szimuláció
+        settings.sim_flow = 0;
+        settings.sim_wheel = 0;
+    }
     web::log("INFO", "Beállítások: %s, számlálók: %s", had_settings ? "betöltve" : "alapértékek",
              had_persistent ? "betöltve" : "új");
     shared.core.load(settings, persistent);
@@ -73,7 +91,8 @@ extern "C" void app_main() {
     if (!wifi_ok) web::log("ERROR", "Wi-Fi / web indítás sikertelen");
 
     // --- impulzusbemenetek
-    if (!flow_in.begin(board::FLOW_GPIO, board::FLOW_MIN_PERIOD_US)) web::log("ERROR", "DI1 (átfolyás) hiba");
+    if (!flow_in.begin(board::FLOW_GPIO, board::FLOW_MIN_PERIOD_US, board::FLOW_RISING_EDGE))
+        web::log("ERROR", "Átfolyásmérő bemenet (GPIO%d) hiba", board::FLOW_GPIO);
     if (!wheel_in.begin(board::WHEEL_GPIO, board::WHEEL_MIN_PERIOD_US)) web::log("ERROR", "DI2 (kerék) hiba");
 
     // --- CAN (250 kbit/s ISOBUS)
@@ -109,6 +128,16 @@ extern "C" void app_main() {
     for (;;) {
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(50));
         isobus_app->update(0.05f, flow_in.take(), wheel_in.take());
+        {
+            sprayer::Settings s_now;
+            sprayer::Outputs o_now;
+            {
+                std::lock_guard<std::mutex> g(shared.lock);
+                s_now = shared.core.settings();
+                o_now = shared.core.outputs();
+            }
+            board_io.apply(s_now, o_now);
+        }
 
         // mentések (beállítás: 2 s késleltetéssel, hogy a gyors egymás utáni módosítás egyszer íródjon)
         bool save_settings = false, save_persist = false;
@@ -141,6 +170,7 @@ extern "C" void app_main() {
             else web::log("ERROR", "Számlálók mentése sikertelen");
         }
         if (web::factory_reset_requested()) {
+            board_io.all_off();
             storage::factory_reset();
             web::log("WARN", "Gyári beállítások visszaállítva, újraindítás");
             vTaskDelay(pdMS_TO_TICKS(500));
@@ -162,6 +192,7 @@ extern "C" void app_main() {
             hwd.wheel_pulses_total = wheel_in.total();
             hwd.free_heap = heap_caps_get_free_size(MALLOC_CAP_8BIT);
             hwd.min_free_heap = heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT);
+            hwd.io = board_io.diag();
             web::update_hw(hwd);
         }
     }

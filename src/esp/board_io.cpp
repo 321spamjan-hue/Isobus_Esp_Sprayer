@@ -1,0 +1,256 @@
+#include "board_io.hpp"
+
+#include "board.hpp"
+
+#include <algorithm>
+#include <cstring>
+
+#if defined(SPRAYER_BOARD_RCV17)
+#include "driver/gpio.h"
+#include "driver/i2c_master.h"
+#include "driver/ledc.h"
+#include "esp_adc/adc_oneshot.h"
+#endif
+
+namespace hw {
+
+#if defined(SPRAYER_BOARD_RCV17)
+namespace {
+i2c_master_bus_handle_t bus = nullptr;
+i2c_master_dev_handle_t pca = nullptr, ads = nullptr;
+adc_oneshot_unit_handle_t adc1 = nullptr, adc2 = nullptr;
+constexpr int I2C_TIMEOUT_MS = 20;
+constexpr ledc_channel_t CH_IN1 = LEDC_CHANNEL_0;
+constexpr ledc_channel_t CH_IN2 = LEDC_CHANNEL_1;
+constexpr ledc_timer_bit_t PWM_BITS = LEDC_TIMER_10_BIT;
+constexpr int PWM_MAX = (1 << 10) - 1;
+
+i2c_master_dev_handle_t add_dev(std::uint8_t addr) {
+    i2c_device_config_t cfg{};
+    cfg.dev_addr_length = I2C_ADDR_BIT_LEN_7;
+    cfg.device_address = addr;
+    cfg.scl_speed_hz = 400000;
+    i2c_master_dev_handle_t h = nullptr;
+    if (i2c_master_bus_add_device(bus, &cfg, &h) != ESP_OK) return nullptr;
+    return h;
+}
+
+bool pca_init() {
+    if (!pca) return false;
+    const std::uint8_t mode1[] = {0x00, 0x20};   // auto-increment, ébren
+    const std::uint8_t mode2[] = {0x01, 0x04};   // totem-pole kimenet
+    return i2c_master_transmit(pca, mode1, 2, I2C_TIMEOUT_MS) == ESP_OK &&
+           i2c_master_transmit(pca, mode2, 2, I2C_TIMEOUT_MS) == ESP_OK;
+}
+
+/// mind a 16 csatorna egyben: bit = 1 -> teljesen BE, 0 -> teljesen KI
+bool pca_write(std::uint16_t levels) {
+    std::uint8_t buf[1 + 16 * 4];
+    buf[0] = 0x06;   // LED0_ON_L
+    for (int ch = 0; ch < 16; ++ch) {
+        const bool on = (levels >> ch) & 1u;
+        std::uint8_t *p = buf + 1 + ch * 4;
+        p[0] = 0;
+        p[1] = on ? 0x10 : 0x00;   // ON_H bit4: teljesen be
+        p[2] = 0;
+        p[3] = on ? 0x00 : 0x10;   // OFF_H bit4: teljesen ki
+    }
+    return i2c_master_transmit(pca, buf, sizeof(buf), I2C_TIMEOUT_MS) == ESP_OK;
+}
+
+void set_duty(ledc_channel_t ch, float pct) {
+    const int duty = static_cast<int>(std::clamp(pct, 0.0f, 100.0f) * PWM_MAX / 100.0f + 0.5f);
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, ch, static_cast<std::uint32_t>(duty));
+    ledc_update_duty(LEDC_LOW_SPEED_MODE, ch);
+}
+
+/// az eredeti RC firmware átszámítása: nyers 3000 -> 0 A, 500 -> 3,0 A
+float current_from_raw(int raw) { return std::max(0.0f, (3000.0f - static_cast<float>(raw)) * 3.0f / 2500.0f); }
+} // namespace
+#endif
+
+bool BoardIo::begin() {
+    diag_.has_outputs = board::HAS_OUTPUTS;
+#if defined(SPRAYER_BOARD_RCV17)
+    // Cytron engedélyező: induláskor tiltva, a regulátor PWM 0
+    gpio_config_t g{};
+    g.pin_bit_mask = 1ULL << board::CYTRON_EN_GPIO;
+    g.mode = GPIO_MODE_OUTPUT;
+    gpio_config(&g);
+    gpio_set_level(static_cast<gpio_num_t>(board::CYTRON_EN_GPIO), 0);
+
+    ledc_timer_config_t t{};
+    t.speed_mode = LEDC_LOW_SPEED_MODE;
+    t.duty_resolution = PWM_BITS;
+    t.timer_num = LEDC_TIMER_0;
+    t.freq_hz = 500;
+    t.clk_cfg = LEDC_AUTO_CLK;
+    ledc_timer_config(&t);
+    pwm_freq_ = 500;
+    const int pins[2] = {board::REG_IN1_GPIO, board::REG_IN2_GPIO};
+    const ledc_channel_t chs[2] = {CH_IN1, CH_IN2};
+    for (int i = 0; i < 2; ++i) {
+        ledc_channel_config_t c{};
+        c.gpio_num = pins[i];
+        c.speed_mode = LEDC_LOW_SPEED_MODE;
+        c.channel = chs[i];
+        c.timer_sel = LEDC_TIMER_0;
+        c.duty = 0;
+        ledc_channel_config(&c);
+    }
+    // a második (nem használt) H-híd bemenetei alacsonyan
+    gpio_config_t g2{};
+    g2.pin_bit_mask = (1ULL << board::REG2_IN1_GPIO) | (1ULL << board::REG2_IN2_GPIO);
+    g2.mode = GPIO_MODE_OUTPUT;
+    gpio_config(&g2);
+    gpio_set_level(static_cast<gpio_num_t>(board::REG2_IN1_GPIO), 0);
+    gpio_set_level(static_cast<gpio_num_t>(board::REG2_IN2_GPIO), 0);
+
+    i2c_master_bus_config_t bc{};
+    bc.i2c_port = I2C_NUM_0;
+    bc.sda_io_num = static_cast<gpio_num_t>(board::I2C_SDA_GPIO);
+    bc.scl_io_num = static_cast<gpio_num_t>(board::I2C_SCL_GPIO);
+    bc.clk_source = I2C_CLK_SRC_DEFAULT;
+    bc.glitch_ignore_cnt = 7;
+    bc.flags.enable_internal_pullup = true;
+    diag_.i2c_ok = i2c_new_master_bus(&bc, &bus) == ESP_OK;
+    if (diag_.i2c_ok) {
+        diag_.pca_found = i2c_master_probe(bus, board::PCA9685_ADDR, I2C_TIMEOUT_MS) == ESP_OK;
+        diag_.ads_found = i2c_master_probe(bus, board::ADS1115_ADDR, I2C_TIMEOUT_MS) == ESP_OK;
+        diag_.pcf_found = i2c_master_probe(bus, board::PCF8574_ADDR, I2C_TIMEOUT_MS) == ESP_OK;
+        pca = add_dev(board::PCA9685_ADDR);
+        ads = add_dev(board::ADS1115_ADDR);
+        if (diag_.pca_found) diag_.pca_found = pca_init() && pca_write(0);
+    }
+
+    adc_oneshot_unit_init_cfg_t u1{};
+    u1.unit_id = ADC_UNIT_1;
+    if (adc_oneshot_new_unit(&u1, &adc1) == ESP_OK) {
+        adc_oneshot_chan_cfg_t cc{};
+        cc.atten = ADC_ATTEN_DB_12;
+        cc.bitwidth = ADC_BITWIDTH_12;
+        adc_oneshot_config_channel(adc1, ADC_CHANNEL_5, &cc);   // GPIO6: szakaszok árama
+    }
+    adc_oneshot_unit_init_cfg_t u2{};
+    u2.unit_id = ADC_UNIT_2;
+    if (adc_oneshot_new_unit(&u2, &adc2) == ESP_OK) {
+        adc_oneshot_chan_cfg_t cc{};
+        cc.atten = ADC_ATTEN_DB_12;
+        cc.bitwidth = ADC_BITWIDTH_12;
+        adc_oneshot_config_channel(adc2, ADC_CHANNEL_3, &cc);   // GPIO14: Cytron árama
+    }
+    return diag_.i2c_ok;
+#else
+    return true;
+#endif
+}
+
+bool BoardIo::ain(int ch, float &volts) const {
+    if (ch < 0 || ch > 3 || !diag_.ain_valid[ch]) return false;
+    volts = diag_.ain_v[ch];
+    return true;
+}
+
+void BoardIo::write_valves(const sprayer::Settings &s, const sprayer::ValveMap &m, bool enabled) {
+#if defined(SPRAYER_BOARD_RCV17)
+    std::uint16_t levels = 0;
+    if (enabled) {
+        for (int k = 0; k < board::OUTPUT_COUNT; ++k) {
+            if (!((m.used >> k) & 1u)) continue;   // hozzárendelés nélküli kimenet: nincs meghajtás
+            bool a = false, b = false;
+            sprayer::valve_channel_levels(s, (m.on >> k) & 1u, a, b);
+            if (a) levels |= static_cast<std::uint16_t>(1u << (2 * k));
+            if (b) levels |= static_cast<std::uint16_t>(1u << (2 * k + 1));
+        }
+    }
+    // változáskor azonnal, egyébként másodpercenként frissítünk (I2C zavar ellen)
+    if (++refresh_ >= 20 || !last_pca_valid_ || levels != last_pca_) {
+        refresh_ = 0;
+        if (pca && diag_.pca_found && pca_write(levels)) {
+            last_pca_ = levels;
+            last_pca_valid_ = true;
+        } else {
+            ++diag_.i2c_errors;
+            last_pca_valid_ = false;
+        }
+    }
+#else
+    (void)s;
+    (void)m;
+    (void)enabled;
+#endif
+}
+
+void BoardIo::apply(const sprayer::Settings &s, const sprayer::Outputs &o) {
+    const bool enabled = board::HAS_OUTPUTS && s.out_enable;
+    diag_.outputs_enabled = enabled;
+    const sprayer::ValveMap m = sprayer::map_valves(s, o, board::HAS_OUTPUTS ? board::OUTPUT_COUNT : 8);
+    diag_.valve_on = m.on;
+    diag_.valve_used = m.used;
+    diag_.main_index = m.main_index;
+    diag_.sections_mapped = m.sections_mapped;
+    const sprayer::RegulatorDrive d = sprayer::regulator_drive(s, o);
+    diag_.in1_pct = d.in1_pct;
+    diag_.in2_pct = d.in2_pct;
+    diag_.driver_enable = d.enable && enabled;
+#if defined(SPRAYER_BOARD_RCV17)
+    // PCA9685 újrakeresése, ha induláskor nem válaszolt
+    if (diag_.i2c_ok && !diag_.pca_found && ++probe_timer_ >= 40) {
+        probe_timer_ = 0;
+        if (i2c_master_probe(bus, board::PCA9685_ADDR, I2C_TIMEOUT_MS) == ESP_OK) diag_.pca_found = pca_init();
+    }
+    write_valves(s, m, enabled);
+    const int f = std::clamp(s.pwm_freq_hz, 20, 5000);
+    if (f != pwm_freq_ && ledc_set_freq(LEDC_LOW_SPEED_MODE, LEDC_TIMER_0, static_cast<std::uint32_t>(f)) == ESP_OK)
+        pwm_freq_ = f;
+    set_duty(CH_IN1, enabled ? d.in1_pct : 0.0f);
+    set_duty(CH_IN2, enabled ? d.in2_pct : 0.0f);
+    gpio_set_level(static_cast<gpio_num_t>(board::CYTRON_EN_GPIO), diag_.driver_enable ? 1 : 0);
+    poll_ads();
+    poll_currents();
+#endif
+}
+
+void BoardIo::all_off() {
+#if defined(SPRAYER_BOARD_RCV17)
+    set_duty(CH_IN1, 0.0f);
+    set_duty(CH_IN2, 0.0f);
+    gpio_set_level(static_cast<gpio_num_t>(board::CYTRON_EN_GPIO), 0);
+    if (pca && diag_.pca_found) pca_write(0);
+    last_pca_valid_ = false;
+#endif
+}
+
+void BoardIo::poll_ads() {
+#if defined(SPRAYER_BOARD_RCV17)
+    if (!ads || !diag_.ads_found) return;
+    if (ads_started_) {
+        // az előző konverzió eredménye (128 SPS: ~8 ms, a ciklus 50 ms)
+        const std::uint8_t reg = 0x00;
+        std::uint8_t rx[2] = {0, 0};
+        if (i2c_master_transmit_receive(ads, &reg, 1, rx, 2, I2C_TIMEOUT_MS) == ESP_OK) {
+            const std::int16_t raw = static_cast<std::int16_t>((rx[0] << 8) | rx[1]);
+            diag_.ain_v[ads_ch_] = static_cast<float>(raw) * 6.144f / 32768.0f;
+            diag_.ain_valid[ads_ch_] = true;
+        } else {
+            ++diag_.i2c_errors;
+            diag_.ain_valid[ads_ch_] = false;
+        }
+        ads_ch_ = (ads_ch_ + 1) & 3;
+    }
+    // egyszeri konverzió: OS=1, MUX=100+ch (egyvégű), PGA ±6,144 V, egylövéses, 128 SPS, komparátor ki
+    const std::uint8_t cfg[3] = {0x01, static_cast<std::uint8_t>(0x80 | ((4 + ads_ch_) << 4) | 0x01), 0x83};
+    ads_started_ = i2c_master_transmit(ads, cfg, 3, I2C_TIMEOUT_MS) == ESP_OK;
+    if (!ads_started_) ++diag_.i2c_errors;
+#endif
+}
+
+void BoardIo::poll_currents() {
+#if defined(SPRAYER_BOARD_RCV17)
+    int raw = 0;
+    if (adc1 && adc_oneshot_read(adc1, ADC_CHANNEL_5, &raw) == ESP_OK) diag_.current_sections_a = current_from_raw(raw);
+    if (adc2 && adc_oneshot_read(adc2, ADC_CHANNEL_3, &raw) == ESP_OK) diag_.current_driver_a = current_from_raw(raw);
+#endif
+}
+
+} // namespace hw

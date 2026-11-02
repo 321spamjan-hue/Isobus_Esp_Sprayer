@@ -6,7 +6,7 @@ namespace vt {
 constexpr std::uint32_t DESIGN_MASK_PX = 480;
 constexpr std::uint32_t DESIGN_SOFTKEY_PX = 80;
 constexpr std::uint32_t POOL_SIZE = 153512;
-constexpr const char *POOL_VERSION = "SP48D3E"; // a VT ez alapján cache-el
+constexpr const char *POOL_VERSION = "SP4961B"; // a VT ez alapján cache-el
 constexpr std::uint16_t VT_INPUT_BASE = 9000;
 constexpr int BOOM_X0 = 6, BOOM_W = 468, SEC_Y = 310, SEC_H = 28, DROP_Y = 342;
 

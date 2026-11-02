@@ -50,9 +50,11 @@ jobs:
       - name: PlatformIO telepítés
         run: python -m pip install 'platformio==6.1.18'
       - name: Fordítás
-        run: python -m platformio run -e agisoaux_8mb
+        run: python -m platformio run -e rcv17_16mb -e agisoaux_8mb
       - name: Kiadási BIN fájlok
-        run: python build_release.py --no-build --env agisoaux_8mb
+        run: |
+          python build_release.py --no-build --env rcv17_16mb
+          python build_release.py --no-build --env agisoaux_8mb
       - uses: actions/upload-artifact@v4
         with:
           name: PERMETEZO-firmware
@@ -67,7 +69,11 @@ jobs:
           VER=$(python -c "import build_release as b; print(b.fw_version())")
           NOTES="Firmware v${VER} – ${GITHUB_SHA::7} ($(date -u +%Y-%m-%d))
 
-          Panel: AgIsoAuxInputs ESP32-S3R8N8 (8 MB flash, CAN GPIO10/11) – amin az ESC is fut.
+          Panelek:
+            PERMETEZO_RCV17_16MB_*    – ESP32S3 RCv1.7 (16 MB, PSRAM nélkül) – éles hardver, valódi kimenetekkel
+            PERMETEZO_AGISOAUX_8MB_*  – AgIsoAuxInputs ESP32-S3R8N8 (8 MB) – VT/TC teszt, kimenetek nélkül
+
+          RCv1.7: az első feltöltés előtt a flash VDD_SPI eFuse 3,3 V-ra égetése kötelező (GPIO45)!
 
           ELSŐ TELEPÍTÉS USB-n (https://espressif.github.io/esptool-js/):
             *_FULL_0x0.bin  → Flash Address: 0x0

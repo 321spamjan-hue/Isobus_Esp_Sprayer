@@ -25,7 +25,7 @@ void IRAM_ATTR PulseInput::on_edge() {
     portEXIT_CRITICAL_ISR(&mux);
 }
 
-bool PulseInput::begin(int gpio, std::uint32_t min_period_us) {
+bool PulseInput::begin(int gpio, std::uint32_t min_period_us, bool rising_edge) {
     gpio_ = gpio;
     min_period_us_ = min_period_us;
     if (gpio < 0) return true; // ezen a panelen nincs bekötve
@@ -34,7 +34,7 @@ bool PulseInput::begin(int gpio, std::uint32_t min_period_us) {
     cfg.mode = GPIO_MODE_INPUT;
     cfg.pull_up_en = GPIO_PULLUP_ENABLE;
     cfg.pull_down_en = GPIO_PULLDOWN_DISABLE;
-    cfg.intr_type = GPIO_INTR_NEGEDGE; // optocsatoló: aktív alacsony
+    cfg.intr_type = rising_edge ? GPIO_INTR_POSEDGE : GPIO_INTR_NEGEDGE; // optocsatoló: aktív alacsony
     if (gpio_config(&cfg) != ESP_OK) return false;
     if (!isr_service_installed) {
         const esp_err_t e = gpio_install_isr_service(0);

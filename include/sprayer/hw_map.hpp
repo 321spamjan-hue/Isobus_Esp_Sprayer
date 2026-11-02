@@ -1,0 +1,38 @@
+#pragma once
+// Számított kimenetek -> panel kimenetei (platformfüggetlen, host-on tesztelve).
+//   * szelepkimenetek: főelzáró + szakaszok kiosztása a panel kimeneteire (pl. RCv1.7: 8 db, PCA9685)
+//   * szabályzó H-híd: IN1 / IN2 kitöltés és engedélyezés
+#include "sprayer/settings.hpp"
+#include "sprayer/sprayer.hpp"
+
+#include <cstdint>
+
+namespace sprayer {
+
+constexpr int MAX_BOARD_OUTPUTS = 16;
+
+struct ValveMap {
+    std::uint16_t on = 0;        ///< bit k = k. kimenet (0-tól) bekapcsolva (szelep nyit)
+    std::uint16_t used = 0;      ///< bit k = a kimenethez van hozzárendelve funkció
+    int main_index = -1;         ///< a főelzáró kimenete (-1 = nincs)
+    int section_of[MAX_BOARD_OUTPUTS] = {};  ///< kimenet -> szakasz sorszáma (1-től), 0 = nem szakasz
+    int sections_mapped = 0;     ///< ennyi szakasz kapott kimenetet
+};
+
+/// Kimenetkiosztás: a főelzáró a 'main_out' kimenetre kerül, a szakaszok sorban a többire.
+/// Ha a kimenetek le vannak tiltva ('out_enable' = Nem), minden kimenet ki.
+ValveMap map_valves(const Settings &s, const Outputs &o, int output_count);
+
+/// Egy szelepkimenet két csatornájának szintje (kétvezetékes: zárásnál fordított polaritás).
+/// Visszaadja a 2k / 2k+1 csatorna szintjét (first = 2k).
+void valve_channel_levels(const Settings &s, bool on, bool &first_high, bool &second_high);
+
+struct RegulatorDrive {
+    float in1_pct = 0.0f;    ///< IN1 kitöltés, %
+    float in2_pct = 0.0f;    ///< IN2 kitöltés, %
+    bool enable = false;     ///< meghajtó (Cytron) engedélyezése
+};
+/// Motoros szelep: az irány szerint IN1 vagy IN2 kap PWM-et. Arányos szelep / hidromotor: csak IN1.
+RegulatorDrive regulator_drive(const Settings &s, const Outputs &o);
+
+} // namespace sprayer

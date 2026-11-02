@@ -29,34 +29,35 @@ namespace app {
 #endif
 
 namespace {
-// A pool feltöltése darabokban: az első darab kérésekor (ekkor a VT méretei már ismertek) a poolt
-// a terminál maszk- és softkey-méretére méretezzük (pool_scaler), a többi darab ebből megy.
-// A könyvtár saját méretezése a softkey-képeket a maszk arányában nagyítja, ami nem négyzetes /
-// eltérő arányú softkey-knél (pl. Dammann HD12 / Touch1200) kilógó ikonokat ad.
+// A pool feltöltése darabokban: minden darabot a flash-ben lévő poolból másolunk, és közben a terminál
+// maszk- és softkey-méretére méretezzük (pool_scaler). Teljes másolat nincs (PSRAM nélküli panelen
+// a ~150 kB nem férne el). A könyvtár saját méretezése a softkey-képeket a maszk arányában nagyítja,
+// ami nem négyzetes / eltérő arányú softkey-knél (pl. Dammann HD12 / Touch1200) kilógó ikonokat ad.
 struct PoolSource {
     const std::uint8_t *pool = nullptr;
     std::uint32_t size = 0;
-    std::vector<std::uint8_t> scaled;
+    ScaleTarget target;
 };
 PoolSource g_pool;
 
 bool pool_chunk(std::uint32_t, std::uint32_t offset, std::uint32_t n, std::uint8_t *buf, void *parent) {
     if (!g_pool.pool) return false;
-    if (offset == 0 || g_pool.scaled.size() != g_pool.size) {
+    if (offset == 0) {
         ScaleTarget t;
         if (auto *vt = static_cast<isobus::VirtualTerminalClient *>(parent)) {
             t.mask_px = vt->get_number_x_pixels();
             t.key_w = vt->get_softkey_x_axis_pixels();
             t.key_h = vt->get_softkey_y_axis_pixels();
-            t.font_supported = [vt](std::uint8_t c) {
-                return vt->get_font_size_supported(static_cast<isobus::VirtualTerminalClient::FontSize>(c));
-            };
+            // a támogatott fontok bitmaszkja (a hívás olcsó, de darabonként sokszor kellene)
+            std::uint16_t fonts = 0;
+            for (std::uint8_t c = 0; c < 15; ++c)
+                if (vt->get_font_size_supported(static_cast<isobus::VirtualTerminalClient::FontSize>(c)))
+                    fonts |= static_cast<std::uint16_t>(1u << c);
+            t.font_supported = [fonts](std::uint8_t c) { return c < 15 && ((fonts >> c) & 1u); };
         }
-        g_pool.scaled = scale_pool(g_pool.pool, g_pool.size, t);
+        g_pool.target = t;
     }
-    if (static_cast<std::uint64_t>(offset) + n > g_pool.scaled.size()) return false;
-    std::memcpy(buf, g_pool.scaled.data() + offset, n);
-    return true;
+    return scale_chunk(g_pool.pool, g_pool.size, g_pool.target, offset, n, buf);
 }
 } // namespace
 
@@ -95,7 +96,7 @@ bool SprayerApp::start(std::uint8_t can_channel, const std::uint8_t *pool, std::
     vt_ = std::make_shared<isobus::VirtualTerminalClient>(vt_partner_, ecu_);
     g_pool.pool = pool;
     g_pool.size = pool_size;
-    g_pool.scaled.clear();
+    g_pool.target = ScaleTarget{};
     // saját méretezés feltöltés közben (lásd pool_chunk)
     vt_->register_object_pool_data_chunk_callback(0, pool_size, &pool_chunk, vt::POOL_VERSION);
     ui_ = std::make_unique<VtUi>(shared_, vt_);

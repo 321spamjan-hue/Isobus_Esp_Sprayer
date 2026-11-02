@@ -95,11 +95,11 @@ std::string hw_json() {
         h = hw;
         xSemaphoreGive(hw_lock);
     }
-    char buf[420];
+    char buf[460];
     std::snprintf(buf, sizeof(buf),
                   "{\"can_started\":%s,\"can_state\":\"%s\",\"tec\":%u,\"rec\":%u,\"bus_errors\":%lu,"
                   "\"tx_failed\":%lu,\"rx_missed\":%lu,\"flow_total\":%lu,\"wheel_total\":%lu,\"pool\":%lu,"
-                  "\"heap\":%lu,\"heap_min\":%lu,\"saves\":%lu,\"saves_p\":%lu,\"board\":\"%s\"}",
+                  "\"heap\":%lu,\"heap_min\":%lu,\"saves\":%lu,\"saves_p\":%lu,\"board\":\"%s\",",
                   h.can_started ? "true" : "false", h.can_state, h.tec, h.rec,
                   static_cast<unsigned long>(h.bus_errors), static_cast<unsigned long>(h.tx_failed),
                   static_cast<unsigned long>(h.rx_missed), static_cast<unsigned long>(h.flow_pulses_total),
@@ -107,7 +107,21 @@ std::string hw_json() {
                   static_cast<unsigned long>(h.free_heap), static_cast<unsigned long>(h.min_free_heap),
                   static_cast<unsigned long>(h.saves_settings), static_cast<unsigned long>(h.saves_persistent),
                   board::NAME);
-    return buf;
+    std::string out = buf;
+    const hw::IoDiag &io = h.io;
+    std::snprintf(buf, sizeof(buf),
+                  "\"io\":{\"has\":%s,\"i2c\":%s,\"pca\":%s,\"ads\":%s,\"pcf\":%s,\"i2c_err\":%lu,"
+                  "\"en\":%s,\"valves\":%u,\"used\":%u,\"main\":%d,\"secs\":%d,\"in1\":%.1f,\"in2\":%.1f,"
+                  "\"drv\":%s,\"ain\":[%.3f,%.3f,%.3f,%.3f],\"ain_ok\":[%d,%d,%d,%d],\"i_sec\":%.2f,\"i_drv\":%.2f}}",
+                  io.has_outputs ? "true" : "false", io.i2c_ok ? "true" : "false", io.pca_found ? "true" : "false",
+                  io.ads_found ? "true" : "false", io.pcf_found ? "true" : "false",
+                  static_cast<unsigned long>(io.i2c_errors), io.outputs_enabled ? "true" : "false",
+                  static_cast<unsigned>(io.valve_on), static_cast<unsigned>(io.valve_used), io.main_index,
+                  io.sections_mapped, io.in1_pct, io.in2_pct, io.driver_enable ? "true" : "false", io.ain_v[0],
+                  io.ain_v[1], io.ain_v[2], io.ain_v[3], io.ain_valid[0], io.ain_valid[1], io.ain_valid[2],
+                  io.ain_valid[3], io.current_sections_a, io.current_driver_a);
+    out += buf;
+    return out;
 }
 
 /// Közös API-kezelő: a logika a platformfüggetlen app::handle_api()-ban van.

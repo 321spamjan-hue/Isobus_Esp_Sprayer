@@ -8,7 +8,7 @@ namespace hw {
 
 class PulseInput {
 public:
-    bool begin(int gpio, std::uint32_t min_period_us);
+    bool begin(int gpio, std::uint32_t min_period_us, bool rising_edge = false);
     /// Az előző hívás óta érkezett impulzusok és időadatok (a vezérlő ciklusból hívandó).
     sprayer::PulseSample take();
     std::uint32_t total() const { return total_; }

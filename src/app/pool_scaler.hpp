@@ -22,6 +22,11 @@ struct ScaleTarget {
 /// A pool méretezett másolata. Ha a méretezés nem lehetséges (sérült tábla), az eredeti másolatát adja.
 std::vector<std::uint8_t> scale_pool(const std::uint8_t *pool, std::uint32_t size, const ScaleTarget &t);
 
+/// Ugyanaz darabonként, másolat nélkül (PSRAM nélküli panelen a teljes pool másolata nem fér el):
+/// a pool [offset, offset+n) részét a méretezett értékekkel buf-ba írja.
+bool scale_chunk(const std::uint8_t *pool, std::uint32_t size, const ScaleTarget &t, std::uint32_t offset,
+                 std::uint32_t n, std::uint8_t *buf);
+
 /// A méretezett fontkód (0..14) a tervezési kódból és a maszk-arányból.
 std::uint8_t scale_font(std::uint8_t design_code, float factor, const std::function<bool(std::uint8_t)> &supported);
 

@@ -2,6 +2,8 @@
 // Wi-Fi hozzáférési pont (AP) + webes kezelőfelület + OTA + eseménynapló.
 #include "sprayer_app.hpp"
 
+#include "board_io.hpp"
+
 #include <cstdint>
 
 namespace web {
@@ -15,6 +17,7 @@ struct HwDiag {
     std::uint32_t pool_size = 0;
     std::uint32_t free_heap = 0, min_free_heap = 0;
     std::uint32_t saves_settings = 0, saves_persistent = 0;
+    hw::IoDiag io;
 };
 
 void init_log();

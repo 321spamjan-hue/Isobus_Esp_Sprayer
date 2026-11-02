@@ -1,5 +1,6 @@
 // A vezérlőmag unit tesztjei (PC-n futnak, hardver nélkül).
 // Fordítás: cmake -S host -B build-host && cmake --build build-host && ctest --test-dir build-host
+#include "sprayer/hw_map.hpp"
 #include "sprayer/sprayer.hpp"
 
 #include <cmath>
@@ -476,6 +477,87 @@ TEST(ddop_hash_changes_with_geometry) {
     b = a;
     apply_param(b, P_rate1, 123);
     CHECK(ddop_relevant_hash(a) == ddop_relevant_hash(b));
+}
+
+TEST(hw_map_main_and_sections) {
+    Settings s = default_settings();
+    CHECK(s.main_out == 8);
+    CHECK(s.out_enable == 0);
+    Outputs o;
+    o.main_valve = true;
+    o.section_mask = 0b101;
+    // letiltva: kiosztás van, de minden kimenet ki
+    ValveMap m = map_valves(s, o, 8);
+    CHECK(m.on == 0);
+    CHECK(m.main_index == 7);
+    CHECK(m.sections_mapped == 3);
+    CHECK(m.section_of[0] == 1 && m.section_of[1] == 2 && m.section_of[2] == 3 && m.section_of[3] == 0);
+    s.out_enable = 1;
+    m = map_valves(s, o, 8);
+    CHECK(m.on == ((1u << 7) | 0b101));
+    // főelzáró az 1. kimeneten: a szakaszok eggyel arrébb
+    s.main_out = 1;
+    m = map_valves(s, o, 8);
+    CHECK(m.main_index == 0);
+    CHECK(m.section_of[1] == 1 && m.section_of[3] == 3);
+    CHECK(m.on == (1u | (1u << 1) | (1u << 3)));
+    // 8 szakasz + főelzáró 8 kimeneten: csak 7 szakasz fér el
+    s.main_out = 8;
+    s.section_count = 8;
+    m = map_valves(s, o, 8);
+    CHECK(m.sections_mapped == 7);
+    // nincs külön főelzáró: mind a 8 szakasz
+    s.main_out = 0;
+    m = map_valves(s, o, 8);
+    CHECK(m.sections_mapped == 8 && m.main_index == -1);
+    o.main_valve = false;
+    o.section_mask = 0;
+    m = map_valves(s, o, 8);
+    CHECK(m.on == 0);
+}
+
+TEST(hw_map_valve_levels) {
+    Settings s = default_settings();
+    bool a = false, b = false;
+    valve_channel_levels(s, true, a, b);
+    CHECK(a && !b);
+    valve_channel_levels(s, false, a, b);
+    CHECK(!a && b);
+    s.valve_invert = 1;
+    valve_channel_levels(s, true, a, b);
+    CHECK(!a && b);
+    s.valve_invert = 0;
+    s.valve_wiring = 1;
+    valve_channel_levels(s, false, a, b);
+    CHECK(!a && !b);
+    valve_channel_levels(s, true, a, b);
+    CHECK(a && !b);
+}
+
+TEST(hw_map_regulator_drive) {
+    Settings s = default_settings();
+    Outputs o;
+    o.reg_active = true;
+    o.reg_pwm_pct = 40.0f;
+    o.reg_dir_level = true;
+    RegulatorDrive d = regulator_drive(s, o);
+    CHECK(!d.enable && d.in1_pct == 0.0f && d.in2_pct == 0.0f);
+    s.out_enable = 1;
+    d = regulator_drive(s, o);
+    CHECK(d.enable && d.in1_pct == 40.0f && d.in2_pct == 0.0f);
+    o.reg_dir_level = false;
+    d = regulator_drive(s, o);
+    CHECK(d.in1_pct == 0.0f && d.in2_pct == 40.0f);
+    s.reg_type = 1;
+    d = regulator_drive(s, o);
+    CHECK(d.in1_pct == 40.0f && d.in2_pct == 0.0f);
+    o.reg_active = false;
+    d = regulator_drive(s, o);
+    CHECK(d.enable && d.in1_pct == 0.0f && d.in2_pct == 0.0f);
+    o.reg_active = true;
+    o.reg_pwm_pct = 150.0f;
+    d = regulator_drive(s, o);
+    CHECK(d.in1_pct == 100.0f);
 }
 
 int main() {

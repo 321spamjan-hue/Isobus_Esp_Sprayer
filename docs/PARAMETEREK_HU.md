@@ -91,6 +91,15 @@ _Generált fájl (tools/gen_params.py). Minden paraméter a webes felületen (Be
 | `delay_on_ms` | Tehetetlenség BE | 600 ms | 0 – 5000 ms | TC ÉS GEOMETRIA |  |
 | `delay_off_ms` | Tehetetlenség KI | 300 ms | 0 – 5000 ms | TC ÉS GEOMETRIA |  |
 
+## Kimenetek (panel)
+
+| Kulcs | Megnevezés | Alapérték | Tartomány | VT oldal | Megjegyzés |
+|---|---|---|---|---|---|
+| `out_enable` | Kimenetek engedélyezése (valódi szelepek, szabályzó) | Nem | Nem / Igen | – | Biztonsági kapcsoló: Nem állásban a panel semmit nem kapcsol (szelepek, szabályzómotor), a számított értékek csak a kijelzőn látszanak. Csak kimenetekkel rendelkező panelen hat. |
+| `main_out` | Főelzáró kimenete | 8. kimenet | Nincs külön kimenet / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet | – | Melyik szelepkimenetre kötött a főelzáró. A szakaszok sorban a többi kimenetet kapják (1. szakasz = első szabad kimenet). 'Szabályzó egyben főelzáró' esetén lehet 'Nincs'. |
+| `valve_wiring` | Szelepek bekötése | Kétvezetékes (irányváltós nyit/zár) | Kétvezetékes (irányváltós nyit/zár) / Egyvezetékes (csak nyitáskor táp) | – | Kétvezetékes: a H-híd zárásnál fordított polaritást ad. Egyvezetékes: nyitva = táp, zárva = nincs táp. |
+| `valve_invert` | Szelepirány megfordítása | Nem | Nem / Igen | – | Ha a szelepek fordítva működnek (nyitás helyett zárnak), ezzel cserélhető a két vezeték szerepe. |
+
 ## Szimuláció / teszt
 
 | Kulcs | Megnevezés | Alapérték | Tartomány | VT oldal | Megjegyzés |

@@ -23,6 +23,8 @@ OUT = ROOT / "firmware"
 APP_ADDRESS = 0x20000
 # környezet → (fájlnév előtag, partíciós tábla, OTA slot méret, flash méret, panel neve)
 BOARDS = {
+    "rcv17_16mb": ("PERMETEZO_RCV17_16MB", "partitions_16mb.csv", 0x700000, 0x1000000,
+                   "ESP32S3 RCv1.7 (16 MB, PSRAM nélkül, CAN GPIO17/16)"),
     "agisoaux_8mb": ("PERMETEZO_AGISOAUX_8MB", "partitions_8mb.csv", 0x360000, 0x800000,
                      "AgIsoAuxInputs ESP32-S3R8N8 (8 MB, CAN GPIO10/11)"),
     "waveshare_8di8ro": ("PERMETEZO_WAVESHARE_16MB", "partitions_16mb.csv", 0x700000, 0x1000000,

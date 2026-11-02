@@ -332,7 +332,7 @@ document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{
 // ---------------------------------------------------------------- beállítások (séma alapján)
 async function loadSchema(){SCHEMA=await getJSON('/api/schema');await loadConfig();buildGroups()}
 async function loadConfig(){try{CFG=await getJSON('/api/config');fillInputs()}catch(e){}}
-const GROUP_ICON={rate:'💧',machine:'🚜',regulator:'🎛️',speed:'⏱️',flow:'🔁',tank:'🛢️',tc:'🛰️',sim:'🧪',system:'⚙️'};
+const GROUP_ICON={rate:'💧',machine:'🚜',regulator:'🎛️',speed:'⏱️',flow:'🔁',tank:'🛢️',tc:'🛰️',outputs:'🔌',sim:'🧪',system:'⚙️'};
 function buildGroups(){
   const box=$('groups');box.innerHTML='';
   for(const g of SCHEMA.groups){

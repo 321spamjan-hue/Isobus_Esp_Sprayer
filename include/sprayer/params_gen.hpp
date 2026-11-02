@@ -50,6 +50,10 @@ struct Settings {
     float boom_y_m;
     std::int32_t delay_on_ms;
     std::int32_t delay_off_ms;
+    std::int32_t out_enable;
+    std::int32_t main_out;
+    std::int32_t valve_wiring;
+    std::int32_t valve_invert;
     std::int32_t sim_flow;
     float sim_max_lpm;
     std::int32_t sim_wheel;
@@ -134,15 +138,19 @@ enum ParamId : std::uint16_t {
     P_boom_y_m = 51,
     P_delay_on_ms = 52,
     P_delay_off_ms = 53,
-    P_sim_flow = 54,
-    P_sim_max_lpm = 55,
-    P_sim_wheel = 56,
-    P_wifi_pass = 57,
-    P_ecu_instance = 58,
-    PARAM_COUNT = 59
+    P_out_enable = 54,
+    P_main_out = 55,
+    P_valve_wiring = 56,
+    P_valve_invert = 57,
+    P_sim_flow = 58,
+    P_sim_max_lpm = 59,
+    P_sim_wheel = 60,
+    P_wifi_pass = 61,
+    P_ecu_instance = 62,
+    PARAM_COUNT = 63
 };
 
-constexpr std::size_t GROUP_COUNT = 9;
+constexpr std::size_t GROUP_COUNT = 10;
 constexpr std::uint16_t VT_INPUT_BASE = 9000;
 extern const ParamDef PARAMS[PARAM_COUNT];
 extern const GroupDef GROUPS[GROUP_COUNT];
@@ -160,6 +168,10 @@ static const char *const OPT_tc_enable[] = {"Nem", "Igen"};
 static const char *const OPT_tc_sec[] = {"Nem", "Igen"};
 static const char *const OPT_tc_geo[] = {"Nem", "Igen"};
 static const char *const OPT_machine_type[] = {"Önjáró, első keret", "Önjáró, hátsó keret", "Függesztett", "Vontatott"};
+static const char *const OPT_out_enable[] = {"Nem", "Igen"};
+static const char *const OPT_main_out[] = {"Nincs külön kimenet", "1. kimenet", "2. kimenet", "3. kimenet", "4. kimenet", "5. kimenet", "6. kimenet", "7. kimenet", "8. kimenet"};
+static const char *const OPT_valve_wiring[] = {"Kétvezetékes (irányváltós nyit/zár)", "Egyvezetékes (csak nyitáskor táp)"};
+static const char *const OPT_valve_invert[] = {"Nem", "Igen"};
 static const char *const OPT_sim_flow[] = {"Nem", "Igen"};
 static const char *const OPT_sim_wheel[] = {"Nem", "Igen"};
 
@@ -171,6 +183,7 @@ const GroupDef GROUPS[GROUP_COUNT] = {
     {"flow", "Átfolyásmérő", "flow"},
     {"tank", "Tartály", "tank"},
     {"tc", "Task Controller és geometria", "tc"},
+    {"outputs", "Kimenetek (panel)", "outputs"},
     {"sim", "Szimuláció / teszt", "sim"},
     {"system", "Rendszer", "system"},
 };
@@ -230,9 +243,13 @@ const ParamDef PARAMS[PARAM_COUNT] = {
     {"boom_y_m", "tc", "Keret oldaleltolása (+ jobbra)", "Oldaleltolás", "m", "", ParamKind::Float, -10.0f, 10.0f, 0.01f, 0.0f, 2, nullptr, 0, static_cast<std::uint16_t>(offsetof(Settings, boom_y_m)), nullptr, 9051, "geometry"},
     {"delay_on_ms", "tc", "Tehetetlenség BE", "Tehetetlenség BE", "ms", "", ParamKind::Int, 0.0f, 5000.0f, 10.0f, 600.0f, 0, nullptr, 0, static_cast<std::uint16_t>(offsetof(Settings, delay_on_ms)), nullptr, 9052, "geometry"},
     {"delay_off_ms", "tc", "Tehetetlenség KI", "Tehetetlenség KI", "ms", "", ParamKind::Int, 0.0f, 5000.0f, 10.0f, 300.0f, 0, nullptr, 0, static_cast<std::uint16_t>(offsetof(Settings, delay_off_ms)), nullptr, 9053, "geometry"},
-    {"sim_flow", "sim", "Átfolyásmérő szimuláció (nincs valódi szenzor)", "Átfolyás szimuláció", "", "A prototípus panelen nincs bekötve átfolyásmérő: a firmware a szabályzó kimenetéből egy egyszerű modellel állít elő impulzusokat.", ParamKind::Bool, 0.0f, 0.0f, 1.0f, 1.0f, 0, OPT_sim_flow, 2, static_cast<std::uint16_t>(offsetof(Settings, sim_flow)), nullptr, 9054, "diag"},
-    {"sim_max_lpm", "sim", "Szimulált max. átfolyás", "Szim. max. átfolyás", "l/min", "", ParamKind::Float, 1.0f, 1000.0f, 1.0f, 60.0f, 0, nullptr, 0, static_cast<std::uint16_t>(offsetof(Settings, sim_max_lpm)), nullptr, 9055, "diag"},
-    {"sim_wheel", "sim", "Kerékimpulzus szimuláció a szimulált sebességből", "Kerék szimuláció", "", "", ParamKind::Bool, 0.0f, 0.0f, 1.0f, 0.0f, 0, OPT_sim_wheel, 2, static_cast<std::uint16_t>(offsetof(Settings, sim_wheel)), nullptr, 9056, "diag"},
+    {"out_enable", "outputs", "Kimenetek engedélyezése (valódi szelepek, szabályzó)", "", "", "Biztonsági kapcsoló: Nem állásban a panel semmit nem kapcsol (szelepek, szabályzómotor), a számított értékek csak a kijelzőn látszanak. Csak kimenetekkel rendelkező panelen hat.", ParamKind::Bool, 0.0f, 0.0f, 1.0f, 0.0f, 0, OPT_out_enable, 2, static_cast<std::uint16_t>(offsetof(Settings, out_enable)), nullptr, 0, nullptr},
+    {"main_out", "outputs", "Főelzáró kimenete", "", "", "Melyik szelepkimenetre kötött a főelzáró. A szakaszok sorban a többi kimenetet kapják (1. szakasz = első szabad kimenet). 'Szabályzó egyben főelzáró' esetén lehet 'Nincs'.", ParamKind::Enum, 0.0f, 0.0f, 1.0f, 8.0f, 0, OPT_main_out, 9, static_cast<std::uint16_t>(offsetof(Settings, main_out)), nullptr, 0, nullptr},
+    {"valve_wiring", "outputs", "Szelepek bekötése", "", "", "Kétvezetékes: a H-híd zárásnál fordított polaritást ad. Egyvezetékes: nyitva = táp, zárva = nincs táp.", ParamKind::Enum, 0.0f, 0.0f, 1.0f, 0.0f, 0, OPT_valve_wiring, 2, static_cast<std::uint16_t>(offsetof(Settings, valve_wiring)), nullptr, 0, nullptr},
+    {"valve_invert", "outputs", "Szelepirány megfordítása", "", "", "Ha a szelepek fordítva működnek (nyitás helyett zárnak), ezzel cserélhető a két vezeték szerepe.", ParamKind::Bool, 0.0f, 0.0f, 1.0f, 0.0f, 0, OPT_valve_invert, 2, static_cast<std::uint16_t>(offsetof(Settings, valve_invert)), nullptr, 0, nullptr},
+    {"sim_flow", "sim", "Átfolyásmérő szimuláció (nincs valódi szenzor)", "Átfolyás szimuláció", "", "A prototípus panelen nincs bekötve átfolyásmérő: a firmware a szabályzó kimenetéből egy egyszerű modellel állít elő impulzusokat.", ParamKind::Bool, 0.0f, 0.0f, 1.0f, 1.0f, 0, OPT_sim_flow, 2, static_cast<std::uint16_t>(offsetof(Settings, sim_flow)), nullptr, 9058, "diag"},
+    {"sim_max_lpm", "sim", "Szimulált max. átfolyás", "Szim. max. átfolyás", "l/min", "", ParamKind::Float, 1.0f, 1000.0f, 1.0f, 60.0f, 0, nullptr, 0, static_cast<std::uint16_t>(offsetof(Settings, sim_max_lpm)), nullptr, 9059, "diag"},
+    {"sim_wheel", "sim", "Kerékimpulzus szimuláció a szimulált sebességből", "Kerék szimuláció", "", "", ParamKind::Bool, 0.0f, 0.0f, 1.0f, 0.0f, 0, OPT_sim_wheel, 2, static_cast<std::uint16_t>(offsetof(Settings, sim_wheel)), nullptr, 9060, "diag"},
     {"wifi_pass", "system", "Wi-Fi jelszó (8–32 karakter)", "", "", "", ParamKind::Str, 8.0f, 32.0f, 1.0f, 0.0f, 0, nullptr, 0, static_cast<std::uint16_t>(offsetof(Settings, wifi_pass)), "12345678", 0, nullptr},
     {"ecu_instance", "system", "ECU példány (több gép egy buszon)", "", "", "", ParamKind::Int, 0.0f, 7.0f, 1.0f, 0.0f, 0, nullptr, 0, static_cast<std::uint16_t>(offsetof(Settings, ecu_instance)), nullptr, 0, nullptr},
 };

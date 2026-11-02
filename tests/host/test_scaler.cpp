@@ -134,6 +134,30 @@ void invalid_sizes_fall_back(const std::vector<std::uint8_t> &pool) {
     CHECK(shortp.size() == 100 && std::memcmp(shortp.data(), pool.data(), 100) == 0);
 }
 
+// darabonkénti méretezés (feltöltés közben, másolat nélkül) = a teljes méretezés, bármilyen darabolásnál
+void chunked_equals_full(const std::vector<std::uint8_t> &pool) {
+    const std::uint32_t size = static_cast<std::uint32_t>(pool.size());
+    for (unsigned px : {400u, 480u, 576u, 800u}) {
+        app::ScaleTarget t;
+        t.mask_px = px;
+        t.key_w = px == 400 ? 120 : 80;
+        t.key_h = 80;
+        const auto full = app::scale_pool(pool.data(), size, t);
+        for (std::uint32_t chunk : {1u, 3u, 7u, 1785u, 4096u}) {
+            std::vector<std::uint8_t> out(size);
+            bool ok = true;
+            for (std::uint32_t off = 0; off < size && ok; off += chunk) {
+                const std::uint32_t n = std::min(chunk, size - off);
+                ok = app::scale_chunk(pool.data(), size, t, off, n, out.data() + off);
+            }
+            CHECK(ok);
+            CHECK(out == full);
+        }
+    }
+    std::uint8_t b[8];
+    CHECK(!app::scale_chunk(pool.data(), size, app::ScaleTarget{}, size - 4, 8, b));   // túlolvasás
+}
+
 void fonts() {
     using app::scale_font;
     CHECK(scale_font(3, 1.0f, nullptr) == 3);     // 12×16 marad
@@ -155,6 +179,7 @@ int main() {
         hd12_like_terminals(pool);
         small_and_wide_keys(pool);
         invalid_sizes_fall_back(pool);
+        chunked_equals_full(pool);
     }
     fonts();
     std::printf("%d ellenőrzés, %d hiba\n", checks, failures);
