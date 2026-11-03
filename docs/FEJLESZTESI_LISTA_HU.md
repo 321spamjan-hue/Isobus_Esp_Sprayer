@@ -59,3 +59,51 @@ VT: Funkciók → Diagnosztika (I/O); web: Rendszer; Windows: Diagnosztika fül.
 - Terepi teszt az RCv1.7 panelen: szelepirány, PWM frekvencia a Cytronhoz, nyomásszenzor jelleggörbe.
 - Szélszóró fúvóka mennyiségi korrekciója (jelenleg a szabályzás a szakaszszélességgel számol, a
   szélszóró átfolyását az átfolyásmérő méri).
+
+---
+
+# Következő ütem (feljegyzés: 2026-11-03 – még nincs megvalósítva)
+
+## K1. Főelzáró kimenet működése
+- Választható üzemmód: **polaritásváltós** (kétirányú: nyit / zár fordított polaritással) vagy
+  **csak kivezérlés** (egyvezetékes: nyitva = táp, zárva = nincs táp) – a szakaszkimenetektől
+  függetlenül állítható.
+- **Inverz** beállítás (fordított működés).
+- Logika: az **első szakasz indulásakor nyit**, az **utolsó szakasz leállásakor zár** (a mostani
+  logikával egyezően, de ellenőrizni és dokumentálni).
+
+## K2. Menü strukturálása
+- A beállítások jelenleg egy lapos, 13 elemes rácsban vannak – átláthatatlan.
+- Témakörök szerinti csoportosítás kell (pl. Kijuttatás · Gép és keret · Szabályzás és nyomás ·
+  Sebesség és kalibrálás · Kimenetek és kiegészítők · Kapcsolatok (TC, AgOpenGPS) · Rendszer),
+  csoporton belül aloldalakkal.
+
+## K3. AUX-N: 100%-ra visszaállás
+- Hiányzik az AUX funkciók közül a dózis-eltolás visszaállítása 100%-ra (rate_reset).
+
+## K4. Második I2C bővítő (+8 szakasz)
+- Második PCA9685 (pl. 0x41 cím, az eredeti RC firmware „PCAExt” mintájára) további 8 kimenetre,
+  a meglévővel azonos kétcsatornás (H-híd) kiosztással.
+- Ezzel 16 kimenet: a szakaszszám 12-ről 16-ra emelhető (a TC „condensed work state 1–16”
+  közvetlenül kezeli). Kérdés: meddig érdemes I2C-vel bővíteni (lásd megjegyzés a válaszban).
+
+## K5. Tandem / quattro fúvókatartós gép (fúvókatartós szakaszolás és fúvókaváltás)
+- Szakaszolás a fúvókatartókkal (pneumatikus vagy elektromos), nem szakaszszelep-motorokkal.
+- Kimenet-kiosztási változatok, pl. 8 kimenetnél:
+  - tandem, soronként külön kimenet: 4 szakasz × 2 sor (+ főelzáró külön kimenet esetén kevesebb);
+  - tandem, **sorváltó kimenettel**: főelzáró + 1 sorváltó (behúzva = B sor, elengedve = A sor) +
+    6 szakasz; a szakaszok a sorváltó szerint az A vagy a B fúvókán permeteznek.
+  - quattro: ugyanez 4 fúvókával (A, B, C, D és ezek kombinációi).
+- **Fúvókatábla:** soronként ISO méret / típus, megengedett nyomástartomány.
+- **Automatikus fúvókaváltás** a nyomástartomány szerint: így az l/ha mellett a **nyomás**
+  (és vele a cseppméret / fedés) is garantált, és a munkasebesség-tartomány kitolódik.
+  Tandemnél 3 állapot (A, B, A+B), quattrónál a kombinációk (a felhasználó szerint 14 változat).
+- **Diagram:** sebesség függvényében melyik fúvóka(kombináció) aktív, és mekkora l/ha
+  tartomány tartozik hozzá.
+- **Váltási pont a kezelő döntése – „csepméret” csúszka (1–6):** a két szomszédos fúvóka
+  közös (átfedő) sebesség-/nyomástartományát 6 részre osztjuk; a váltási határ ebben léptethető:
+  - nagy fedés / nagy nyomás a cél → a lehető legkésőbbi váltás (a kisebb fúvóka kitartása);
+  - nagy cseppméret a cél → a lehető leghamarabbi váltás (a nagyobb fúvóka korai belépése);
+  - 1–6 között a kettő „keverhető”.
+- **Váltáskor mindig átfedés:** először az új fúvóka kapcsol BE, utána a régi KI – ne maradjon
+  permetezetlen rész.
