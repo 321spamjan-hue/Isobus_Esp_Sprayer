@@ -179,3 +179,22 @@ Csak 16 kimenettel, nagyobb felbontásnál a CAN-es irány.
   MOSFET-es fokozat a kimenet után.
 - Összegezve: ezen a nyákon tandemhez mátrix (főelzáró + A + B + 5 szakasz); quattróhoz mátrix a
   második bővítővel (főelzáró + 4 sor + 11 szakasz); egyedi fúvókánkénti vezérléshez CAN-es modulok.
+
+---
+
+# Következő ütem – v0.4 (feljegyzés: 2026-11-03 este – még nincs megvalósítva)
+
+| # | Pont | Értékelés |
+|---|---|---|
+| L1 | AgOpenGPS szakaszolás / festés hiba | **Hiba, javítandó.** Ok: a munkakapcsolót (PGN 234 főkapcsoló) a *főelzáró* állapotából küldjük. Ha az AOG minden szakaszt lekapcsol (kezelt terület), a főelzáró zár → „főkapcsoló KI” megy az AOG-nak → az AOG kikapcsolja az automata szakaszolást, kiérve nem indul újra. Javítás: a munkakapcsoló csak a kezelő főkapcsolójától függjön. Továbbá automata módban a permetezőn kézzel kapcsolt szakasz menjen át az AOG-ba (kézi KI / BE bit az adott szakaszra), hogy az AOG is aszerint fessen. |
+| L2 | Fúvókatartó típusa a gép profiljában | Áthelyezés: *Fúvókatartó* (egyes / tandem / quattro) a **Gép** oldalra; a fúvókák (ISO) maradnak a Fúvóka és nyomás részben. |
+| L3 | Fúvóka egység (egy helyen) | Egy „FÚVÓKÁK” maszk: sematikus szórótest (tandem / quattro), fúvókánként ISO szín, csepp a működő alatt, „A” jel automata módban; oldalt gombok: A, B, C, D (kézi), Automata, Csepp −/+, Diagram, Beállítás (fúvókánként ISO, részvétel az automatában, nyomástartomány, max. együtt). A diagram maszkon is Csepp −/+. A Funkciók és a Beállítások ugyanerre a maszkra visz (nincs két külön oldal). |
+| L4 | Fúvókaszínek a főlapon | A gép rajza mellett kicsiben a fúvókák ISO színnel; a választott (dolgozó) kiemelve, automata váltásnál követi. Akkor is mutatja, amit a gép választana, ha nem szór (az aktuális sebességből és l/ha-ból). |
+| L5 | Főlap: 100% és AUTO / KÉZI | Softkey a főlapra (a gombszám kérdés, lásd lent). |
+| L6 | ≤ 4 szakasz: 1-2-3-4 gomb a főlapon | 4 szakaszig egyenkénti szakaszgombok a léptetők helyett, 4 fölött a léptető (balról zár / nyit …). Gép beállításnál választható (automatikus / egyenként / léptető). |
+| L7 | Kiegészítők = csak softkey-ek a főlap fölött | A Funkciók nem külön maszk: a főlap marad, csak a softkey-sor cserélődik (Change Soft Key Mask). Itt is Csepp −/+. Ha nem fér ki: 2. oldal (a terminál lapoz). |
+| L8 | Főlap alsó sor | A munkaszélesség és a fúvóka kikerül (rajz mutatja); marad: szabályzás %, nyomás (mért / elméleti), eltérés. |
+| L9 | Munkalámpa | 1 kapcsolható kimenet (kimenet választható, mint a szélszóróknál), gomb a kiegészítők között (+ AUX-N). |
+| L10 | Szélszóró jelzés | Engedélyezve, de nem szór: csak a legyező körvonala; szóráskor kitöltött kép. |
+| L11 | Főkapcsoló kép és felirat | Kikerül a permetező rajza mellől (a softkey és az állapotsor mutatja). |
+| L12 | Géprajz a geometria szerint | Önjáró (elöl / hátul keret), függesztett, vontatott – a gép típusa szerinti rajz a főlapon. |
