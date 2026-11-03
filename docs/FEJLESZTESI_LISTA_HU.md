@@ -121,3 +121,27 @@ VT: Funkciók → Diagnosztika (I/O); web: Rendszer; Windows: Diagnosztika fül.
   - 1–6 között a kettő „keverhető”.
 - **Váltáskor mindig átfedés:** először az új fúvóka kapcsol BE, utána a régi KI – ne maradjon
   permetezetlen rész.
+
+### K5 – bekötési javaslat (tandem / quattro)
+**A) Mátrix – javasolt:** szakaszonként hagyományos szakaszszelep (motoros, kétvezetékes) + a teljes
+keretre soronként közös sorválasztó (A / B / C / D: pneumatikus tartónál soronként egy légszelep, vagy
+soronként külön ellátóvezeték). Egy fúvóka akkor permetez, ha a szakasza ÉS a sora is BE.
+- Tandem, 8 kimenet (jelenlegi nyák): **főelzáró + A sor + B sor + 5 szakasz**.
+- Quattro, 8 kimenet: főelzáró + 4 sor + 3 szakasz – kevés; **16 kimenettel (második bővítő):
+  főelzáró + 4 sor + 11 szakasz**.
+
+**B) Tisztán fúvókatartós szakaszolás (nincs szakaszszelep):** minden szakasz minden sorának
+tartócsoportja külön kimenet → szakasz × sor kimenet kell (tandem 8 kimeneten 4 szakasz, quattro 2).
+Csak 16 kimenettel, nagyobb felbontásnál a CAN-es irány.
+
+**Fontos:**
+- Tandemnél **két külön sorkimenet (A és B)**, ne egy sorváltó (behúzva B / elengedve A): egy váltóval
+  nincs A+B állapot, és nem valósítható meg a váltáskori átfedés (előbb az új BE, utána a régi KI).
+- **Egy kimenet = egy terhelés:** a H-híd (DRV8870) két lába nem osztható szét két független
+  egyvezetékes terhelésre (mindkét bemenet magas = fékezés, mindkét kimenet alacsony). Egyvezetékes
+  eszközökkel (légszelep, elektromos tartó) is 8 független kimenet marad.
+- **Áram:** légszelepek közvetlenül mehetnek; elektromos tartók jellemzően 0,5–1 A/db – egy kimenetre
+  egy egész sor párhuzamosan túllépheti a DRV8870 tartós terhelhetőségét (kb. 2 A) → relé vagy
+  MOSFET-es fokozat a kimenet után.
+- Összegezve: ezen a nyákon tandemhez mátrix (főelzáró + A + B + 5 szakasz); quattróhoz mátrix a
+  második bővítővel (főelzáró + 4 sor + 11 szakasz); egyedi fúvókánkénti vezérléshez CAN-es modulok.
