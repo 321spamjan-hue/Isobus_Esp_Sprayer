@@ -110,7 +110,8 @@ VT: Funkciók → Diagnosztika (I/O); web: Rendszer; Windows: Diagnosztika fül.
   | 5 | 1-1-0-0 | 10 | 0-1-0-1 | 15 | 1-0-1-1 |
 
   A rendszer ezeket az összegzett átfolyás szerint sorba rendezi, és a nyomástartomány alapján lép
-  közöttük; az egyes kombinációk tilthatók legyenek.
+  közöttük. **Személyre szabható:** az egyes kombinációk egyenként tilthatók, és megadható, hogy
+  legfeljebb hány fúvóka dolgozhat együtt (pl. csak 3).
 - **Diagram:** sebesség függvényében melyik fúvóka(kombináció) aktív, és mekkora l/ha
   tartomány tartozik hozzá.
 - **Váltási pont a kezelő döntése – „csepméret” csúszka (1–6):** a két szomszédos fúvóka
