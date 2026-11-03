@@ -84,6 +84,8 @@ VT: Funkciók → Diagnosztika (I/O); web: Rendszer; Windows: Diagnosztika fül.
 ## K4. Második I2C bővítő (+8 szakasz)
 - Második PCA9685 (pl. 0x41 cím, az eredeti RC firmware „PCAExt” mintájára) további 8 kimenetre,
   a meglévővel azonos kétcsatornás (H-híd) kiosztással.
+- A jelenlegi RCv1.7 nyák: **8 kétvezetékes kimenet** (PCA9685 16 csatorna, kimenetenként 2 csatorna
+  egy H-hídra). A bővítő saját 8 H-híddal kell.
 - Ezzel 16 kimenet: a szakaszszám 12-ről 16-ra emelhető (a TC „condensed work state 1–16”
   közvetlenül kezeli). Kérdés: meddig érdemes I2C-vel bővíteni (lásd megjegyzés a válaszban).
 
@@ -97,7 +99,18 @@ VT: Funkciók → Diagnosztika (I/O); web: Rendszer; Windows: Diagnosztika fül.
 - **Fúvókatábla:** soronként ISO méret / típus, megengedett nyomástartomány.
 - **Automatikus fúvókaváltás** a nyomástartomány szerint: így az l/ha mellett a **nyomás**
   (és vele a cseppméret / fedés) is garantált, és a munkasebesség-tartomány kitolódik.
-  Tandemnél 3 állapot (A, B, A+B), quattrónál a kombinációk (a felhasználó szerint 14 változat).
+  Tandemnél 3 állapot (A, B, A+B), quattrónál **15 aktív állapot** (+ a „semmi nem megy”):
+
+  | # | A-B-C-D | # | A-B-C-D | # | A-B-C-D |
+  |---|---|---|---|---|---|
+  | 1 | 1-0-0-0 | 6 | 1-1-1-0 | 11 | 0-0-1-1 |
+  | 2 | 0-1-0-0 | 7 | 1-1-1-1 | 12 | 1-0-1-0 |
+  | 3 | 0-0-1-0 | 8 | 0-1-1-1 | 13 | 1-0-0-1 |
+  | 4 | 0-0-0-1 | 9 | 0-1-1-0 | 14 | 1-1-0-1 |
+  | 5 | 1-1-0-0 | 10 | 0-1-0-1 | 15 | 1-0-1-1 |
+
+  A rendszer ezeket az összegzett átfolyás szerint sorba rendezi, és a nyomástartomány alapján lép
+  közöttük; az egyes kombinációk tilthatók legyenek.
 - **Diagram:** sebesség függvényében melyik fúvóka(kombináció) aktív, és mekkora l/ha
   tartomány tartozik hozzá.
 - **Váltási pont a kezelő döntése – „csepméret” csúszka (1–6):** a két szomszédos fúvóka
