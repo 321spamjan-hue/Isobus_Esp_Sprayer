@@ -17,7 +17,7 @@ namespace hw {
 #if defined(SPRAYER_BOARD_RCV17)
 namespace {
 i2c_master_bus_handle_t bus = nullptr;
-i2c_master_dev_handle_t pca = nullptr, ads = nullptr;
+i2c_master_dev_handle_t pca = nullptr, pca2 = nullptr, ads = nullptr;
 adc_oneshot_unit_handle_t adc1 = nullptr, adc2 = nullptr;
 constexpr int I2C_TIMEOUT_MS = 20;
 constexpr ledc_channel_t CH_IN1 = LEDC_CHANNEL_0;
@@ -35,16 +35,16 @@ i2c_master_dev_handle_t add_dev(std::uint8_t addr) {
     return h;
 }
 
-bool pca_init() {
-    if (!pca) return false;
+bool pca_init(i2c_master_dev_handle_t dev) {
+    if (!dev) return false;
     const std::uint8_t mode1[] = {0x00, 0x20};   // auto-increment, ébren
     const std::uint8_t mode2[] = {0x01, 0x04};   // totem-pole kimenet
-    return i2c_master_transmit(pca, mode1, 2, I2C_TIMEOUT_MS) == ESP_OK &&
-           i2c_master_transmit(pca, mode2, 2, I2C_TIMEOUT_MS) == ESP_OK;
+    return i2c_master_transmit(dev, mode1, 2, I2C_TIMEOUT_MS) == ESP_OK &&
+           i2c_master_transmit(dev, mode2, 2, I2C_TIMEOUT_MS) == ESP_OK;
 }
 
 /// mind a 16 csatorna egyben: bit = 1 -> teljesen BE, 0 -> teljesen KI
-bool pca_write(std::uint16_t levels) {
+bool pca_write(i2c_master_dev_handle_t dev, std::uint16_t levels) {
     std::uint8_t buf[1 + 16 * 4];
     buf[0] = 0x06;   // LED0_ON_L
     for (int ch = 0; ch < 16; ++ch) {
@@ -55,7 +55,7 @@ bool pca_write(std::uint16_t levels) {
         p[2] = 0;
         p[3] = on ? 0x00 : 0x10;   // OFF_H bit4: teljesen ki
     }
-    return i2c_master_transmit(pca, buf, sizeof(buf), I2C_TIMEOUT_MS) == ESP_OK;
+    return i2c_master_transmit(dev, buf, sizeof(buf), I2C_TIMEOUT_MS) == ESP_OK;
 }
 
 void set_duty(ledc_channel_t ch, float pct) {
@@ -118,9 +118,12 @@ bool BoardIo::begin() {
         diag_.pca_found = i2c_master_probe(bus, board::PCA9685_ADDR, I2C_TIMEOUT_MS) == ESP_OK;
         diag_.ads_found = i2c_master_probe(bus, board::ADS1115_ADDR, I2C_TIMEOUT_MS) == ESP_OK;
         diag_.pcf_found = i2c_master_probe(bus, board::PCF8574_ADDR, I2C_TIMEOUT_MS) == ESP_OK;
+        diag_.pca2_found = i2c_master_probe(bus, board::PCA9685_EXT_ADDR, I2C_TIMEOUT_MS) == ESP_OK;
         pca = add_dev(board::PCA9685_ADDR);
+        pca2 = add_dev(board::PCA9685_EXT_ADDR);
         ads = add_dev(board::ADS1115_ADDR);
-        if (diag_.pca_found) diag_.pca_found = pca_init() && pca_write(0);
+        if (diag_.pca_found) diag_.pca_found = pca_init(pca) && pca_write(pca, 0);
+        if (diag_.pca2_found) diag_.pca2_found = pca_init(pca2) && pca_write(pca2, 0);
     }
 
     adc_oneshot_unit_init_cfg_t u1{};
@@ -153,25 +156,34 @@ bool BoardIo::ain(int ch, float &volts) const {
 
 void BoardIo::write_valves(const sprayer::Settings &s, const sprayer::ValveMap &m, bool enabled) {
 #if defined(SPRAYER_BOARD_RCV17)
-    std::uint16_t levels = 0;
+    // két PCA9685: az alap (kimenet 1–8) és a bővítő (9–16), mindkettőn kimenetenként 2 csatorna
+    std::uint16_t levels[2] = {0, 0};
     if (enabled) {
-        for (int k = 0; k < board::OUTPUT_COUNT; ++k) {
+        for (int k = 0; k < diag_.output_count; ++k) {
             if (!((m.used >> k) & 1u)) continue;   // hozzárendelés nélküli kimenet: nincs meghajtás
             bool a = false, b = false;
-            sprayer::valve_channel_levels(s, (m.on >> k) & 1u, a, b);
-            if (a) levels |= static_cast<std::uint16_t>(1u << (2 * k));
-            if (b) levels |= static_cast<std::uint16_t>(1u << (2 * k + 1));
+            const bool on = (m.on >> k) & 1u;
+            if (k == m.main_index) sprayer::main_valve_levels(s, on, a, b);
+            else sprayer::valve_channel_levels(s, on, a, b);
+            const int chip = k / board::OUTPUT_COUNT, j = k % board::OUTPUT_COUNT;
+            if (a) levels[chip] |= static_cast<std::uint16_t>(1u << (2 * j));
+            if (b) levels[chip] |= static_cast<std::uint16_t>(1u << (2 * j + 1));
         }
     }
     // változáskor azonnal, egyébként másodpercenként frissítünk (I2C zavar ellen)
-    if (++refresh_ >= 20 || !last_pca_valid_ || levels != last_pca_) {
-        refresh_ = 0;
-        if (pca && diag_.pca_found && pca_write(levels)) {
-            last_pca_ = levels;
-            last_pca_valid_ = true;
+    const bool periodic = ++refresh_ >= 20;
+    if (periodic) refresh_ = 0;
+    for (int chip = 0; chip < 2; ++chip) {
+        i2c_master_dev_handle_t dev = chip ? pca2 : pca;
+        const bool found = chip ? (diag_.pca2_found && diag_.ext_enabled) : diag_.pca_found;
+        if (chip && !diag_.ext_enabled) continue;
+        if (!periodic && last_pca_valid_[chip] && levels[chip] == last_pca_[chip]) continue;
+        if (dev && found && pca_write(dev, levels[chip])) {
+            last_pca_[chip] = levels[chip];
+            last_pca_valid_[chip] = true;
         } else {
             ++diag_.i2c_errors;
-            last_pca_valid_ = false;
+            last_pca_valid_[chip] = false;
         }
     }
 #else
@@ -184,7 +196,9 @@ void BoardIo::write_valves(const sprayer::Settings &s, const sprayer::ValveMap &
 void BoardIo::apply(const sprayer::Settings &s, const sprayer::Outputs &o) {
     const bool enabled = board::HAS_OUTPUTS && s.out_enable;
     diag_.outputs_enabled = enabled;
-    const sprayer::ValveMap m = sprayer::map_valves(s, o, board::HAS_OUTPUTS ? board::OUTPUT_COUNT : 8);
+    diag_.ext_enabled = board::HAS_OUTPUTS && s.io_ext != 0;
+    diag_.output_count = board::HAS_OUTPUTS ? sprayer::board_output_count(s, board::OUTPUT_COUNT) : 0;
+    const sprayer::ValveMap m = sprayer::map_valves(s, o, board::HAS_OUTPUTS ? diag_.output_count : 16);
     diag_.valve_on = m.on;
     diag_.valve_used = m.used;
     diag_.main_index = m.main_index;
@@ -197,7 +211,11 @@ void BoardIo::apply(const sprayer::Settings &s, const sprayer::Outputs &o) {
     // PCA9685 újrakeresése, ha induláskor nem válaszolt
     if (diag_.i2c_ok && !diag_.pca_found && ++probe_timer_ >= 40) {
         probe_timer_ = 0;
-        if (i2c_master_probe(bus, board::PCA9685_ADDR, I2C_TIMEOUT_MS) == ESP_OK) diag_.pca_found = pca_init();
+        if (i2c_master_probe(bus, board::PCA9685_ADDR, I2C_TIMEOUT_MS) == ESP_OK) diag_.pca_found = pca_init(pca);
+    }
+    if (diag_.i2c_ok && diag_.ext_enabled && !diag_.pca2_found && ++probe_timer2_ >= 40) {
+        probe_timer2_ = 0;
+        if (i2c_master_probe(bus, board::PCA9685_EXT_ADDR, I2C_TIMEOUT_MS) == ESP_OK) diag_.pca2_found = pca_init(pca2);
     }
     write_valves(s, m, enabled);
     const int f = std::clamp(static_cast<int>(s.pwm_freq_hz), 20, 5000);
@@ -216,8 +234,9 @@ void BoardIo::all_off() {
     set_duty(CH_IN1, 0.0f);
     set_duty(CH_IN2, 0.0f);
     gpio_set_level(static_cast<gpio_num_t>(board::CYTRON_EN_GPIO), 0);
-    if (pca && diag_.pca_found) pca_write(0);
-    last_pca_valid_ = false;
+    if (pca && diag_.pca_found) pca_write(pca, 0);
+    if (pca2 && diag_.pca2_found) pca_write(pca2, 0);
+    last_pca_valid_[0] = last_pca_valid_[1] = false;
 #endif
 }
 

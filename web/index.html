@@ -160,6 +160,18 @@ input[type=file]{color:var(--muted);max-width:100%}
     <div class="row muted" style="margin-top:8px;font-size:13px">Állapot: <b id="block" style="color:var(--text)">–</b> · Bekapcsolt szélesség <b id="activeW" style="color:var(--text)">–</b> m<span id="retWrap"> · Visszavezetve <b id="returned" style="color:var(--text)">–</b> l/min</span></div>
   </div>
 
+  <div class="card" id="nozCard" style="margin-top:var(--gap);display:none">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Fúvókaváltás</h2>
+      <div class="badges"><span class="badge ok" id="nozActive">–</span><span class="badge" id="nozMode">–</span></div></div>
+    <div class="row" style="margin-top:8px" id="nozBtns">
+      <button class="btn wide" onclick="cmd('nozzle',0)">A</button><button class="btn wide" onclick="cmd('nozzle',1)">B</button>
+      <button class="btn wide" onclick="cmd('nozzle',2)">C</button><button class="btn wide" onclick="cmd('nozzle',3)">D</button>
+      <button class="btn wide" id="nozAuto" onclick="cmd('nozzle_auto')">Automata</button>
+    </div>
+    <svg id="nozChart" viewBox="0 0 600 160" style="width:100%;margin-top:10px"></svg>
+    <div class="note">Világos sáv: a munkanyomás-tartomány sebességben (az aktuális l/ha-nál) · sötét: ahol ténylegesen ez a kombináció dolgozik (cseppméret-csúszka szerinti váltás) · piros vonal: a mostani sebesség.</div>
+  </div>
+
   <div class="grid g2" style="margin-top:var(--gap)">
     <div class="card">
       <h2>Kezelés</h2>
@@ -349,7 +361,7 @@ document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{
 // ---------------------------------------------------------------- beállítások (séma alapján)
 async function loadSchema(){SCHEMA=await getJSON('/api/schema');await loadConfig();buildGroups()}
 async function loadConfig(){try{CFG=await getJSON('/api/config');fillInputs()}catch(e){}}
-const GROUP_ICON={rate:'💧',machine:'🚜',regulator:'🎛️',speed:'⏱️',flow:'🔁',tank:'🛢️',tc:'🛰️',outputs:'🔌',sim:'🧪',system:'⚙️'};
+const GROUP_ICON={rate:'💧',machine:'🚜',nozzle:'🚿',regulator:'🎛️',calib:'⚖️',outputs:'🔌',tc:'🛰️',service:'🩺'};
 function buildGroups(){
   const box=$('groups');box.innerHTML='';
   for(const g of SCHEMA.groups){
@@ -390,10 +402,39 @@ function fillInputs(except){
     el.value=p.kind==='str'?v:(p.kind==='enum'||p.kind==='bool'?String(Math.round(v)):Number(v).toFixed(p.decimals))}
   // csak a használt szakaszszélességek látszanak
   const n=Math.round(CFG.section_count||1);
-  for(let i=1;i<=12;i++){const f=document.querySelector(`.field[data-key="sec_w${i}"]`);if(f)f.style.display=i<=n?'':'none'}
+  const show=(k,v)=>{const f=document.querySelector(`.field[data-key="${k}"]`);if(f)f.style.display=v?'':'none'};
+  for(let i=1;i<=16;i++){show('sec_w'+i,i<=n);show('sec_x'+i,i<=n)}
+  // gépfüggő mezők: ugyanaz, mint a VT-n (ami a gépen nincs, nem látszik)
+  const rows=[1,2,4][Math.round(CFG.holder_type||0)]||1;
+  for(const k of ['noz_iso_b','noz_mode','droplet','noz_overlap_ms','noz_out_a','noz_out_b'])show(k,rows>1);
+  for(const k of ['noz_iso_c','noz_iso_d','noz_max','noz_out_c','noz_out_d'])show(k,rows>3);
+  const COMB=[1,2,4,8,3,7,15,14,6,10,12,5,9,11,13];
+  for(let i=1;i<=15;i++)show('comb'+i,rows>1&&(COMB[i-1]>>rows)===0);
+  const eL=Math.round(CFG.edge_l_mode||0),eR=Math.round(CFG.edge_r_mode||0);
+  show('edge_l_sec',eL===2);show('edge_l_out',eL>0);show('edge_r_sec',eR===2);show('edge_r_out',eR>0);
   const tm=Math.round(CFG.machine_type);const ha=document.querySelector('.field[data-key="hitch_axle_m"]');if(ha)ha.style.opacity=tm===3?1:.45;
   if($('secSum')){let s=0;for(let i=1;i<=n;i++)s+=CFG['sec_w'+i]||0;const ok=Math.abs(s-CFG.width_m)<=0.015;
     $('secSum').innerHTML=`${fmt(s,2)} m ${ok?'<span class="badge ok">rendben</span>':'<span class="badge bad">eltér a munkaszélességtől!</span>'}`}}
+
+// ---------------------------------------------------------------- fúvókaváltás (tandem / quattro)
+function renderNozzles(st){
+  const list=S.noz_list||[];const multi=Math.round(CFG.holder_type||0)>0;
+  $('nozCard').style.display=multi?'':'none';if(!multi)return;
+  $('nozActive').textContent='Aktív: '+(st.noz_name||'–');$('nozMode').textContent=st.noz_auto?'Automata':'Kézi';
+  $('nozMode').className='badge '+(st.noz_auto?'ok':'warn');$('nozAuto').className='btn wide '+(st.noz_auto?'go':'');
+  const rows=[1,2,4][Math.round(CFG.holder_type)]||1;
+  [...$('nozBtns').children].forEach((b,i)=>{if(i<4){b.style.display=i<rows?'':'none';b.className='btn wide '+(((st.noz||0)>>i)&1?'go':'')}});
+  const rate=st.target_rate>1?st.target_rate:(st.base_rate||0),sp=CFG.nozzle_spacing||0.5,VMAX=40,X0=60,W=530,RH=Math.max(9,Math.min(22,120/Math.max(1,list.length)));
+  const v=q=>rate>0?q*600/(rate*sp):0,x=s=>X0+Math.max(0,Math.min(VMAX,s))*W/VMAX;
+  let h='';list.forEach((c,i)=>{const y=4+i*RH;
+    h+=`<text x="4" y="${y+RH*0.75}" font-size="${Math.min(13,RH)}" fill="currentColor">${esc(c.n)}</text>`+
+       `<rect x="${x(v(c.qmin))}" y="${y+1}" width="${Math.max(2,x(v(c.qmax))-x(v(c.qmin)))}" height="${RH-3}" fill="#5a6b7c" opacity=".45"/>`+
+       `<rect x="${x(v(c.lo))}" y="${y+1}" width="${Math.max(2,x(v(c.hi))-x(v(c.lo)))}" height="${RH-3}" fill="${c.m===st.noz?'#2e9d3c':'#2f6fd6'}"/>`});
+  const ay=8+list.length*RH;h+=`<line x1="${X0}" y1="${ay}" x2="${X0+W}" y2="${ay}" stroke="currentColor"/>`;
+  for(let s=0;s<=VMAX;s+=5)h+=`<text x="${x(s)}" y="${ay+14}" font-size="11" text-anchor="middle" fill="currentColor">${s}</text>`;
+  h+=`<text x="4" y="${ay+14}" font-size="11" fill="currentColor">km/h</text>`;
+  if(st.speed>0.1)h+=`<line x1="${x(st.speed)}" y1="0" x2="${x(st.speed)}" y2="${ay}" stroke="#d33" stroke-width="2"/>`;
+  const svg=$('nozChart');svg.setAttribute('viewBox',`0 0 600 ${ay+20}`);svg.innerHTML=h}
 
 // ---------------------------------------------------------------- élő állapot
 function secClass(st,i){const bit=1<<i,on=st.sec_on&bit,sel=st.sec_manual&bit;
@@ -435,6 +476,7 @@ function render(){
   const sim=(st.alarm_list||[]).some(a=>a.code==='SIMULATION');$('bSim').style.display=sim?'':'none';$('bSim').className='badge info';
   $('block').textContent=st.block+(st.reg_hold&&st.main_open?' (szabályzás áll)':'');
   $('activeW').textContent=fmt(st.active_w,2);$('returned').textContent=fmt(st.returned_lpm,1);$('retWrap').style.display=Math.round(CFG.section_mode)===0?'':'none';
+  renderNozzles(st);
   // kezelés
   const m=$('btnMaster');m.textContent=st.master?'FŐKAPCSOLÓ: BE':'FŐKAPCSOLÓ: KI';m.className='btn master wide '+(st.master?'go':'stop');
   $('segAuto').classList.toggle('on',st.auto);$('segMan').classList.toggle('on',!st.auto);

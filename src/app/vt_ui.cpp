@@ -1,5 +1,6 @@
 #include "vt_ui.hpp"
 
+#include "sprayer/nozzles.hpp"
 #include "sprayer/vt_ids.hpp"
 
 #include "isobus/isobus/isobus_virtual_terminal_client.hpp"
@@ -16,7 +17,7 @@ using sprayer::ParamKind;
 using sprayer::PARAMS;
 
 // VT 16 színű paletta indexei
-constexpr std::uint8_t C_WHITE = 1, C_GREY = 8, C_BLUE = 9, C_RED = 12;
+constexpr std::uint8_t C_WHITE = 1, C_GREEN = 2, C_GREY = 8, C_BLUE = 9, C_RED = 12, C_NAVY = 15;
 
 enum Cmd : std::uint64_t { CMD_NUM = 1, CMD_SHOW = 2, CMD_FILL = 3, CMD_SIZE = 4, CMD_POS = 5, CMD_MASK = 6, CMD_SK = 7 };
 constexpr std::uint64_t key(Cmd c, std::uint32_t a, std::uint32_t b = 0) {
@@ -124,7 +125,9 @@ const char *VtUi::page_name() const {
     case Page::Menu: return "Menü";
     case Page::Settings: return "Beállítás";
     case Page::Funcs: return "Funkciók";
-    case Page::Diag: return "Diagnosztika";
+    case Page::Group: return "Beállítás-csoport";
+    case Page::Tank: return "Tartály";
+    case Page::Nozzles: return "Fúvókaváltás";
     default: return "?";
     }
 }
@@ -137,9 +140,28 @@ void VtUi::go(Page page, std::uint16_t mask) {
     case Page::Info: page_mask_ = vt::DM_INFO; break;
     case Page::Menu: page_mask_ = vt::DM_MENU; break;
     case Page::Funcs: page_mask_ = vt::DM_FUNCS; break;
-    case Page::Diag: page_mask_ = vt::DM_DIAG; break;
+    case Page::Tank: page_mask_ = vt::DM_TANK; break;
+    case Page::Nozzles: page_mask_ = vt::DM_NOZZLES; break;
     default: page_mask_ = mask; break;
     }
+}
+
+void VtUi::open_page(int i) {
+    if (i < 0 || i >= static_cast<int>(sizeof(vt::PAGES) / sizeof(vt::PAGES[0]))) return;
+    settings_page_ = i;
+    group_ = vt::PAGES[i].group;
+    go(Page::Settings, vt::PAGES[i].mask);
+}
+
+void VtUi::open_group(int g) {
+    if (g < 0 || g >= static_cast<int>(sizeof(vt::GROUPS) / sizeof(vt::GROUPS[0]))) return;
+    group_ = g;
+    if (vt::GROUPS[g].mask == 0) {   // egyoldalas csoport: rögtön az oldal
+        open_page(vt::GROUPS[g].first_page);
+        return;
+    }
+    settings_page_ = -1;
+    go(Page::Group, vt::GROUPS[g].mask);
 }
 
 // ----------------------------------------------------------------------------- események
@@ -176,9 +198,21 @@ void VtUi::on_softkey(std::uint16_t id, std::uint8_t activation) {
             return;
         }
     }
-    for (const auto &pg : vt::PAGES) {
-        if (id == pg.key) {
-            go(Page::Settings, pg.mask);
+    for (int i = 0; i < static_cast<int>(sizeof(vt::PAGES) / sizeof(vt::PAGES[0])); ++i) {
+        if (vt::PAGES[i].key && id == vt::PAGES[i].key) {
+            open_page(i);
+            return;
+        }
+    }
+    for (int g = 0; g < static_cast<int>(sizeof(vt::GROUPS) / sizeof(vt::GROUPS[0])); ++g) {
+        if (id == vt::GROUPS[g].key) {
+            open_group(g);
+            return;
+        }
+    }
+    for (int r = 0; r < 4; ++r) {
+        if (id == vt::K_NOZ[r]) {
+            c.nozzle_toggle(r);
             return;
         }
     }
@@ -195,16 +229,18 @@ void VtUi::on_softkey(std::uint16_t id, std::uint8_t activation) {
         from_funcs_ = cur == Page::Funcs;
         go(Page::Info);
         break;
-    case vt::K_PG_INFO:
-        from_funcs_ = false;
-        go(Page::Info);
-        break;
     case vt::K_MENU: go(Page::Menu); break;
     case vt::K_FUNCS: go(Page::Funcs); break;
-    case vt::K_DIAG:
+    case vt::K_NOZZLES:
         from_funcs_ = cur == Page::Funcs;
-        go(Page::Diag);
+        go(Page::Nozzles);
         break;
+    case vt::K_TANK:
+        from_funcs_ = cur == Page::Funcs;
+        go(Page::Tank);
+        break;
+    case vt::K_RATE_RESET: c.rate_offset_reset(); break;
+    case vt::K_NOZ_AUTO: c.nozzle_auto(); break;
     case vt::K_L_CLOSE: c.sections_from_left(true); break;
     case vt::K_L_OPEN: c.sections_from_left(false); break;
     case vt::K_R_CLOSE: c.sections_from_right(true); break;
@@ -213,9 +249,23 @@ void VtUi::on_softkey(std::uint16_t id, std::uint8_t activation) {
     case vt::K_EDGE_R: c.toggle_edge(1); break;
     case vt::K_PZERO: c.pressure_zero(); break;
     case vt::K_BACK:
-        if (cur == Page::Settings) go(Page::Menu);
-        else if ((cur == Page::Sections || cur == Page::Info || cur == Page::Diag) && from_funcs_) go(Page::Funcs);
-        else go(Page::Main);
+        if (cur == Page::Settings) {
+            // oldal → a csoport almenüje (ha több oldalas) → beállítások
+            const int g = group_.load();
+            if (g >= 0 && vt::GROUPS[g].mask) {
+                settings_page_ = -1;
+                go(Page::Group, vt::GROUPS[g].mask);
+            } else {
+                go(Page::Menu);
+            }
+        } else if (cur == Page::Group) {
+            go(Page::Menu);
+        } else if ((cur == Page::Sections || cur == Page::Info || cur == Page::Tank || cur == Page::Nozzles) &&
+                   from_funcs_) {
+            go(Page::Funcs);
+        } else {
+            go(Page::Main);
+        }
         break;
     case vt::K_SEC_ALL: {
         const std::uint16_t all = static_cast<std::uint16_t>((1u << n) - 1u);
@@ -224,10 +274,6 @@ void VtUi::on_softkey(std::uint16_t id, std::uint8_t activation) {
     }
     case vt::K_SEC_AUTO: c.set_param(sprayer::P_tc_sec, c.settings().tc_sec ? 0.0f : 1.0f); break;
     case vt::K_RESET_DAY: c.reset_day(); break;
-    case vt::K_TANK:
-        for (const auto &pg : vt::PAGES)
-            if (std::string(pg.id) == "tank") go(Page::Settings, pg.mask);
-        break;
     case vt::K_EQUAL: c.set_param(sprayer::P_sec_equal, 1.0f); break;
     case vt::K_TANK_FULL: c.tank_fill_full(); break;
     case vt::K_TANK_EMPTY: c.tank_set(0.0f); break;
@@ -257,13 +303,17 @@ void VtUi::on_button(std::uint16_t id, std::uint8_t activation) {
             return;
         }
     }
-    if (id == vt::BTN_PAGE_INFO) {
-        from_funcs_ = false;
-        go(Page::Info);
-        return;
-    }
-    for (const auto &pg : vt::PAGES)
-        if (id == pg.button) go(Page::Settings, pg.mask);
+    std::lock_guard<std::recursive_mutex> lk(mx_);
+    for (int g = 0; g < static_cast<int>(sizeof(vt::GROUPS) / sizeof(vt::GROUPS[0])); ++g)
+        if (id == vt::GROUPS[g].button) {
+            open_group(g);
+            return;
+        }
+    for (int i = 0; i < static_cast<int>(sizeof(vt::PAGES) / sizeof(vt::PAGES[0])); ++i)
+        if (vt::PAGES[i].button && id == vt::PAGES[i].button) {
+            open_page(i);
+            return;
+        }
 }
 
 void VtUi::on_numeric(std::uint16_t id, std::uint32_t value) {
@@ -431,7 +481,10 @@ void VtUi::update(const Snapshot &s) {
         update_pages(s);
     }
     if (pg == Page::Funcs) update_funcs(s);
-    if (pg == Page::Diag) update_diag(s);
+    if (pg == Page::Settings && page_mask_.load() == vt::DM_DIAG) update_diag(s);
+    if (pg == Page::Tank) update_tank(s);
+    if (pg == Page::Nozzles) update_nozzles(s);
+    update_visibility(s);
     update_main(s);
     update_sections(s);
     update_info(s);
@@ -439,6 +492,8 @@ void VtUi::update(const Snapshot &s) {
     update_pages(s);
     update_funcs(s);
     update_diag(s);
+    update_tank(s);
+    update_nozzles(s);
 }
 
 void VtUi::update_main(const Snapshot &s) {
@@ -505,7 +560,9 @@ void VtUi::update_main(const Snapshot &s) {
     num(vt::OUT_ERR, std::max<long>(0, std::min<long>(2000, std::lround(st.reg.error_pct) + 1000)));
     num(vt::OUT_PRESSURE, st.pressure_valid ? std::lround(st.pressure_bar * 10.0f) : 0);
     num(vt::OP_PSRC, st.pressure_measured ? vt::STR_P_MEAS : vt::STR_P_THEORY);
-    num(vt::OUT_PRESET, s.set.rate_preset + 1);
+    const bool multi = sprayer::holder_rows(s.set) > 1;
+    shown(vt::CONT_NOZ_MAIN, multi);
+    if (multi) num(vt::OP_NOZ_MAIN, vt::STR_COMBO[st.noz_mask & 0xF]);
 
     // szórókeret: szakaszok arányos szélességgel
     const int n = st.section_count;
@@ -544,8 +601,9 @@ void VtUi::update_sections(const Snapshot &s) {
     const int n = st.section_count;
     for (int i = 0; i < sprayer::MAX_SECTIONS; ++i) shown(vt::CONT_SECROW[i], i < n);
     static const std::uint16_t secw[sprayer::MAX_SECTIONS] = {
-        vt::OUT_SECW1, vt::OUT_SECW2, vt::OUT_SECW3, vt::OUT_SECW4, vt::OUT_SECW5, vt::OUT_SECW6,
-        vt::OUT_SECW7, vt::OUT_SECW8, vt::OUT_SECW9, vt::OUT_SECW10, vt::OUT_SECW11, vt::OUT_SECW12};
+        vt::OUT_SECW1,  vt::OUT_SECW2,  vt::OUT_SECW3,  vt::OUT_SECW4,  vt::OUT_SECW5,  vt::OUT_SECW6,
+        vt::OUT_SECW7,  vt::OUT_SECW8,  vt::OUT_SECW9,  vt::OUT_SECW10, vt::OUT_SECW11, vt::OUT_SECW12,
+        vt::OUT_SECW13, vt::OUT_SECW14, vt::OUT_SECW15, vt::OUT_SECW16};
     for (int i = 0; i < n; ++i) num(secw[i], std::lround(s.set.sec_w[i] * 100.0f));
     num(vt::OUT_ACTW2, std::lround(st.active_width_m * 100.0f));
     num(vt::OP_SECMODE, s.set.section_mode ? vt::STR_DYNAMIC : vt::STR_BYPASS);
@@ -575,7 +633,6 @@ void VtUi::update_inputs(const Snapshot &s) {
         num(d.vt_input_id, to_raw(d, sprayer::param_get(s.set, i)));
     }
     const auto &st = s.st;
-    num(vt::VT_IN_TANK_NEW_DEF.id, custom_raw(vt::VT_IN_TANK_NEW_DEF, st.tank_l));
     num(vt::VT_IN_CAL_BEFORE_DEF.id, custom_raw(vt::VT_IN_CAL_BEFORE_DEF, st.flow_cal.weight_before_kg));
     num(vt::VT_IN_CAL_AFTER_DEF.id, custom_raw(vt::VT_IN_CAL_AFTER_DEF, st.flow_cal.weight_after_kg));
     num(vt::VT_IN_CAL_LITERS_DEF.id, custom_raw(vt::VT_IN_CAL_LITERS_DEF, st.flow_cal.liters_entered));
@@ -604,8 +661,6 @@ void VtUi::update_pages(const Snapshot &s) {
     num(vt::OUT_FCAL_PULSES, st.flow_cal.pulses);
     num(vt::OUT_FCAL_L, std::lround(st.flow_cal_liters * 10.0f));
     num(vt::OUT_FCAL_PPL, std::lround(st.flow_cal_ppl * 100.0f));
-    num(vt::OUT_TANK2, std::lround(st.tank_l));
-    num(vt::BAR_TANK2, std::lround(std::min(100.0f, st.tank_pct)));
     num(vt::OP_TC_STATE, !s.set.tc_enable ? vt::STR_TC_DIS : (st.tc_connected ? vt::STR_TC_ON : vt::STR_TC_OFF));
     num(vt::OP_DIAG_MAIN, s.out.main_valve ? vt::STR_YES : vt::STR_NO);
     num(vt::OUT_DIAG_SECBITS, s.out.section_mask);
@@ -628,7 +683,9 @@ void VtUi::update_funcs(const Snapshot &s) {
 void VtUi::update_diag(const Snapshot &s) {
     const auto &st = s.st;
     const auto &hw = st.hw;
-    for (int k = 0; k < 8; ++k) {
+    const int outs = s.set.io_ext ? 16 : 8;
+    shown(vt::CONT_DIAG_EXT, outs > 8);
+    for (int k = 0; k < outs; ++k) {
         const bool used = (hw.valve_used >> k) & 1u;
         const bool on = (hw.valve_on >> k) & 1u;
         fill(vt::FL_OUT[k], on ? C_BLUE : (used ? C_GREY : C_WHITE));
@@ -649,6 +706,87 @@ void VtUi::update_diag(const Snapshot &s) {
     num(vt::OUT_D_IDRV, hw.current_driver_a > 0.0f ? std::lround(hw.current_driver_a * 10.0f) : 0);
     num(vt::OP_D_AOG, !s.set.aog_enable ? vt::STR_TC_DIS : (st.aog_connected ? vt::STR_YES : vt::STR_NO));
     num(vt::OUT_D_AOGSEC, st.aog_sections);
+}
+
+void VtUi::update_tank(const Snapshot &s) {
+    const auto &st = s.st;
+    num(vt::OUT_TANK2, std::lround(st.tank_l));
+    num(vt::OUT_TANK_SIZE, std::lround(s.set.tank_size));
+    num(vt::BAR_TANK2, std::lround(std::min(100.0f, st.tank_pct)));
+    num(vt::VT_IN_TANK_NEW_DEF.id, custom_raw(vt::VT_IN_TANK_NEW_DEF, st.tank_l));
+}
+
+/// Gépfüggő elemek: a gépen nem létező funkciók gombjai és beállítósorai rejtve (ne legyen „katyvasz”).
+void VtUi::update_visibility(const Snapshot &s) {
+    const auto &S = s.set;
+    const int rows = sprayer::holder_rows(S);
+    for (const auto &fb : vt::FUNC_BUTTONS) {
+        bool show = true;
+        if (fb.softkey == vt::K_EDGE_L) show = S.edge_l_mode != 0;
+        else if (fb.softkey == vt::K_EDGE_R) show = S.edge_r_mode != 0;
+        else if (fb.softkey == vt::K_NOZZLES) show = rows > 1;
+        shown(fb.container, show);
+    }
+    for (const auto &hr : vt::HIDE_ROWS) {
+        const std::uint16_t p = hr.param;
+        bool show = true;
+        if (p == sprayer::P_noz_iso_b || p == sprayer::P_noz_mode || p == sprayer::P_droplet ||
+            p == sprayer::P_noz_overlap_ms || p == sprayer::P_noz_out_a || p == sprayer::P_noz_out_b)
+            show = rows > 1;
+        else if (p == sprayer::P_noz_iso_c || p == sprayer::P_noz_iso_d || p == sprayer::P_noz_max ||
+                 p == sprayer::P_noz_out_c || p == sprayer::P_noz_out_d)
+            show = rows > 3;
+        else if (p == sprayer::P_edge_l_sec) show = S.edge_l_mode == 2;
+        else if (p == sprayer::P_edge_l_out) show = S.edge_l_mode != 0;
+        else if (p == sprayer::P_edge_r_sec) show = S.edge_r_mode == 2;
+        else if (p == sprayer::P_edge_r_out) show = S.edge_r_mode != 0;
+        else if (p >= sprayer::P_comb1 && p <= sprayer::P_comb15) {
+            // a kombinációban csak a meglévő sorok szerepelhetnek
+            const std::uint8_t m = sprayer::COMBO_MASKS[p - sprayer::P_comb1];
+            show = rows > 1 && (m >> rows) == 0;
+        }
+        shown(hr.container, show);
+    }
+}
+
+/// Fúvókaváltás: a használható kombinációk sebességtartománya az aktuális l/ha-nál.
+void VtUi::update_nozzles(const Snapshot &s) {
+    const auto &st = s.st;
+    const auto &S = s.set;
+    num(vt::OP_NOZ_ACTIVE, vt::STR_COMBO[st.noz_mask & 0xF]);
+    num(vt::OP_NOZ_MODE, st.noz_auto ? vt::STR_AUTO : vt::STR_MANUAL);
+    num(vt::OUT_NOZ_PRESS, std::lround((st.pressure_valid ? st.pressure_bar : st.pressure_theory_bar) * 10.0f));
+    const float rate = st.target_rate > 1.0f ? st.target_rate : st.base_rate;
+    num(vt::OUT_NOZ_RATE, std::lround(rate));
+    num(vt::OUT_NOZ_DROPLET, S.droplet);
+
+    sprayer::NozzleCombo list[sprayer::COMBO_COUNT];
+    const int n = sprayer::holder_rows(S) > 1 ? sprayer::usable_combos(S, list) : 0;
+    auto px = [](float v) {
+        const float c = std::max(0.0f, std::min(static_cast<float>(vt::NOZ_VMAX), v));
+        return static_cast<int>(std::lround(c * vt::NOZ_W / vt::NOZ_VMAX));
+    };
+    for (int i = 0; i < sprayer::COMBO_COUNT; ++i) {
+        if (i >= n || !(rate > 0.0f)) {
+            shown(vt::CONT_NOZROW[i], false);
+            continue;
+        }
+        const auto &c = list[i];
+        const float q_lo = i > 0 ? sprayer::combo_switch_point(S, list[i - 1], c) : c.q_min;
+        const float q_hi = i < n - 1 ? sprayer::combo_switch_point(S, c, list[i + 1]) : c.q_max;
+        const auto v = [&](float q) { return sprayer::speed_for_flow(q, rate, S.nozzle_spacing); };
+        const int r0 = px(v(c.q_min)), r1 = px(v(c.q_max)), a0 = px(v(q_lo)), a1 = px(v(q_hi));
+        num(vt::OP_NOZROW[i], vt::STR_COMBOS[c.mask & 0xF]);
+        pos(vt::CONT_NOZROW[i], vt::RECT_NOZRNG[i], sc(vt::NOZ_X0 - 4 + r0), sc(3));
+        size(vt::RECT_NOZRNG[i], sc(std::max(2, r1 - r0)), sc(vt::NOZ_ROW_H - 6));
+        pos(vt::CONT_NOZROW[i], vt::RECT_NOZACT[i], sc(vt::NOZ_X0 - 4 + a0), sc(3));
+        size(vt::RECT_NOZACT[i], sc(std::max(2, a1 - a0)), sc(vt::NOZ_ROW_H - 6));
+        fill(vt::FL_NOZ[i], c.mask == st.noz_mask ? C_GREEN : C_NAVY);
+        shown(vt::CONT_NOZROW[i], true);
+    }
+    const bool mark = n > 0 && st.speed_kmh > 0.1f;
+    if (mark) pos(vt::DM_NOZZLES, vt::CONT_NOZ_MARK, sc(vt::NOZ_X0 + px(st.speed_kmh)), sc(vt::NOZ_Y0));
+    shown(vt::CONT_NOZ_MARK, mark);
 }
 
 } // namespace app

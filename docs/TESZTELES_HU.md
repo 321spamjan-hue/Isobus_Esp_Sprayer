@@ -59,3 +59,17 @@ szerepel.
 9. Windows-program: `PERMETEZO_WINDOWS_…exe` → cím: 192.168.5.132 (vagy Wi-Fi-n 192.168.4.1).
 10. AUX-N: a terminál AUX hozzárendelés menüjében a gombdoboz gombjai → a permetező funkciói
     (főkapcsoló, dózis ±, balról/jobbról zár/nyit, szakaszok 1–12 …).
+
+## 6. v0.3.0 – menü, főelzáró, bővítő, fúvókaváltás
+1. Beállítások: 8 csoport; egyoldalas (Kijuttatás, Szabályzó) rögtön az oldal, a többi almenü. Vissza:
+   oldal → csoport → menü. A Funkciókban nincs szélszóró / fúvókaváltás gomb, ha a gépen nincs ilyen.
+2. Főelzáró: Kimenetek → *Főelzáró működése* = Csak kivezérlés → zárva a kimenet táp nélkül; *Inverz* = Igen
+   → fordított. Az első szakasz indulásakor nyit, az utolsó leállásakor zár.
+3. Bővítő: *I2C bővítő* = PCA9685 a 0x41 címen → a Diagnosztikán a 9–16. kimenet is látszik; ha nincs
+   bekötve: „I/O bővítők: HIBA”. Szakaszszám 16-ig.
+4. Fúvókaváltás (szimulációval is): Fúvóka és nyomás → *Fúvókatartó* = Tandem, A = 02, B = 04, sorkimenetek;
+   Funkciók → Fúvókaváltás: a sebességet (Mérés → Sebesség → szimulált) emelve A → B → A+B vált; váltáskor
+   a Diagnosztikán rövid ideig mindkét sor kimenete BE (átfedés). A „Csepp / fedés” 1-nél korábban, 6-nál
+   később vált. Kézi mód: A–D softkey, Automata gomb vissza.
+5. AUX-N: új funkciók a lista végén – Dózis 100%, Fúvóka automata, 13–16. szakasz.
+

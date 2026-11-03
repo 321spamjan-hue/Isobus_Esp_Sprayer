@@ -139,16 +139,52 @@ public sealed class VtView : Control
                 Draw(g, c.Id, mx + cx, cy, true);
             }
             g.Clip = clip;
-            // softkey-ek: jobb oszlop az első 6, bal oszlop a következő 6
+            // softkey-ek: jobb oszlop az első 6, bal oszlop a következő 6; 12-nél több gombnál az utolsó
+            // hely lapoz (mint a terminálokon)
             var sk = pool.Get(sc.SoftKeyMaskOf(mask));
+            var (per, pages) = KeyPaging(sk);
             for (int i = 0; i < 2 * KeysPerColumn; ++i)
             {
                 var kx = i < KeysPerColumn ? mx + Mask + Gap : 0;
                 var ky = (i % KeysPerColumn) * KeyH;
-                var key = sk != null && i < sk.Keys.Count ? pool.Get(ResolveKey(sk.Keys[i])) : null;
+                if (pages > 1 && i == 2 * KeysPerColumn - 1)
+                {
+                    DrawMoreKey(g, kx, ky, pages);
+                    continue;
+                }
+                var idx = _keyPage * per + i;
+                var key = sk != null && idx < sk.Keys.Count ? pool.Get(ResolveKey(sk.Keys[idx])) : null;
                 DrawKey(g, key, kx, ky);
             }
         }
+    }
+
+    private int _keyPage;
+    private ushort _keyPageMask = 0xFFFF;
+
+    /// <summary>Gombok laponként és a lapok száma (12-nél több gombnál 11 gomb + lapozó).</summary>
+    private (int Per, int Pages) KeyPaging(VtObject? sk)
+    {
+        var total = sk?.Keys.Count ?? 0;
+        var slots = 2 * KeysPerColumn;
+        var id = sk?.Id ?? (ushort)0xFFFF;
+        if (id != _keyPageMask) { _keyPageMask = id; _keyPage = 0; }
+        if (total <= slots) { _keyPage = 0; return (slots, 1); }
+        var per = slots - 1;
+        var pages = (total + per - 1) / per;
+        if (_keyPage >= pages) _keyPage = 0;
+        return (per, pages);
+    }
+
+    private void DrawMoreKey(Graphics g, float x, float y, int pages)
+    {
+        var r = new RectangleF(x + 1, y + 2, KeyW - 2, KeyH - 4);
+        using (var bg = new SolidBrush(Color.FromArgb(205, 210, 215))) g.FillRectangle(bg, r);
+        using (var pen = new Pen(Color.FromArgb(30, 30, 30), 1.5f)) g.DrawRectangle(pen, r.X, r.Y, r.Width, r.Height);
+        using var f = new Font("Segoe UI", 16, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.DrawString($"▶\n{_keyPage + 1}/{pages}", f, Brushes.Black, r, sf);
+        _hits.Add((Map(r), 0, 3));
     }
 
     private ushort ResolveKey(ushort id)
@@ -399,6 +435,10 @@ public sealed class VtView : Control
                 var o = _pool?.Get(h.Value.Id);
                 if (o != null) InputRequested?.Invoke(o);
                 break;
+            case 3:
+                ++_keyPage;   // KeyPaging() körbefordít
+                Invalidate();
+                break;
         }
     }
 
@@ -443,7 +483,15 @@ public sealed class VtView : Control
         if (_pool == null || _screen == null) return false;
         var mask = _pool.Get(_screen.Mask);
         var sk = mask == null ? null : _pool.Get(_screen.SoftKeyMaskOf(mask));
-        if (sk == null || index < 0 || index >= sk.Keys.Count) return false;
+        if (sk == null || index < 0) return false;
+        var (per, pages) = KeyPaging(sk);
+        if (pages > 1 && index == 2 * KeysPerColumn - 1)
+        {
+            if (down) { ++_keyPage; Invalidate(); }
+            return true;
+        }
+        index += _keyPage * per;
+        if (index >= sk.Keys.Count) return false;
         var id = ResolveKey(sk.Keys[index]);
         if (down) { if (_pressedKey != id) PressKey(id); }
         else ReleaseKey(false);

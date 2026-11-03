@@ -1,4 +1,5 @@
 #include "sprayer/hw_map.hpp"
+#include "sprayer/nozzles.hpp"
 
 #include <algorithm>
 
@@ -17,9 +18,17 @@ ValveMap map_valves(const Settings &s, const Outputs &o, int output_count) {
         m.edge_index[side] = k;
         m.used |= static_cast<std::uint16_t>(1u << k);
     }
+    const int rows = holder_rows(s);
+    const int row_out[4] = {s.noz_out_a, s.noz_out_b, s.noz_out_c, s.noz_out_d};
+    for (int r = 0; r < rows && rows > 1; ++r) {
+        const int k = row_out[r] - 1;
+        if (k < 0 || k >= output_count || ((m.used >> k) & 1u)) continue;
+        m.row_index[r] = k;
+        m.used |= static_cast<std::uint16_t>(1u << k);
+    }
     int section = 0;
     for (int k = 0; k < output_count; ++k) {
-        if (k == main_k || k == m.edge_index[0] || k == m.edge_index[1]) continue;
+        if ((m.used >> k) & 1u) continue;   // főelzáró, szélszóró, fúvókasor
         if (section >= s.section_count || section >= MAX_SECTIONS) break;
         m.section_of[k] = section + 1;
         m.used |= static_cast<std::uint16_t>(1u << k);
@@ -30,6 +39,8 @@ ValveMap map_valves(const Settings &s, const Outputs &o, int output_count) {
     if (main_k >= 0 && o.main_valve) m.on |= static_cast<std::uint16_t>(1u << main_k);
     for (int side = 0; side < 2; ++side)
         if (m.edge_index[side] >= 0 && ((o.edge >> side) & 1u)) m.on |= static_cast<std::uint16_t>(1u << m.edge_index[side]);
+    for (int r = 0; r < 4; ++r)
+        if (m.row_index[r] >= 0 && ((o.rows >> r) & 1u)) m.on |= static_cast<std::uint16_t>(1u << m.row_index[r]);
     for (int k = 0; k < output_count; ++k) {
         const int sec = m.section_of[k];
         if (sec > 0 && (o.section_mask >> (sec - 1)) & 1u) m.on |= static_cast<std::uint16_t>(1u << k);
@@ -52,6 +63,14 @@ void valve_channel_levels(const Settings &s, bool on, bool &first_high, bool &se
     first_high = drive;
     second_high = other;
 }
+
+void main_valve_levels(const Settings &s, bool open, bool &first_high, bool &second_high) {
+    const bool active = open != (s.main_invert != 0);
+    first_high = active;
+    second_high = s.main_mode == 0 ? !active : false;   // polaritásváltós: zárásnál fordított polaritás
+}
+
+int board_output_count(const Settings &s, int base) { return base + (s.io_ext ? base : 0); }
 
 RegulatorDrive regulator_drive(const Settings &s, const Outputs &o) {
     RegulatorDrive d;

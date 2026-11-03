@@ -388,13 +388,47 @@ int main(int argc, char **argv) {
         press(vt::K_FUNCS);
         wait_for([] { return false; }, step, 1);
         check(sprayer_app.diag().page == "Funkciók", "softkey: Funkciók oldal");
-        vt.send_button_activation_message(isobus::VirtualTerminalBase::KeyActivationCode::ButtonUnlatchedOrReleased,
-                                          vt::BTN_F_DIAG, vt::DM_FUNCS, 0, ecu_cf);
-        wait_for([] { return false; }, step, 1);
-        check(sprayer_app.diag().page == "Diagnosztika", "érintőgomb: Diagnosztika (I/O) oldal");
+        auto button = [&](std::uint16_t id, std::uint16_t mask) {
+            vt.send_button_activation_message(isobus::VirtualTerminalBase::KeyActivationCode::ButtonUnlatchedOrReleased,
+                                              id, mask, 0, ecu_cf);
+            wait_for([] { return false; }, step, 1);
+        };
+        button(vt::BTN_F_TANK, vt::DM_FUNCS);
+        check(sprayer_app.diag().page == "Tartály", "érintőgomb: Tartály töltés oldal");
         press(vt::K_BACK);
         wait_for([] { return false; }, step, 1);
         check(sprayer_app.diag().page == "Funkciók", "vissza: a Funkciókba");
+        // beállítások: csoport → oldal → vissza a csoportba → menü; egyoldalas csoport közvetlenül
+        // (főkapcsoló KI és nyugtázás, hogy közben ne ugorjon fel riasztás)
+        {
+            std::lock_guard<std::mutex> g(shared.lock);
+            shared.core.set_master(false);
+            shared.core.ack_alarms();
+        }
+        wait_for([] { return false; }, step, 3);
+        press(vt::K_BACK);
+        wait_for([] { return false; }, step, 1);
+        press(vt::K_MENU);
+        wait_for([] { return false; }, step, 1);
+        check(sprayer_app.diag().page == "Menü", "softkey: Beállítások (csoportok)");
+        button(vt::BTN_GR_NOZZLE, vt::DM_MENU);
+        check(sprayer_app.diag().page == "Beállítás-csoport", ("érintőgomb: Fúvóka és nyomás csoport (" + sprayer_app.diag().page + ")").c_str());
+        button(vt::BTN_PG_NOZZLES, vt::DM_GR_NOZZLE);
+        check(sprayer_app.diag().page == "Beállítás", "érintőgomb: Fúvóka oldal");
+        press(vt::K_BACK);
+        wait_for([] { return false; }, step, 1);
+        check(sprayer_app.diag().page == "Beállítás-csoport", "vissza: a csoportba");
+        press(vt::K_BACK);
+        wait_for([] { return false; }, step, 1);
+        check(sprayer_app.diag().page == "Menü", "vissza: a menübe");
+        press(vt::K_GR_RATE);
+        wait_for([] { return false; }, step, 1);
+        check(sprayer_app.diag().page == "Beállítás", "egyoldalas csoport (Kijuttatás) közvetlenül az oldalt nyitja");
+        press(vt::K_BACK);
+        wait_for([] { return false; }, step, 1);
+        check(sprayer_app.diag().page == "Menü", "vissza: egyoldalas csoportból a menübe");
+        press(vt::K_BACK);
+        wait_for([] { return false; }, step, 1);
     }
 
     // --- szakasz előre/hátra eltolás → a DDOP-ban a szakasz X eltolása

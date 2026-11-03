@@ -11,6 +11,9 @@ struct IoDiag {
     bool has_outputs = false;
     bool i2c_ok = false;
     bool pca_found = false;
+    bool pca2_found = false;         ///< bővítő PCA9685 (0x41)
+    bool ext_enabled = false;        ///< a bővítő be van állítva
+    int output_count = 0;            ///< használható szelepkimenetek (8 vagy 16)
     bool ads_found = false;
     bool pcf_found = false;
     std::uint32_t i2c_errors = 0;
@@ -44,13 +47,14 @@ private:
     void poll_currents();
 
     IoDiag diag_;
-    std::uint16_t last_pca_ = 0xFFFF;
-    bool last_pca_valid_ = false;
+    std::uint16_t last_pca_[2] = {0xFFFF, 0xFFFF};
+    bool last_pca_valid_[2] = {false, false};
     unsigned refresh_ = 0;
     int ads_ch_ = 0;
     bool ads_started_ = false;
     int pwm_freq_ = 0;
     unsigned probe_timer_ = 0;
+    unsigned probe_timer2_ = 0;
 };
 
 } // namespace hw

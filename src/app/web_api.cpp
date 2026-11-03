@@ -1,5 +1,7 @@
 #include "web_api.hpp"
 
+#include "sprayer/nozzles.hpp"
+
 #include <cstdio>
 
 namespace app {
@@ -36,13 +38,14 @@ ApiResult handle_api(Shared &shared, SprayerApp *isobus, const std::string &meth
                      const std::string &body, const std::string &hw_json, const char *fw_version, const char *ssid,
                      const std::string &aog_json) {
     if (method == "GET" && path == "/api/state") {
-        std::string st, cfg;
+        std::string st, cfg, noz;
         {
             std::lock_guard<std::mutex> g(shared.lock);
             st = shared.core.status_json();
+            noz = sprayer::nozzles_json(shared.core.settings());
         }
         const IsobusDiag d = isobus ? isobus->diag() : IsobusDiag{};
-        return ok("{\"status\":" + st + ",\"isobus\":" + isobus_diag_json(d) +
+        return ok("{\"status\":" + st + ",\"noz_list\":" + noz + ",\"isobus\":" + isobus_diag_json(d) +
                   ",\"aux\":" + (isobus ? isobus->aux_json() : std::string("{}")) +
                   (aog_json.empty() ? std::string() : ",\"aog\":" + aog_json) + ",\"hw\":" +
                   (hw_json.empty() ? std::string("{}") : hw_json) + ",\"fw\":\"" + sprayer::json_escape(fw_version) +

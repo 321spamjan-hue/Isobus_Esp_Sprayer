@@ -38,7 +38,7 @@ public:
     void attach(isobus::VirtualTerminalClient &client);
 
 private:
-    enum class Page : std::uint8_t { Main, Sections, Info, Menu, Settings, Alarm, Funcs, Diag };
+    enum class Page : std::uint8_t { Main, Sections, Info, Menu, Settings, Alarm, Funcs, Group, Tank, Nozzles };
 
     void go(Page page, std::uint16_t mask = 0);
 
@@ -62,6 +62,11 @@ private:
     void update_pages(const Snapshot &s);
     void update_funcs(const Snapshot &s);
     void update_diag(const Snapshot &s);
+    void update_tank(const Snapshot &s);
+    void update_nozzles(const Snapshot &s);
+    void update_visibility(const Snapshot &s);
+    void open_page(int page_index);
+    void open_group(int group_index);
 
     Shared &shared_;
     std::unique_ptr<VtSink> sink_;
@@ -75,7 +80,9 @@ private:
     // Az eseményszál csak ezeket állítja; minden VT parancsot az update() küld.
     std::atomic<std::uint8_t> page_{static_cast<std::uint8_t>(Page::Main)};
     std::atomic<std::uint16_t> page_mask_{0};
-    std::atomic<bool> from_funcs_{false};     ///< a szakasz / számláló / diagnosztika oldal a Funkciókból nyílt
+    std::atomic<bool> from_funcs_{false};     ///< a szakasz / számláló / tartály / fúvóka oldal a Funkciókból nyílt
+    std::atomic<int> settings_page_{-1};      ///< az éppen nyitott beállítóoldal (vt::PAGES index)
+    std::atomic<int> group_{-1};              ///< az éppen nyitott csoport (vt::GROUPS index)
     std::atomic<std::uint8_t> page_before_alarm_{static_cast<std::uint8_t>(Page::Main)};
     std::atomic<std::uint16_t> mask_before_alarm_{0};
     std::atomic<bool> alarm_shown_{false};

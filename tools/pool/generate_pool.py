@@ -26,11 +26,13 @@ sys.path.insert(0, str(ROOT / "tools"))
 import params_def as pd  # noqa: E402
 from vtdraw import (BLACK, BLUE, GREEN, GREY, NAVY, RED, SILVER, TRANSPARENT, WHITE, YELLOW,  # noqa: E402
                     load_png_indices, pack_4bit)
+from svgr import render as svg_render  # noqa: E402
 
 OUT_IOP = ROOT / "generated" / "object_pool.iop"
 OUT_HPP = ROOT / "include" / "sprayer" / "vt_ids.hpp"
 OUT_SCALE = ROOT / "include" / "sprayer" / "vt_scale.hpp"
 ICON_DIR = ROOT / "assets" / "icons"
+SVG_DIR = ROOT / "assets" / "svg"      # ESC stílusú ikonok (közösek a vetőgéppel / szóróval, ahol általánosak)
 PREVIEW_DIR = ROOT / "docs" / "vt_preview"
 
 MASK = 480          # tervezési data mask méret
@@ -55,6 +57,48 @@ LATIN1_MAP = str.maketrans({"ő": "õ", "Ő": "Õ", "ű": "û", "Ű": "Û", "–
 
 def vt_text(s: str) -> bytes:
     return s.translate(LATIN1_MAP).encode("latin-1")
+
+
+# VT 256 színű paletta (ISO 11783-6 B. melléklet) – az ESC ikonok 8 bites képek
+_LEVELS = (0, 51, 102, 153, 204, 255)
+PALETTE256 = [(0, 0, 0), (255, 255, 255), (0, 153, 0), (0, 153, 153), (153, 0, 0), (153, 0, 153), (153, 153, 0),
+              (204, 204, 204), (153, 153, 153), (0, 0, 255), (0, 255, 0), (0, 255, 255), (255, 0, 0),
+              (255, 0, 255), (255, 255, 0), (0, 0, 153)] + \
+    [(_LEVELS[r], _LEVELS[g], _LEVELS[b]) for r in range(6) for g in range(6) for b in range(6)]
+_near: dict = {}
+
+
+def nearest256(rgb):
+    if rgb not in _near:
+        r, g, b = rgb
+        _near[rgb] = min(range(len(PALETTE256)), key=lambda i: (PALETTE256[i][0] - r) ** 2 +
+                         (PALETTE256[i][1] - g) ** 2 + (PALETTE256[i][2] - b) ** 2)
+    return _near[rgb]
+
+
+def svg_indices(name: str, size: int, bg: int):
+    """SVG → 8 bites palettaindexek (numpy, sor × oszlop), a háttérszínre simítva (nincs átlátszóság)."""
+    import numpy as np
+    from PIL import Image
+    rgba = svg_render(SVG_DIR / f"{name}.svg", size)
+    base = Image.new("RGBA", rgba.size, PALETTE256[bg] + (255,))
+    base.alpha_composite(rgba)
+    img = base.convert("RGB")
+    w, h = img.size
+    px = img.load()
+    return np.array([[nearest256(px[x, y]) for x in range(w)] for y in range(h)], dtype=np.uint8)
+
+
+def rle8(data: bytes) -> bytes:
+    out = bytearray()
+    i = 0
+    while i < len(data):
+        j = i
+        while j < len(data) and data[j] == data[i] and j - i < 255:
+            j += 1
+        out += bytes((j - i, data[i]))
+        i = j
+    return bytes(out)
 
 
 # ------------------------------------------------------------------ pool modell
@@ -181,6 +225,17 @@ class Pool:
         return self.put(ident, T_PIC, pack("<HHHBBBIB", dw, w, h, 1, 0x01, TRANSPARENT, len(raw), 0) + raw, name,
                         w=w, h=h, icon=icon_name, idx=idx)
 
+    def svg_picture(self, ident, icon, size, bg, name=None):
+        """8 bites ESC ikon (RLE, ha kisebb), a háttérszínre simítva."""
+        idx = svg_indices(icon, size, bg)
+        h, w = idx.shape
+        pix = idx.tobytes()
+        packed = rle8(pix)
+        use_rle = len(packed) < len(pix)
+        data = packed if use_rle else pix
+        return self.put(ident, T_PIC, pack("<HHHBBBIB", w, w, h, 2, 0x04 if use_rle else 0x00, 0, len(data), 0) +
+                        data, name, w=w, h=h, icon=icon, idx=idx, pal256=True)
+
     def obj_ptr(self, ident, target, name=None):
         return self.put(ident, T_OBJPTR, pack("<H", target), name, value=target)
 
@@ -213,25 +268,85 @@ FL_NAVY = P.fill_attr(25001, NAVY, "FL_NAVY")
 FL_SILVER = P.fill_attr(25002, SILVER, "FL_SILVER")
 FL_BLACK = P.fill_attr(25003, BLACK, "FL_BLACK")
 FL_SEC = [P.fill_attr(25010 + i, GREY, f"FL_SEC{i + 1}") for i in range(pd.MAX_SECTIONS)]
-FL_OUT = [P.fill_attr(25030 + i, WHITE, f"FL_OUT{i + 1}") for i in range(8)]   # diagnosztika: szelepkimenetek
 
 # ------------------------------------------------------------------ képek
 # Maszkon használt képek (30000-től). A softkey-k és a working set jelölő képei KÜLÖN objektumok
 # (KPIC, 31000-től), mert a feltöltéskori méretezés a kettőt eltérően kezeli: a maszkképek a maszk
 # arányában, a softkey-képek a gomb méretéhez igazodnak (src/app/pool_scaler.cpp).
-_MASK_ICONS = [n for n in sorted(p.stem for p in ICON_DIR.glob("*.png"))
-               if (not n.startswith("sk_") or n in ("sk_master_on", "sk_master_off")) and n != "logo"]
-PIC: dict[str, int] = {}
-for i, icon in enumerate(_MASK_ICONS):
-    PIC[icon] = P.picture(30000 + i, icon, "PIC_" + icon.upper())
+# A maszkképek csak akkor kerülnek a poolba, ha valami hivatkozik rájuk (a használatlan régi ikonok nem
+# foglalnak helyet a terminál memóriájában).
+MASK_SVG = {"sk_master_on": "softkeys/softkey_master_on", "sk_master_off": "softkeys/softkey_master_off"}
+
+
+class _MaskPics(dict):
+    def __missing__(self, icon):
+        ident = 30000 + len(self)
+        if icon in MASK_SVG:
+            v = P.svg_picture(ident, MASK_SVG[icon], 64, SILVER, "PIC_" + icon.upper())
+        else:
+            v = P.picture(ident, icon, "PIC_" + icon.upper())
+        self[icon] = v
+        return v
+
+
+PIC = _MaskPics()
+# a VtUi által futásidőben választott állapotképek
+for _ic in ("b_alarm", "b_auto", "b_hold", "b_manual", "b_ok", "b_p1", "b_p2", "b_p3", "b_sec_auto", "b_sec_manual",
+            "b_sim", "b_src_gps", "b_src_none", "b_src_sim", "b_src_tractor", "b_src_wheel", "b_tc", "b_valve_closed",
+            "b_valve_open", "b_warning", "sk_master_on", "sk_master_off", "al_alarm"):
+    PIC[_ic]
 KPIC: dict[str, int] = {}
 
 
+# A softkey-k ESC stílusú (SVG) képei; ami nincs SVG-ben, az a régi PNG (assets/icons).
+KEY_SVG = {
+    "sk_master_on": "softkeys/softkey_master_on", "sk_master_off": "softkeys/softkey_master_off",
+    "sk_auto": "softkeys/softkey_mode_auto", "sk_manual": "softkeys/softkey_mode_manual",
+    "sk_edge_l_on": "softkeys/softkey_edge_l_on", "sk_edge_l_off": "softkeys/softkey_edge_l_off",
+    "sk_edge_r_on": "softkeys/softkey_edge_r_on", "sk_edge_r_off": "softkeys/softkey_edge_r_off",
+    "sk_plus": "softkeys/softkey_rate_plus", "sk_minus": "softkeys/softkey_rate_minus",
+    "sk_rate_reset": "softkeys/softkey_rate_reset",
+    "sk_sections": "softkeys/softkey_sections", "sk_preset": "softkeys/softkey_preset",
+    "sk_info": "menu/menu_counters", "sk_menu": "softkeys/softkey_set", "sk_back": "softkeys/softkey_back",
+    "sk_sec_all": "softkeys/softkey_sec_all", "sk_sec_auto": "softkeys/softkey_sec_auto",
+    "sk_reset": "softkeys/softkey_reset_day", "sk_equal": "softkeys/softkey_equal",
+    "sk_tank": "menu/menu_tank", "sk_tank_full": "softkeys/softkey_tank_full",
+    "sk_tank_empty": "softkeys/softkey_tank_empty", "sk_start": "softkeys/softkey_start",
+    "sk_stop": "softkeys/softkey_stop", "sk_save": "softkeys/softkey_save", "sk_cancel": "softkeys/softkey_cancel",
+    "sk_ack": "softkeys/softkey_ack", "sk_l_close": "softkeys/softkey_l_close", "sk_l_open": "softkeys/softkey_l_open",
+    "sk_r_close": "softkeys/softkey_r_close", "sk_r_open": "softkeys/softkey_r_open",
+    "sk_funcs": "softkeys/softkey_func", "sk_zero": "softkeys/softkey_zero",
+    "sk_nozzles": "softkeys/softkey_nozzles", "sk_noz_auto": "softkeys/softkey_noz_auto",
+    "logo": "main/main_logo",
+}
+KEY_SVG.update({f"sk_sec_{i}": f"softkeys/softkey_sec_{i}" for i in range(1, 17)})
+KEY_SVG.update({f"sk_noz_{i}": f"softkeys/softkey_noz_{i}" for i in range(1, 5)})
+KEY_ICON_PX = 64
+
+
 def key_pic(icon: str) -> int:
-    """Softkey / working set kép (egy ikonhoz egy objektum, csak gombokon használva)."""
+    """Softkey / working set kép (egy ikonhoz egy objektum, csak gombokon használva).
+    Az icon lehet régi PNG név (sk_…) vagy közvetlenül SVG útvonal (pl. menu/menu_rate)."""
     if icon not in KPIC:
-        KPIC[icon] = P.picture(31000 + len(KPIC), icon, "KPIC_" + icon.upper())
+        ident = 31000 + len(KPIC)
+        svg = KEY_SVG.get(icon, icon if "/" in icon else None)
+        if svg:
+            KPIC[icon] = P.svg_picture(ident, svg, KEY_ICON_PX, SILVER, "KPIC_" + icon.upper().replace("/", "_"))
+        else:
+            KPIC[icon] = P.picture(ident, icon, "KPIC_" + icon.upper())
     return KPIC[icon]
+
+
+BTN_PIC: dict[tuple, int] = {}
+
+
+def btn_pic(svg: str, size: int = 56) -> int:
+    """Maszkon (érintőgombon) használt ESC kép, fehér háttérre simítva."""
+    k = (svg, size)
+    if k not in BTN_PIC:
+        BTN_PIC[k] = P.svg_picture(P.new_id(30600), svg, size, WHITE,
+                                   "PIC_B_" + svg.split("/")[-1].upper() + ("" if size == 56 else f"_{size}"))
+    return BTN_PIC[k]
 
 # ------------------------------------------------------------------ közös szövegek
 _str_id = [11000]
@@ -292,7 +407,7 @@ K_SEC_ALL = KEY("K_SEC_ALL", "sk_sec_all")
 K_SEC_AUTO = KEY("K_SEC_AUTO", "sk_sec_auto")
 K_SEC = [KEY(f"K_S{i + 1}", f"sk_sec_{i + 1}") for i in range(pd.MAX_SECTIONS)]
 K_RESET_DAY = KEY("K_RESET_DAY", "sk_reset")
-K_TANK = KEY("K_TANK", "mn_tank")
+K_TANK = KEY("K_TANK", "sk_tank")
 K_EQUAL = KEY("K_EQUAL", "sk_equal")
 K_TANK_FULL = KEY("K_TANK_FULL", "sk_tank_full")
 K_TANK_EMPTY = KEY("K_TANK_EMPTY", "sk_tank_empty")
@@ -313,38 +428,39 @@ K_FUNCS = KEY("K_FUNCS", "sk_funcs")
 K_EDGE_L = KEY("K_EDGE_L", child=OP_K_EDGE_L)
 K_EDGE_R = KEY("K_EDGE_R", child=OP_K_EDGE_R)
 K_PZERO = KEY("K_PZERO", "sk_zero")
-K_DIAG = KEY("K_DIAG", "sk_diag")
+K_RATE_RESET = KEY("K_RATE_RESET", "sk_rate_reset")
+K_NOZZLES = KEY("K_NOZZLES", "sk_nozzles")
+K_NOZ = [KEY(f"K_NOZ_{'ABCD'[i]}", f"sk_noz_{i + 1}") for i in range(4)]
+K_NOZ_AUTO = KEY("K_NOZ_AUTO", "sk_noz_auto")
 
-# oldalak (menü) – azonosító, cím, ikon, softkey
-PAGE_ICON = {"rate": "mn_rate", "machine": "mn_machine", "sections_w": "mn_widths", "regulator": "mn_regulator",
-             "speed": "mn_speed", "flow_cal": "mn_flow", "pressure": "mn_pressure", "tank": "mn_tank",
-             "geometry": "mn_geometry", "sections_x": "mn_offsets", "outputs": "mn_outputs", "aog": "mn_aog",
-             "diag": "mn_diag"}
-MENU_LABEL = {"rate": "Kijuttatás", "machine": "Gép, szakaszok", "sections_w": "Szakaszszélesség",
-              "regulator": "Szabályzó", "speed": "Sebesség, kerék", "flow_cal": "Átfolyásmérõ",
-              "pressure": "Nyomás, fúvóka", "tank": "Tartály", "geometry": "TC, geometria",
-              "sections_x": "Szakasz eltolás", "outputs": "Kimenet, szélszóró", "aog": "AgOpenGPS",
-              "diag": "Szimuláció"}
-K_PAGE = {pid: KEY("K_PG_" + pid.upper(), PAGE_ICON[pid]) for pid, _ in pd.VT_PAGES}
-K_PG_INFO = KEY("K_PG_INFO", "mn_counters")
+# Beállítások: csoportok (menü) → oldalak. Minden oldal pontosan egy helyen érhető el (params_def.VT_GROUPS).
+GROUP_IDS = [g[0] for g in pd.VT_GROUPS]
+K_GROUP = {gid: KEY("K_GR_" + gid.upper(), icon) for gid, _l, icon, _p in pd.VT_GROUPS}
+K_PAGE = {pid: KEY("K_PG_" + pid.upper(), pd.PAGE_ICON[pid]) for pid, _ in pd.VT_PAGES}
+K_PAGE["io"] = KEY("K_PG_IO", pd.PAGE_ICON["io"])
 
 # Főképernyő: legfeljebb 10 gomb (Müller BASIC: 2 × 5). Jobb oszlop: főkapcsoló, +, −, automata szakasz,
 # beállítások; bal oszlop: szakaszok balról zár / nyit, jobbról nyit / zár, funkciók.
 SK_MAIN = P.softkey_mask(4000, [K_MASTER, K_PLUS, K_MINUS, K_SEC_AUTO, K_MENU, K_L_CLOSE, K_L_OPEN, K_R_OPEN,
                                 K_R_CLOSE, K_FUNCS], name="SK_MAIN")
-SK_FUNCS = P.softkey_mask(4030, [K_BACK, K_MODE, K_PRESET, K_SECTIONS, K_EDGE_L, K_EDGE_R, K_INFO, K_TANK, K_DIAG,
-                                 K_ACK], name="SK_FUNCS")
+SK_FUNCS = P.softkey_mask(4030, [K_BACK, K_MODE, K_PRESET, K_RATE_RESET, K_SECTIONS, K_EDGE_L, K_EDGE_R, K_NOZZLES,
+                                 K_INFO, K_TANK], name="SK_FUNCS")
 SK_PRESS = P.softkey_mask(4031, [K_BACK, K_PZERO], name="SK_PRESS")
+SK_NOZ = P.softkey_mask(4032, [K_BACK, K_NOZ_AUTO] + K_NOZ, name="SK_NOZ")
 SK_BACK = P.softkey_mask(4001, [K_BACK], name="SK_BACK")
-SK_INFO = P.softkey_mask(4002, [K_BACK, K_RESET_DAY, K_TANK], name="SK_INFO")
-SK_MENU = P.softkey_mask(4003, [K_BACK] + [K_PAGE[p] for p, _ in pd.VT_PAGES] + [K_PG_INFO], name="SK_MENU")
+SK_INFO = P.softkey_mask(4002, [K_BACK, K_RESET_DAY], name="SK_INFO")
+SK_MENU = P.softkey_mask(4003, [K_BACK] + [K_GROUP[g] for g in GROUP_IDS], name="SK_MENU")
 SK_SECW = P.softkey_mask(4004, [K_BACK, K_EQUAL], name="SK_SECW")
 SK_TANK = P.softkey_mask(4005, [K_BACK, K_TANK_FULL, K_TANK_EMPTY], name="SK_TANK")
 SK_FCAL = P.softkey_mask(4006, [K_BACK, K_FCAL_START, K_FCAL_STOP, K_FCAL_SAVE, K_FCAL_CANCEL], name="SK_FCAL")
 SK_WCAL = P.softkey_mask(4007, [K_BACK, K_WCAL_START, K_WCAL_STOP, K_WCAL_SAVE, K_WCAL_CANCEL], name="SK_WCAL")
 SK_ALARM = P.softkey_mask(4008, [K_ACK], name="SK_ALARM")
-SK_SECTIONS = [P.softkey_mask(4010 + n, [K_BACK, K_SEC_ALL, K_SEC_AUTO] + K_SEC[:n], name=f"SK_SECTIONS_{n}")
+SK_SECTIONS = [P.softkey_mask(4010 + n, [K_BACK, K_SEC_ALL] + K_SEC[:n], name=f"SK_SECTIONS_{n}")
                for n in range(1, pd.MAX_SECTIONS + 1)]
+SK_GROUP = {}
+for _gi, (_gid, _l, _ic, _pages) in enumerate(pd.VT_GROUPS):
+    if len(_pages) > 1:
+        SK_GROUP[_gid] = P.softkey_mask(4040 + _gi, [K_BACK] + [K_PAGE[pg] for pg in _pages], name="SK_GR_" + _gid.upper())
 
 # ------------------------------------------------------------------ állapotszövegek (object pointerrel váltva)
 MSG = {}
@@ -358,7 +474,7 @@ ALARM_TEXTS = ["Nincs átfolyás", "Elõírt érték nem tartható", "Nincs sebe
                "Átfolyásmérõ nincs kalibrálva", "Kerékszenzor nincs kalibrálva",
                "Szakaszszélességek összege eltér", "Szimuláció aktív", "Task Controller kapcsolat megszakadt",
                "Nyomás a minimum alatt", "Nyomás a maximum fölött", "Nyomásszenzor hiba", "AgOpenGPS kapcsolat megszakadt",
-               "Kimenetek letiltva"]
+               "Kimenetek letiltva", "Fúvóka a munkanyomáson kívül"]
 STR_ALARM = [S(t.upper(), 460, 24, F_LABEL, name=f"STR_ALARM_{i}") for i, t in enumerate(ALARM_TEXTS)]
 STR_ALARM_BIG = [S(t, 440, 56, F_RED, name=f"STR_ALARMBIG_{i}") for i, t in enumerate(ALARM_TEXTS)]
 CAL_STATE = [S("Indításra kész", 300, 22, F_LABEL, name="STR_CAL_IDLE"),
@@ -378,6 +494,13 @@ STR_P_THEORY = S("elméleti", 70, 16, F_SMALL, name="STR_P_THEORY")
 STR_IO_OK = S("RENDBEN", 140, 22, F_LABEL, name="STR_IO_OK")
 STR_IO_ERR = S("HIBA", 140, 22, F_RED, name="STR_IO_ERR")
 STR_IO_NONE = S("nincs kimenet", 140, 22, F_LABEL, name="STR_IO_NONE")
+STR_AUTO = S("Automata", 120, 22, F_LABEL, name="STR_AUTO")
+STR_MANUAL = S("Kézi", 120, 22, F_LABEL, name="STR_MANUAL")
+# fúvókakombinációk nevei (A, B, A+B, …) a bitmaszk szerint (index = maszk, 0 = üres)
+COMBO_NAMES = ["", "A", "B", "A+B", "C", "A+C", "B+C", "A+B+C", "D", "A+D", "B+D", "A+B+D", "C+D", "A+C+D", "B+C+D",
+               "A+B+C+D"]
+STR_COMBO = [S(COMBO_NAMES[m] or "-", 120, 22, F_LABEL, name=f"STR_COMBO{m}") for m in range(16)]
+STR_COMBO_S = [S(COMBO_NAMES[m] or "-", 64, 14, F_SMALL, name=f"STR_COMBOS{m}") for m in range(16)]
 
 # ================================================================== FŐKÉPERNYŐ (1000)
 main_kids = []
@@ -469,22 +592,26 @@ add((S("Nyomás:", font=F_SMALL), 12, 446))
 add((N("OUT_PRESSURE", 60, F_LABEL, decimals=1, scale=0.1), 72, 442))
 add((S("bar", font=F_SMALL), 134, 446))
 add((P.obj_ptr(27019, STR_P_THEORY, "OP_PSRC"), 166, 446))
-add((S("Elõírt érték:", font=F_SMALL), 268, 446))
-add((N("OUT_PRESET", 30, F_LABEL, value=1), 370, 442))
+# több fúvókás tartónál az aktív fúvóka(kombináció); egyes tartónál rejtve
+add((P.container(3092, 200, 22, [(S("Fúvóka:", font=F_SMALL), 0, 4),
+                                 (P.obj_ptr(27022, STR_COMBO[1], "OP_NOZ_MAIN"), 64, 0)], hidden=True,
+                 name="CONT_NOZ_MAIN"), 268, 442))
 DM_MAIN = P.data_mask(1000, SK_MAIN, main_kids, name="DM_MAIN")
 
 # ================================================================== SZAKASZOK (1010)
 sec_kids = title_bar("SZAKASZOK")
 SECROW = []
+SECROWS_PER_COL = (pd.MAX_SECTIONS + 1) // 2
 for i in range(pd.MAX_SECTIONS):
-    col, row = i // 6, i % 6
-    kids = [(S(f"{i + 1}.", 36, 28, F_VALUE), 0, 4),
-            (R(60, 28, FL_SEC[i], L_BLACK), 40, 4),
-            (N(f"OUT_SECW{i + 1}", 76, F_VALUE, decimals=2, scale=0.01), 104, 4),
-            (S("m", font=F_SMALL), 184, 14)]
-    c = P.container(3040 + i, 228, 36, kids, hidden=i >= 3, name=f"CONT_SECROW{i + 1}")
+    col, row = i // SECROWS_PER_COL, i % SECROWS_PER_COL
+    kids = [(S(f"{i + 1}.", 36, 26, F_VALUE), 0, 2),
+            (R(60, 24, FL_SEC[i], L_BLACK), 40, 2),
+            (N(f"OUT_SECW{i + 1}", 76, F_VALUE, decimals=2, scale=0.01), 104, 0),
+            (S("m", font=F_SMALL), 184, 10)]
+    c = P.container(3040 + i, 228, 30, kids, hidden=i >= 3, name=f"CONT_SECROW{i + 1}")
     SECROW.append(c)
-    sec_kids.append((c, 10 + col * 236, 52 + row * 40))
+    sec_kids.append((c, 10 + col * 236, 48 + row * 31))
+assert 48 + SECROWS_PER_COL * 31 <= 300
 sec_kids += [
     (R(472, 120), 4, 300),
     (S("Bekapcsolt szélesség:", font=F_LABEL), 12, 312), (N("OUT_ACTW2", 90, F_VALUE, decimals=2, scale=0.01), 270, 308),
@@ -518,43 +645,68 @@ info += [(R(472, 2, FL_BLACK, L_BLACK, 0x0F), 4, 268),
          (S("A napi számláló a NAPI 0 gombbal törölhetõ.", font=F_SMALL), 10, 440)]
 DM_INFO = P.data_mask(1020, SK_INFO, info, name="DM_INFO")
 
-# ================================================================== MENÜ (1030)
-# 3 oszlopos rács, ikon fölül, felirat alul – minden beállítóoldal egy érintéssel elérhető.
+# ================================================================== MENÜ (1030) – a beállítások csoportjai
+# 3 oszlopos rács, ESC ikon fölül, felirat alul. Egy oldalas csoport közvetlenül az oldalt nyitja,
+# több oldalasnál a csoport almenüje jön (DM_GROUP_…). Minden beállítás pontosan egy helyen van.
 menu = title_bar("BEÁLLÍTÁSOK")
-menu_items = [p for p, _ in pd.VT_PAGES] + ["info"]
-BTN = {}
-MB_W, MB_H, MB_GAP = 152, 80, 6
-assert len(menu_items) <= 15, len(menu_items)
-for i, pid in enumerate(menu_items):
+GBTN = {}
+MB_W, MB_H, MB_GAP = 152, 128, 6
+assert len(pd.VT_GROUPS) <= 9
+for i, (gid, label, icon, _pages) in enumerate(pd.VT_GROUPS):
     col, row = i % 3, i // 3
-    label = MENU_LABEL.get(pid, "Számlálók")
-    icon = PAGE_ICON.get(pid, "mn_counters")
     lab = S(label, MB_W - 8, 16, F_SMALL, align=1)
-    b = P.button(6000 + i, MB_W, MB_H, 100 + i, [(PIC[icon], (MB_W - 48) // 2, 6), (lab, 4, 58)],
-                 name="BTN_" + pid.upper())
-    BTN[pid] = b
-    menu.append((b, 6 + col * (MB_W + MB_GAP), 44 + row * (MB_H + 6)))
+    b = P.button(6000 + i, MB_W, MB_H, 100 + i, [(btn_pic(icon, 64), (MB_W - 64) // 2, 14), (lab, 4, 98)],
+                 name="BTN_GR_" + gid.upper())
+    GBTN[gid] = b
+    menu.append((b, 6 + col * (MB_W + MB_GAP), 46 + row * (MB_H + 8)))
 DM_MENU = P.data_mask(1030, SK_MENU, menu, name="DM_MENU")
+
+PAGE_DESC = {"io": "Kimenetek, bemenetek, áramok, I2C bõvítõk", "sim": "Szimulált átfolyás, sebesség, kerék"}
+for _pid, _ in pd.VT_PAGES:
+    _labels = [p.vt_label for p in pd.P if p.vt_page == _pid]
+    if _pid in ("sections_w", "sections_x"):
+        _labels = [_labels[0].split()[0] + " 1 ... " + str(pd.MAX_SECTIONS)]
+    elif _pid == "combos":
+        _labels = ["A, B, C, D és együttes mûködésük engedélyezése"]
+    PAGE_DESC.setdefault(_pid, ", ".join(_labels[:4]))
+PBTN = {}   # oldal → érintőgomb a csoport almenüjében
+GROUP_MASK = {}
+for gi, (gid, label, icon, pages) in enumerate(pd.VT_GROUPS):
+    if len(pages) < 2:
+        continue
+    kids = title_bar(label.upper())
+    bh = min(120, (MASK - 52) // len(pages) - 8)
+    for k, pid in enumerate(pages):
+        desc = PAGE_DESC.get(pid, "")
+        if len(desc) > 44:
+            desc = desc[:43] + "…"
+        b = P.button(6200 + gi * 4 + k, MASK - 12, bh, 120 + gi * 4 + k,
+                     [(btn_pic(pd.PAGE_ICON[pid], 64), 12, (bh - 64) // 2),
+                      (S(pd.PAGE_LABEL[pid], 360, 22, F_VALUE), 92, bh // 2 - 26),
+                      (S(desc, 370, 16, F_SMALL), 92, bh // 2 + 6)], name="BTN_PG_" + pid.upper())
+        PBTN[pid] = b
+        kids.append((b, 6, 48 + k * (bh + 8)))
+    GROUP_MASK[gid] = P.data_mask(1090 + gi, SK_GROUP[gid], kids, name="DM_GR_" + gid.upper())
 
 # ================================================================== FUNKCIÓK (1070)
 # A ritkábban használt kezelőfunkciók (a főképernyő softkey-i mellett): érintőgombok + softkey-k.
+# A gép szerint nem létező funkció (szélszóró, fúvókaváltás) gombja rejtve (konténer).
 funcs = title_bar("FUNKCIÓK")
 FUNC_ITEMS = [  # (név, ikon, felirat)
-    ("MODE", "sk_auto", "Automata / kézi"), ("PRESET", "sk_preset", "Elõírt érték 1-2-3"),
-    ("SECTIONS", "sk_sections", "Szakaszok egyenként"), ("EDGE_L", "sk_edge_l_on", "Bal szélszóró"),
-    ("EDGE_R", "sk_edge_r_on", "Jobb szélszóró"), ("INFO", "mn_counters", "Számlálók"),
-    ("TANK", "mn_tank", "Tartály"), ("DIAG", "sk_diag", "Diagnosztika (I/O)"), ("ACK", "b_alarm", "Nyugtázás")]
-FBTN = {}
+    ("MODE", "softkeys/softkey_mode_auto", "Automata / kézi"), ("PRESET", "softkeys/softkey_preset", "Elõírt érték 1-2-3"),
+    ("RATE_RESET", "softkeys/softkey_rate_reset", "Mennyiség 100%"),
+    ("SECTIONS", "softkeys/softkey_sections", "Szakaszok egyenként"),
+    ("EDGE_L", "softkeys/softkey_edge_l_on", "Bal szélszóró"), ("EDGE_R", "softkeys/softkey_edge_r_on", "Jobb szélszóró"),
+    ("NOZZLES", "softkeys/softkey_nozzles", "Fúvókaváltás"), ("INFO", "menu/menu_counters", "Számlálók"),
+    ("TANK", "menu/menu_tank", "Tartály töltés")]
+FBTN, FCONT = {}, {}
 for i, (nm, icon, label) in enumerate(FUNC_ITEMS):
     col, row = i % 3, i // 3
-    pic = PIC.get(icon) or PIC.get(icon.replace("sk_", "mn_"))
-    if pic is None:   # softkey-kép nem tehető maszkra: saját maszk-kép a gombnak
-        pic = P.picture(P.new_id(30500), icon, "PIC_F_" + nm)
-    pw = P.objs[pic].meta["w"]
-    kids = [(pic, (MB_W - pw) // 2, 4 + (64 - P.objs[pic].meta["h"]) // 2), (S(label, MB_W - 8, 16, F_SMALL, align=1), 4, 68)]
+    kids = [(btn_pic(icon), (MB_W - 56) // 2, 6), (S(label, MB_W - 8, 16, F_SMALL, align=1), 4, 66)]
     b = P.button(6100 + i, MB_W, 88, 150 + i, kids, name="BTN_F_" + nm)
     FBTN[nm] = b
-    funcs.append((b, 6 + col * (MB_W + MB_GAP), 46 + row * 96))
+    FCONT[nm] = P.container(3120 + i, MB_W, 88, [(b, 0, 0)], name="CONT_F_" + nm)
+    funcs.append((FCONT[nm], 6 + col * (MB_W + MB_GAP), 46 + row * 96))
 funcs += [(R(472, 112), 4, 340),
           (S("Szélszóró:", font=F_LABEL), 12, 352), (P.obj_ptr(27060, STR_NO, "OP_F_EDGE_L"), 150, 352),
           (P.obj_ptr(27061, STR_NO, "OP_F_EDGE_R"), 300, 352),
@@ -564,13 +716,81 @@ funcs += [(R(472, 112), 4, 340),
           (S("ha", font=F_SMALL), 276, 420)]
 DM_FUNCS = P.data_mask(1070, SK_FUNCS, funcs, name="DM_FUNCS")
 
+# ================================================================== TARTÁLY TÖLTÉS (1060)
+tank_kids = title_bar("TARTÁLY")
+tank_kids += [
+    (S("Tartályszint", font=F_LABEL), 12, 64), (N("OUT_TANK2", 150, F_BIG, h=36), 220, 56), (S("l", font=F_LABEL), 380, 64),
+    (S("Tartály mérete", font=F_LABEL), 12, 112), (N("OUT_TANK_SIZE", 150, F_VALUE), 220, 108), (S("l", font=F_LABEL), 380, 112),
+    (P.bar(18001, 440, 40, BLUE, 100, 0, True, "BAR_TANK2"), 20, 156),
+    (S("Új tartályszint", font=F_LABEL), 12, 236),
+]
+TANK_NEW_ROW_Y = 230
+tank_kids += [
+    (S("Teli tartály: tele gomb, kiürült: üres gomb.", font=F_SMALL), 12, 300),
+    (S("Részleges töltésnél írd be az új szintet.", font=F_SMALL), 12, 320),
+]
+
+# ================================================================== FÚVÓKAVÁLTÁS (1061)
+# Melyik fúvóka(kombináció) milyen sebességnél dolgozik az aktuális l/ha-nál: világos sáv = a teljes
+# munkanyomás-tartomány, sötét sáv = ahol ténylegesen ez a kombináció aktív (a cseppméret-csúszka szerinti
+# váltási pontokkal), függőleges vonal = a mostani sebesség.
+NOZ_X0, NOZ_W, NOZ_Y0, NOZ_ROW_H, NOZ_VMAX = 72, 396, 136, 20, 40
+noz_kids = title_bar("FÚVÓKAVÁLTÁS")
+noz_kids += [
+    (S("Aktív:", font=F_LABEL), 12, 50), (P.obj_ptr(27023, STR_COMBO[1], "OP_NOZ_ACTIVE"), 92, 50),
+    (S("Mód:", font=F_LABEL), 230, 50), (P.obj_ptr(27024, STR_AUTO, "OP_NOZ_MODE"), 290, 50),
+    (S("Nyomás:", font=F_LABEL), 12, 78), (N("OUT_NOZ_PRESS", 64, F_LABEL, decimals=1, scale=0.1), 104, 78),
+    (S("bar", font=F_SMALL), 172, 82),
+    (S("Elõírt:", font=F_LABEL), 230, 78), (N("OUT_NOZ_RATE", 64, F_LABEL), 316, 78), (S("l/ha", font=F_SMALL), 384, 82),
+    (S("Csepp:", font=F_SMALL), 12, 106), (N("OUT_NOZ_DROPLET", 20, F_LABEL, value=3, align=0), 64, 104),
+    (S("(1 nagy csepp ... 6 fedés)", font=F_SMALL), 92, 106),
+]
+NOZ_ROWS, NOZ_RNG, NOZ_ACT, NOZ_NAME, FL_NOZ = [], [], [], [], []
+for i in range(15):
+    rng = R(40, NOZ_ROW_H - 6, FL_SILVER, L_BLACK, 0, f"RECT_NOZRNG{i + 1}")
+    fl = P.fill_attr(25050 + i, NAVY, f"FL_NOZ{i + 1}")
+    act = R(20, NOZ_ROW_H - 6, fl, L_BLACK, 0, f"RECT_NOZACT{i + 1}")
+    nm = P.obj_ptr(27070 + i, STR_COMBO_S[1], f"OP_NOZROW{i + 1}")
+    c = P.container(3140 + i, MASK - 8, NOZ_ROW_H, [(nm, 0, 3), (rng, NOZ_X0 - 4, 3), (act, NOZ_X0 + 10, 3)],
+                    hidden=True, name=f"CONT_NOZROW{i + 1}")
+    NOZ_ROWS.append(c)
+    NOZ_RNG.append(rng)
+    NOZ_ACT.append(act)
+    NOZ_NAME.append(nm)
+    FL_NOZ.append(fl)
+    noz_kids.append((c, 4, NOZ_Y0 + i * NOZ_ROW_H))
+_axis_y = NOZ_Y0 + 15 * NOZ_ROW_H + 2
+noz_kids.append((R(NOZ_W, 2, FL_BLACK, L_BLACK, 0x0F), NOZ_X0, _axis_y))
+for v in range(0, NOZ_VMAX + 1, 10):
+    x = NOZ_X0 + v * NOZ_W // NOZ_VMAX
+    noz_kids.append((R(2, 6, FL_BLACK, L_BLACK, 0x0F), min(x, NOZ_X0 + NOZ_W - 2), _axis_y))
+    noz_kids.append((S(str(v), 28, 14, F_SMALL, align=1), max(0, x - 14), _axis_y + 6))
+noz_kids.append((S("km/h", font=F_SMALL), 12, _axis_y + 6))
+NOZ_MARK = P.container(3160, 4, 15 * NOZ_ROW_H, [(R(3, 15 * NOZ_ROW_H, FL_SEC_RED := P.fill_attr(25070, RED, "FL_NOZ_MARK"),
+                                                   L_BLACK, 0x0F), 0, 0)], hidden=True, name="CONT_NOZ_MARK")
+noz_kids.append((NOZ_MARK, NOZ_X0, NOZ_Y0))
+assert _axis_y + 22 <= MASK
+DM_NOZZLES = P.data_mask(1061, SK_NOZ, noz_kids, name="DM_NOZZLES")
+
 # ================================================================== DIAGNOSZTIKA – nyers I/O (1080)
 diag = title_bar("DIAGNOSZTIKA (I/O)")
-diag += [(S("Szelepkimenetek (PCA9685):", font=F_LABEL), 8, 48)]
-for k in range(8):
-    x = 8 + k * 58
-    diag += [(R(50, 30, FL_OUT[k], L_BLACK, 0, f"RECT_OUT{k + 1}"), x, 70),
-             (N(f"OUT_DIAG_OUTNUM{k + 1}", 20, F_LABEL, value=k + 1, align=0), x + 4, 76)]
+diag += [(S("Szelepkimenetek (PCA9685):", font=F_LABEL), 8, 46)]
+FL_OUT = [P.fill_attr(25030 + i, WHITE, f"FL_OUT{i + 1}") for i in range(16)]   # diagnosztika: szelepkimenetek
+
+
+def out_cells(first):
+    cells = []
+    for k in range(8):
+        x = 8 + k * 58
+        cells += [(R(50, 28, FL_OUT[first + k], L_BLACK, 0, f"RECT_OUT{first + k + 1}"), x, 0),
+                  (N(f"OUT_DIAG_OUTNUM{first + k + 1}", 26, F_LABEL, value=first + k + 1, align=0), x + 4, 5)]
+    return cells
+
+
+for c, x, yy in out_cells(0):
+    diag.append((c, x, 68 + yy))
+CONT_DIAG_EXT = P.container(3093, MASK, 30, out_cells(8), hidden=True, name="CONT_DIAG_EXT")
+diag.append((CONT_DIAG_EXT, 0, 100))
 DIAG_ROWS = [  # (felirat, objektum, egység, x)
     ("Kimenetek engedélyezve", lambda: P.obj_ptr(27063, STR_NO, "OP_D_EN"), "", 226),
     ("I/O bõvítõk (I2C)", lambda: P.obj_ptr(27064, STR_IO_NONE, "OP_D_IO"), "", 226),
@@ -587,7 +807,7 @@ SECOND = {"OUT_D_IN1": ("OUT_D_IN2", 1, 0.1), "OUT_D_FLOWHZ": ("OUT_D_FLOWTOT", 
           "OUT_D_WHEELHZ": ("OUT_D_WHEELTOT", 0, 1), "OUT_D_AIN0": ("OUT_D_AIN1", 2, 0.01),
           "OUT_D_AIN2": ("OUT_D_AIN3", 2, 0.01), "OUT_D_PMEAS": ("OUT_D_PTHEORY", 1, 0.1),
           "OUT_D_ISEC": ("OUT_D_IDRV", 1, 0.1)}
-y = 108
+y = 140
 for label, mk, unit, x in DIAG_ROWS:
     obj = mk()
     diag += [(S(label, 210, 16, F_SMALL), 8, y + 8), (obj, x, y + (4 if x == 226 else 0))]
@@ -597,7 +817,7 @@ for label, mk, unit, x in DIAG_ROWS:
         diag.append((N(n2, 140, F_VALUE_N, decimals=dec, scale=sc), 326, y))
     if nm == "OP_D_AOG":
         diag.append((N("OUT_D_AOGSEC", 140, F_VALUE_N), 326, y))
-    y += 36
+    y += 33
 assert y <= MASK, y
 DM_DIAG = P.data_mask(1080, SK_BACK, diag, name="DM_DIAG")
 
@@ -608,7 +828,19 @@ VT_OPTION_SHORT = {
     "press_src": ("Elméleti", "Szenzor"),
     "nozzle_iso": ("01 narancs", "015 zöld", "02 sárga", "025 lila", "03 kék", "035 barna", "04 piros", "05 barna",
                    "06 szürke", "08 fehér", "10 v.kék"),
-    "main_out": ("Nincs",) + tuple(f"{k}. kimenet" for k in range(1, 9)),
+    "main_out": ("Nincs",) + tuple(f"{k}. kimenet" for k in range(1, 17)),
+    "noz_out_a": ("Nincs",) + tuple(f"{k}. kimenet" for k in range(1, 17)),
+    "noz_out_b": ("Nincs",) + tuple(f"{k}. kimenet" for k in range(1, 17)),
+    "noz_out_c": ("Nincs",) + tuple(f"{k}. kimenet" for k in range(1, 17)),
+    "noz_out_d": ("Nincs",) + tuple(f"{k}. kimenet" for k in range(1, 17)),
+    "edge_l_out": ("Nincs",) + tuple(f"{k}. kimenet" for k in range(1, 17)),
+    "edge_r_out": ("Nincs",) + tuple(f"{k}. kimenet" for k in range(1, 17)),
+    "noz_iso_b": ("01 narancs", "015 zöld", "02 sárga", "025 lila", "03 kék", "035 barna", "04 piros", "05 barna",
+                  "06 szürke", "08 fehér", "10 v.kék"),
+    "main_mode": ("Polaritásv.", "Kivezérlés"),
+    "io_ext": ("Nincs", "PCA 0x41"),
+    "holder_type": ("Egyes", "Tandem", "Quattro"),
+    "noz_mode": ("Automata", "Kézi"),
     "valve_wiring": ("Kétvezetékes", "Egyvezetékes"),
     "edge_l_mode": ("Nincs", "Önálló", "Szakasszal"),
     "edge_r_mode": ("Nincs", "Önálló", "Szakasszal"),
@@ -618,6 +850,7 @@ VT_OPTION_SHORT = {
     "section_mode": ("Bypass", "Dinamikus"),
     "rate_preset": ("1. érték", "2. érték", "3. érték"),
 }
+VT_OPTION_SHORT["noz_iso_c"] = VT_OPTION_SHORT["noz_iso_d"] = VT_OPTION_SHORT["noz_iso_b"]
 
 
 def raw_scale(step, vmin, vmax):
@@ -675,10 +908,15 @@ def section_heading(text, h):
 
 
 PAGE_MASK = {}
-PAGE_SK = {"sections_w": SK_SECW, "tank": SK_TANK, "flow_cal": SK_FCAL, "speed": SK_WCAL, "pressure": SK_PRESS}
+PAGE_SK = {"sections_w": SK_SECW, "flow_cal": SK_FCAL, "speed": SK_WCAL, "pressure": SK_PRESS}
 param_index = {p.key: i for i, p in enumerate(pd.P)}
 SECW_ROWS = []
 SECX_ROWS = []
+# Gépfüggő sorok: konténerben, a VtUi elrejti, ami az adott gépen nem értelmezett (pl. tandemnél a C/D fúvóka).
+HIDE_KEYS = (["noz_iso_b", "noz_iso_c", "noz_iso_d", "noz_mode", "droplet", "noz_max", "noz_overlap_ms",
+              "noz_out_a", "noz_out_b", "noz_out_c", "noz_out_d", "edge_l_sec", "edge_l_out", "edge_r_sec",
+              "edge_r_out"] + [f"comb{i}" for i in range(1, 16)])
+HIDE_ROWS = {}   # kulcs → konténer
 
 for page_no, (pid, title) in enumerate(pd.VT_PAGES):
     params = [p for p in pd.P if p.vt_page == pid]
@@ -709,10 +947,6 @@ for page_no, (pid, title) in enumerate(pd.VT_PAGES):
                                       "l", h),
                  lambda h: output_row("Eredmény", N("OUT_FCAL_PPL", ROW_W_INPUT, F_VALUE_N, decimals=2, scale=0.01),
                                       "imp/l", h)]
-    elif pid == "tank":
-        extra = [lambda h: output_row("Tartályszint", N("OUT_TANK2", ROW_W_INPUT, F_VALUE_N), "l", h),
-                 lambda h: custom_row("Új tartályszint", "VT_IN_TANK_NEW", 1, 0, 20000, 0, "l", h),
-                 lambda h: [(P.bar(18001, 400, h - 12, BLUE, 100, 0, True, "BAR_TANK2"), 40, 6)]]
     elif pid == "geometry":
         extra = [lambda h: output_row("TC kapcsolat", P.obj_ptr(27033, STR_TC_OFF, "OP_TC_STATE"), "", h, x=200)]
     elif pid == "pressure":
@@ -727,7 +961,7 @@ for page_no, (pid, title) in enumerate(pd.VT_PAGES):
                  lambda h: output_row("Szakaszok (AOG)", N("OUT_AOG_SECBITS", ROW_W_INPUT, F_VALUE_N), "bit", h),
                  lambda h: output_row("Sebesség (AOG)", N("OUT_AOG_SPEED", ROW_W_INPUT, F_VALUE_N, decimals=1,
                                                           scale=0.1), "km/h", h)]
-    elif pid == "diag":
+    elif pid == "sim":
         extra = [lambda h: section_heading("SZÁMOLT KIMENETEK", h),
                  lambda h: output_row("Fõelzáró", P.obj_ptr(27034, STR_NO, "OP_DIAG_MAIN"), "", h),
                  lambda h: output_row("Szakasz kimenetek", N("OUT_DIAG_SECBITS", ROW_W_INPUT, F_VALUE_N), "bit", h),
@@ -740,7 +974,7 @@ for page_no, (pid, title) in enumerate(pd.VT_PAGES):
                  lambda h: output_row("Kerékszenzor", N("OUT_DIAG_WHEELHZ", ROW_W_INPUT, F_VALUE_N, decimals=1,
                                                         scale=0.1), "Hz", h)]
     nrows = len(params) + len(extra)
-    h = max(32, min(44, (MASK - 46) // max(1, nrows)))
+    h = max(26, min(44, (MASK - 46) // max(1, nrows)))
     kids = title_bar(title)
     y = 44
     for p in params:
@@ -751,6 +985,10 @@ for page_no, (pid, title) in enumerate(pd.VT_PAGES):
                             name=f"{nm}{p.array_index + 1}")
             rows_list.append(c)
             kids.append((c, 0, y))
+        elif p.key in HIDE_KEYS:
+            c = P.container(P.new_id(3200), MASK, h, row, name="CONT_P_" + p.key.upper())
+            HIDE_ROWS[p.key] = c
+            kids.append((c, 0, y))
         else:
             kids += [(cid, x, y + yy) for cid, x, yy in row]
         y += h
@@ -759,6 +997,12 @@ for page_no, (pid, title) in enumerate(pd.VT_PAGES):
         y += h
     assert y <= MASK + 2, (pid, y)
     PAGE_MASK[pid] = P.data_mask(1040 + page_no, PAGE_SK.get(pid, SK_BACK), kids, name="DM_PAGE_" + pid.upper())
+
+# ---------------------------------------------------------------- tartály töltés maszk (a beviteli sorral)
+for cid, x, yy in custom_row("Új tartályszint", "VT_IN_TANK_NEW", 1, 0, 20000, 0, "l", 40):
+    if P.objs[cid].type != T_OUTSTR:
+        tank_kids.append((cid, x, TANK_NEW_ROW_Y + yy))
+DM_TANK = P.data_mask(1060, SK_TANK, tank_kids, name="DM_TANK")
 
 # ================================================================== RIASZTÁS (1100)
 alarm_kids = [(PIC["al_alarm"], 192, 40),
@@ -784,7 +1028,11 @@ AUX_FUNCS = [  # (név, ikon, softkey, nyomva tartásos)
     ("AUX_EDGE_R", "sk_edge_r_on", "K_EDGE_R", False),
     ("AUX_MODE", "sk_auto", "K_MODE", False),
     ("AUX_ACK", "sk_ack", "K_ACK", False),
-] + [(f"AUX_SEC{i + 1}", f"sk_sec_{i + 1}", f"K_S{i + 1}", False) for i in range(pd.MAX_SECTIONS)]
+] + [(f"AUX_SEC{i + 1}", f"sk_sec_{i + 1}", f"K_S{i + 1}", False) for i in range(pd.MAX_SECTIONS)] + [
+    # a régiek után (a már elmentett AUX hozzárendelések azonosítói így nem tolódnak el)
+    ("AUX_RATE_RESET", "sk_rate_reset", "K_RATE_RESET", False),
+    ("AUX_NOZ_AUTO", "sk_noz_auto", "K_NOZ_AUTO", False),
+]
 AUX_IDS = []
 for _i, (_n, _icon, _key, _hold) in enumerate(AUX_FUNCS):
     assert _key in P.names, _key
@@ -934,31 +1182,54 @@ def header_text(pool_bytes: bytes) -> str:
              f'constexpr const char *POOL_VERSION = "{pool_version(pool_bytes)}"; // a VT ez alapján cache-el',
              f"constexpr std::uint16_t VT_INPUT_BASE = {VT_INPUT_BASE};",
              f"constexpr int BOOM_X0 = {BOOM_X0}, BOOM_W = {BOOM_W}, SEC_Y = {SEC_Y}, SEC_H = {SEC_H}, "
-             f"DROP_Y = {DROP_Y};", ""]
+             f"DROP_Y = {DROP_Y};",
+             f"constexpr int NOZ_X0 = {NOZ_X0}, NOZ_Y0 = {NOZ_Y0}, NOZ_W = {NOZ_W}, NOZ_ROW_H = {NOZ_ROW_H}, NOZ_VMAX = {NOZ_VMAX};", ""]
     for name, ident in sorted(P.names.items(), key=lambda kv: kv[1]):
         lines.append(f"constexpr std::uint16_t {name} = {ident};")
     lines.append("")
     arrays = {
         "CONT_SEC": SEC_CONT, "RECT_SEC": SEC_RECT, "OUT_SECNUM": SEC_NUM, "CONT_DROP": DROP_CONT, "FL_SEC": FL_SEC,
         "CONT_SECROW": SECROW, "CONT_SECW": SECW_ROWS, "CONT_SECX": SECX_ROWS, "K_SEC": K_SEC,
-        "SK_SECTIONS": SK_SECTIONS, "FL_OUT": FL_OUT,
+        "SK_SECTIONS": SK_SECTIONS, "FL_OUT": FL_OUT, "K_NOZ": K_NOZ, "STR_COMBO": STR_COMBO,
+        "STR_COMBOS": STR_COMBO_S, "CONT_NOZROW": NOZ_ROWS, "RECT_NOZRNG": NOZ_RNG, "RECT_NOZACT": NOZ_ACT,
+        "OP_NOZROW": NOZ_NAME, "FL_NOZ": FL_NOZ,
         "STR_ALARM": STR_ALARM, "STR_ALARMBIG": STR_ALARM_BIG, "STR_CAL": CAL_STATE,
     }
     for aname, ids in arrays.items():
         lines.append(f"constexpr std::uint16_t {aname}[{len(ids)}] = {{{', '.join(map(str, ids))}}};")
     lines.append("")
-    lines.append("struct PageInfo { const char *id; std::uint16_t mask; std::uint16_t button; std::uint16_t key; };")
-    lines.append(f"constexpr PageInfo PAGES[{len(pd.VT_PAGES)}] = {{")
-    for pid, _ in pd.VT_PAGES:
-        lines.append(f'    {{"{pid}", {PAGE_MASK[pid]}, {BTN[pid]}, {K_PAGE[pid]}}},')
+    group_of = {pg: gi for gi, g in enumerate(pd.VT_GROUPS) for pg in g[3]}
+    lines.append("/// Beállítóoldalak: maszk, érintőgomb és softkey a csoport almenüjében (0 = egyoldalas csoport), csoport")
+    lines.append("struct PageInfo { const char *id; std::uint16_t mask; std::uint16_t button; std::uint16_t key; "
+                 "std::uint8_t group; };")
+    page_list = [pid for pid, _ in pd.VT_PAGES] + ["io"]
+    lines.append(f"constexpr PageInfo PAGES[{len(page_list)}] = {{")
+    for pid in page_list:
+        mask = DM_DIAG if pid == "io" else PAGE_MASK[pid]
+        gi = group_of[pid]
+        single = len(pd.VT_GROUPS[gi][3]) < 2
+        lines.append(f'    {{"{pid}", {mask}, {0 if single else PBTN[pid]}, {0 if single else K_PAGE[pid]}, {gi}}},')
     lines.append("};")
-    lines.append(f"constexpr std::uint16_t BTN_PAGE_INFO = {BTN['info']};")
+    lines.append("/// Beállítás-csoportok: almenü maszk (0 = egyoldalas: az első oldal nyílik), menügomb, softkey, első oldal")
+    lines.append("struct GroupInfo { const char *id; std::uint16_t mask; std::uint16_t button; std::uint16_t key; "
+                 "std::uint8_t first_page; };")
+    lines.append(f"constexpr GroupInfo GROUPS[{len(pd.VT_GROUPS)}] = {{")
+    for gid, _l, _ic, pages in pd.VT_GROUPS:
+        lines.append(f'    {{"{gid}", {GROUP_MASK.get(gid, 0)}, {GBTN[gid]}, {K_GROUP[gid]}, {page_list.index(pages[0])}}},')
+    lines.append("};")
     lines.append("")
-    lines.append("/// Funkciók maszk érintőgombjai → az azonos softkey")
-    lines.append("struct FuncButton { std::uint16_t button; std::uint16_t softkey; };")
+    lines.append("/// Funkciók maszk érintőgombjai → az azonos softkey; konténer (a gép szerint rejthető)")
+    lines.append("struct FuncButton { std::uint16_t button; std::uint16_t softkey; std::uint16_t container; };")
     lines.append(f"constexpr FuncButton FUNC_BUTTONS[{len(FUNC_ITEMS)}] = {{")
     for nm, _i, _l in FUNC_ITEMS:
-        lines.append(f"    {{{FBTN[nm]}, {P.names['K_' + nm]}}},")
+        lines.append(f"    {{{FBTN[nm]}, {P.names['K_' + nm]}, {FCONT[nm]}}}, // {nm}")
+    lines.append("};")
+    lines.append("")
+    lines.append("/// Gépfüggő (rejthető) paramétersorok: paraméter index → konténer")
+    lines.append("struct HideRow { std::uint16_t param; std::uint16_t container; };")
+    lines.append(f"constexpr HideRow HIDE_ROWS[{len(HIDE_ROWS)}] = {{")
+    for k, c in HIDE_ROWS.items():
+        lines.append(f"    {{{param_index[k]}, {c}}}, // {k}")
     lines.append("};")
     lines.append("")
     lines.append("/// AUX-N funkciók: funkció objektum → az azonos műveletű softkey; hold: lenyomás/tartás/elengedés is")

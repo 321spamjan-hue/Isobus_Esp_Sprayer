@@ -151,7 +151,9 @@ extern "C" void app_main() {
             const hw::IoDiag io = board_io.diag();
             hw.hw.has_outputs = io.has_outputs;
             hw.hw.outputs_enabled = io.outputs_enabled;
-            hw.hw.io_ok = io.i2c_ok && io.pca_found;
+            hw.hw.io_ok = io.i2c_ok && io.pca_found && (!io.ext_enabled || io.pca2_found);
+            hw.hw.output_count = static_cast<std::uint8_t>(io.output_count);
+            hw.hw.ext_ok = !io.ext_enabled || io.pca2_found;
             hw.hw.valve_on = io.valve_on;
             hw.hw.valve_used = io.valve_used;
             hw.hw.in1_pct = io.in1_pct;

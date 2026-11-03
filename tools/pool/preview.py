@@ -40,7 +40,7 @@ def vt_font(size_code):
 
 
 def colour(i):
-    return PALETTE[i]
+    return G.PALETTE256[i]
 
 
 class Renderer:
@@ -96,8 +96,12 @@ class Renderer:
             idx = m["idx"]
             h, w = idx.shape
             rgba = np.zeros((h, w, 4), dtype=np.uint8)
-            rgba[..., :3] = np.array(PALETTE, dtype=np.uint8)[idx]
-            rgba[..., 3] = np.where(idx == TRANSPARENT, 0, 255)
+            if m.get("pal256"):
+                rgba[..., :3] = np.array(G.PALETTE256, dtype=np.uint8)[idx]
+                rgba[..., 3] = 255
+            else:
+                rgba[..., :3] = np.array(PALETTE, dtype=np.uint8)[idx]
+                rgba[..., 3] = np.where(idx == TRANSPARENT, 0, 255)
             im = Image.fromarray(rgba, "RGBA")
             img.paste(im, (int(x), int(y)), im)
         elif t == G.T_OBJPTR:
@@ -179,9 +183,26 @@ def render_all(pool, outdir: Path):
         n["OUT_DAY_DIST"]: 3856, n["OUT_TOT_DIST"]: 142730, n["OUT_DAY_TIME"]: 31, n["OUT_TOT_TIME"]: 1102,
         n["OUT_TANK3"]: 720, n["OUT_REMAIN_HA2"]: 360, n["OUT_REMAIN_KM2"]: 900,
         n["OUT_SECSUM"]: 400, n["OUT_SPEED2"]: 82, n["OUT_FLOW2"]: 1067, n["OUT_TANK2"]: 720, n["BAR_TANK2"]: 72,
+        n["OUT_TANK_SIZE"]: 1000, n["OP_NOZ_MAIN"]: n["STR_COMBO2"], n["OP_NOZ_ACTIVE"]: n["STR_COMBO2"],
+        n["OUT_NOZ_PRESS"]: 31, n["OUT_NOZ_RATE"]: 200, n["OUT_NOZ_DROPLET"]: 3,
         n["OP_SECMODE"]: n["STR_DYNAMIC"], n["OP_SECAUTO_TXT"]: n["STR_YES"],
     }
     ov[("hidden", G.CONT_EDGE_L)] = False
+    ov[("hidden", n["CONT_NOZ_MAIN"])] = False
+    ov[("hidden", G.CONT_DIAG_EXT)] = False
+    # fúvókadiagram: tandem 02 + 04, 200 l/ha, 0,5 m (a firmware számítása szerint, kerekítve)
+    rows = [("A", 4.1, 7.4, 4.1, 7.8), ("B", 8.1, 14.9, 7.8, 13.9), ("A+B", 12.2, 22.3, 13.9, 22.3)]
+    for i, (nm, v0, v1, a0, a1) in enumerate(rows):
+        sx = lambda v: round(v * G.NOZ_W / G.NOZ_VMAX)
+        ov[("hidden", G.NOZ_ROWS[i])] = False
+        ov[G.NOZ_NAME[i]] = n[f"STR_COMBOS{[1, 2, 3][i]}"]
+        ov[("pos", G.NOZ_ROWS[i], G.NOZ_RNG[i])] = (G.NOZ_X0 - 4 + sx(v0), 3)
+        ov[("size", G.NOZ_RNG[i])] = (sx(v1) - sx(v0), G.NOZ_ROW_H - 6)
+        ov[("pos", G.NOZ_ROWS[i], G.NOZ_ACT[i])] = (G.NOZ_X0 - 4 + sx(a0), 3)
+        ov[("size", G.NOZ_ACT[i])] = (sx(a1) - sx(a0), G.NOZ_ROW_H - 6)
+        ov[("fill", G.FL_NOZ[i])] = 2 if i == 1 else 15
+    ov[("hidden", G.NOZ_MARK)] = False
+    ov[("pos", G.DM_NOZZLES, G.NOZ_MARK)] = (G.NOZ_X0 + round(9.5 * G.NOZ_W / G.NOZ_VMAX), G.NOZ_Y0)
     states = ["on", "on", "closed", "on", "off"]
     col = {"on": BLUE, "off": GREY, "closed": RED}
     for i, (px, pw) in enumerate(boom_layout(widths, sum(widths))):
@@ -194,7 +215,7 @@ def render_all(pool, outdir: Path):
         ov[("pos", G.DM_MAIN, G.DROP_CONT[i])] = (px + pw // 2 - 10, G.DROP_Y)
         ov[("hidden", G.SECROW[i])] = False
         ov[(n[f"OUT_SECW{i + 1}"])] = 80
-    for i in range(3, 12):
+    for i in range(3, G.pd.MAX_SECTIONS):
         ov[("hidden", G.SEC_CONT[i])] = i >= 5
     r = Renderer(pool, ov)
     r.render_mask(G.DM_MAIN, outdir / "01_fokepernyo.png")
@@ -203,6 +224,11 @@ def render_all(pool, outdir: Path):
     r.render_mask(G.DM_MENU, outdir / "04_menu.png")
     r.render_mask(G.DM_FUNCS, outdir / "05_funkciok.png")
     r.render_mask(G.DM_DIAG, outdir / "06_diagnosztika_io.png")
+    r.render_mask(G.DM_TANK, outdir / "07_tartaly.png")
+    r.render_mask(G.DM_NOZZLES, outdir / "08_fuvokavaltas.png")
+    for k, (gid, _l, _i, _p) in enumerate(G.pd.VT_GROUPS):
+        if gid in G.GROUP_MASK:
+            r.render_mask(G.GROUP_MASK[gid], outdir / f"09_{k}_csoport_{gid}.png")
     for k, (pid, _) in enumerate(G.pd.VT_PAGES):
         r.render_mask(G.PAGE_MASK[pid], outdir / f"{10 + k:02d}_beallitas_{pid}.png")
     r.render_mask(G.DM_ALARM, outdir / "90_riasztas.png")

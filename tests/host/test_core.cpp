@@ -2,6 +2,7 @@
 // Fordítás: cmake -S host -B build-host && cmake --build build-host && ctest --test-dir build-host
 #include "sprayer/aog.hpp"
 #include "sprayer/hw_map.hpp"
+#include "sprayer/nozzles.hpp"
 #include "sprayer/sprayer.hpp"
 
 #include <cmath>
@@ -113,7 +114,7 @@ TEST(speed_thresholds_kept_consistent) {
 TEST(param_clamping_and_enum_validation) {
     Settings s = default_settings();
     apply_param(s, P_section_count, 40);
-    CHECK(s.section_count == 12);
+    CHECK(s.section_count == 16);
     CHECK(!param_set(s, P_section_mode, 5));
     CHECK(s.section_mode == 0);
     apply_param(s, P_pwm_min_pct, 90);
@@ -721,6 +722,177 @@ TEST(hw_map_edge_outputs) {
     m = map_valves(s, o, 8);
     CHECK(m.edge_index[0] == -1 && m.edge_index[1] == -1);
     CHECK(m.section_of[1] == 1);
+}
+
+
+// ------------------------------------------------------------------ több fúvókás tartó (K5)
+static Settings tandem_settings() {
+    Settings s = default_settings();
+    s.holder_type = 1;   // tandem
+    s.nozzle_iso = 2;    // A: 02
+    s.noz_iso_b = 6;     // B: 04
+    s.p_work_min = 1.5f;
+    s.p_work_max = 5.0f;
+    s.droplet = 3;
+    normalize(s);
+    return s;
+}
+
+TEST(nozzle_combos_sorted_and_limited) {
+    Settings s = tandem_settings();
+    NozzleCombo c[COMBO_COUNT];
+    int n = usable_combos(s, c);
+    CHECK(n == 3);
+    CHECK(c[0].mask == 0x1 && c[1].mask == 0x2 && c[2].mask == 0x3);
+    CHECK_NEAR(c[2].q3, row_q3(s, 0) + row_q3(s, 1), 1e-4);
+    CHECK_NEAR(c[0].q_min, c[0].q3 * std::sqrt(1.5f / 3.0f), 1e-3);
+    CHECK_NEAR(c[0].q_max, c[0].q3 * std::sqrt(5.0f / 3.0f), 1e-3);
+    // tiltás: az A+B kombináció (5.) kikapcsolva
+    s.comb5 = 0;
+    n = usable_combos(s, c);
+    CHECK(n == 2);
+    // quattro, legfeljebb 2 fúvóka együtt: 4 egyes + 6 páros = 10 (azonos átfolyásúak összevonva)
+    Settings q = default_settings();
+    q.holder_type = 2;
+    q.nozzle_iso = 0;
+    q.noz_iso_b = 2;
+    q.noz_iso_c = 4;
+    q.noz_iso_d = 8;
+    q.noz_max = 2;
+    normalize(q);
+    n = usable_combos(q, c);
+    CHECK(n >= 8 && n <= 10);
+    for (int i = 0; i < n; ++i) {
+        int bits = 0;
+        for (int b = 0; b < 4; ++b) bits += (c[i].mask >> b) & 1;
+        CHECK(bits <= 2);
+        if (i) CHECK(c[i].q3 > c[i - 1].q3);
+    }
+    CHECK(std::string(combo_name(0x5)) == "A+C");
+}
+
+TEST(nozzle_switch_point_follows_droplet_slider) {
+    Settings s = tandem_settings();
+    NozzleCombo c[COMBO_COUNT];
+    usable_combos(s, c);
+    // B → A+B: átfedő tartomány [AB.q_min, B.q_max]
+    s.droplet = 1;
+    const float early = combo_switch_point(s, c[1], c[2]);
+    s.droplet = 6;
+    const float late = combo_switch_point(s, c[1], c[2]);
+    CHECK(early < late);
+    CHECK(early >= c[2].q_min - 1e-4 && late <= c[1].q_max + 1e-4);
+    // A → B: nincs átfedés (02 és 04 között rés) → a rés közepén vált
+    bool gap = false;
+    const float mid = combo_switch_point(s, c[0], c[1], &gap);
+    CHECK(gap);
+    CHECK_NEAR(mid, 0.5f * (c[0].q_max + c[1].q_min), 1e-3);
+    CHECK_NEAR(speed_for_flow(1.0f, 200.0f, 0.5f), 6.0f, 1e-4);
+}
+
+TEST(nozzle_selector_hysteresis) {
+    Settings s = tandem_settings();
+    NozzleCombo c[COMBO_COUNT];
+    usable_combos(s, c);
+    NozzleSelector sel;
+    CHECK(sel.select(s, c[0].q3) == 0x1);
+    CHECK(sel.select(s, c[2].q3) == 0x3);
+    const float sp = combo_switch_point(s, c[1], c[2]);
+    // a váltási pont alatt kicsivel (a hiszterézisen belül) marad az A+B
+    CHECK(sel.select(s, sp * 0.99f) == 0x3);
+    CHECK(sel.select(s, sp * 0.9f) == 0x2);
+    CHECK(sel.select(s, sp * 1.01f) == 0x2);
+    CHECK(sel.select(s, sp * 1.1f) == 0x3);
+}
+
+TEST(sprayer_nozzle_change_with_overlap) {
+    Sprayer s = make([](Settings &st) {
+        st = tandem_settings();
+        st.speed_src = 3;
+        st.sim_flow = 1;
+        st.sim_speed = 5.0f;      // 200 l/ha, 0,5 m, 5 km/h → 0,83 l/perc → A
+        st.noz_overlap_ms = 400;
+    });
+    s.set_master(true);
+    run(s, 3.0f);
+    CHECK(s.status().noz_mask == 0x1);
+    CHECK(s.outputs().rows == 0x1);
+    s.set_param(P_sim_speed, 9.0f);   // 1,5 l/perc → B
+    bool both = false;
+    TickInputs in;
+    in.dt_s = 0.05f;
+    int both_ticks = 0;
+    for (int i = 0; i < 60; ++i) {
+        s.tick(in);
+        if (s.outputs().rows == 0x3) { both = true; ++both_ticks; }
+    }
+    CHECK(both);                      // előbb az új BE, a régi csak utána KI
+    CHECK(both_ticks >= 6 && both_ticks <= 10);
+    CHECK(s.status().noz_mask == 0x2);
+    CHECK(s.outputs().rows == 0x2);
+    // kézi mód: a C/D sor nem létezik tandemnél; az A sor hozzáadása
+    s.nozzle_toggle(0);
+    run(s, 1.0f);
+    CHECK(!s.status().noz_auto);
+    CHECK(s.status().noz_mask == 0x3);
+    s.nozzle_toggle(3);
+    run(s, 1.0f);
+    CHECK(s.status().noz_mask == 0x3);
+    s.nozzle_auto();
+    run(s, 1.0f);
+    CHECK(s.status().noz_auto && s.status().noz_mask == 0x2);
+    // főelzáró zárva → nincs sorkimenet
+    s.set_master(false);
+    run(s, 1.0f);
+    CHECK(s.outputs().rows == 0);
+}
+
+TEST(main_valve_mode_and_invert) {
+    Settings s = default_settings();
+    bool a, b;
+    main_valve_levels(s, true, a, b);
+    CHECK(a && !b);
+    main_valve_levels(s, false, a, b);
+    CHECK(!a && b);                   // polaritásváltós: zárásnál fordítva
+    s.main_mode = 1;                  // csak kivezérlés
+    main_valve_levels(s, false, a, b);
+    CHECK(!a && !b);
+    main_valve_levels(s, true, a, b);
+    CHECK(a && !b);
+    s.main_invert = 1;
+    main_valve_levels(s, true, a, b);
+    CHECK(!a && !b);
+    main_valve_levels(s, false, a, b);
+    CHECK(a && !b);
+    CHECK(board_output_count(s, 8) == 8);
+    s.io_ext = 1;
+    CHECK(board_output_count(s, 8) == 16);
+}
+
+TEST(hw_map_nozzle_rows_and_16_outputs) {
+    Settings s = tandem_settings();
+    s.out_enable = 1;
+    s.main_out = 1;
+    s.noz_out_a = 2;
+    s.noz_out_b = 3;
+    s.section_count = 5;
+    normalize(s);
+    Outputs o;
+    o.main_valve = true;
+    o.section_mask = 0b11111;
+    o.rows = 0x2;
+    ValveMap m = map_valves(s, o, 8);
+    CHECK(m.row_index[0] == 1 && m.row_index[1] == 2);
+    CHECK(m.section_of[3] == 1 && m.section_of[7] == 5);
+    CHECK(m.on == (1u | (1u << 2) | 0xF8u));
+    // 16 kimenet: 13 szakasz is elfér
+    s.io_ext = 1;
+    s.section_count = 13;
+    normalize(s);
+    o.section_mask = 0x1FFF;
+    m = map_valves(s, o, board_output_count(s, 8));
+    CHECK(m.section_of[15] == 13);
+    CHECK(m.sections_mapped == 13);
 }
 
 // ------------------------------------------------------------------ AgOpenGPS

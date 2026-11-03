@@ -48,7 +48,7 @@ szakaszonkénti X eltolásként megy a TC-nek (változáskor a DDOP újratöltő
 - AgOpenGPS (UDP 8888/9999): sebesség, szakaszállapot (automata szakaszkapcsolás), festés.
 
 ## 7. Diagnosztika
-VT: Funkciók → Diagnosztika (I/O); web: Rendszer; Windows: Diagnosztika fül.
+VT: Beállítások → Szerviz → Diagnosztika (I/O) (v0.3.0-tól); web: Rendszer; Windows: Diagnosztika fül.
 
 ## 8. Menü
 - Főképernyő legfeljebb 10 softkey (Müller BASIC 2 × 5).
@@ -62,7 +62,41 @@ VT: Funkciók → Diagnosztika (I/O); web: Rendszer; Windows: Diagnosztika fül.
 
 ---
 
-# Következő ütem (feljegyzés: 2026-11-03 – még nincs megvalósítva)
+# Következő ütem (feljegyzés: 2026-11-03) – megvalósítva a v0.3.0-ban
+
+| # | Pont | Állapot |
+|---|---|---|
+| K1 | Főelzáró: polaritásváltós / csak kivezérlés + inverz | ✅ kész (Beállítások → Kimenetek) |
+| K2 | Menü strukturálása | ✅ kész (8 csoport → oldalak, minden beállítás egy helyen) |
+| K3 | AUX-N: 100%-ra visszaállás | ✅ kész (+ fúvóka automata) |
+| K4 | Második I2C bővítő (PCA9685 0x41), 16 kimenet / 16 szakasz | ✅ kész (terepi teszt hátra) |
+| K5 | Tandem / quattro fúvókatartó, automata fúvókaváltás | ✅ kész (terepi teszt hátra) |
+
+### Megvalósítás röviden
+- **K1:** `Főelzáró működése` = Polaritásváltós (zárásnál fordított polaritás) / Csak kivezérlés (nyitva = táp,
+  zárva = nincs táp), `Főelzáró inverz`. A logika változatlan: az első szakasz indulásakor nyit, az utolsó
+  leállásakor zár (főkapcsoló KI, nincs szakasz, sebesség a küszöb alatt → zár).
+- **K2 – Beállítások menü:** Kijuttatás · Gép (gép, tartály, szakaszszélesség) · Fúvóka és nyomás (fúvóka/tartó,
+  kombinációk, nyomás) · Szabályzó · Mérés, kalibrálás (sebesség, átfolyásmérő) · Kimenetek (kimenetek,
+  szélszóró) · Szakaszolás, TC (geometria, eltolás, AgOpenGPS) · Szerviz (diagnosztika, szimuláció).
+  Egyoldalas csoport rögtön az oldalt nyitja; vissza: oldal → csoport → menü. A **Funkciók** (3×3) a kezelés:
+  automata/kézi, előírt érték, 100%, szakaszok egyenként, bal/jobb szélszóró, fúvókaváltás, számlálók, tartály
+  töltés. A gépen nem létező funkció gombja és beállítósora rejtve (pl. szélszóró nélkül, egyes tartónál a
+  fúvókaváltás, tandemnél a C/D fúvóka). A tartálytöltés csak a Funkciókban, a diagnosztika csak a Szervizben.
+- **Ikonok:** a beállítások / TC / AgOpenGPS / szimuláció / diagnosztika / vissza / mentés / indítás stb. a
+  vetőgéppel és a szóróval közös ESC piktogramok; a gépspecifikusak (szakaszok, mennyiség, szórókeret,
+  szélszóró, fúvókatartó, gép, szabályzó) saját rajzok azonos stílusban.
+- **K4:** `I2C bővítő` = PCA9685 a 0x41 címen → kimenet 9–16 (ugyanaz a kétcsatornás H-híd kiosztás). A
+  kimenetválasztók 1–16-ig, a szakaszszám 16-ig, a diagnosztika 16 kimenetet mutat. Ha a bővítő nem válaszol:
+  „I/O bővítők: HIBA”.
+- **K5:** `Fúvókatartó` = Egyes / Tandem / Quattro; fúvóka A–D ISO; `Fúvókasor A–D kimenet` (mátrix: a sor
+  kimenete a teljes keretre közös, a szakaszszelepek változatlanok); kombinációk egyenként tilthatók,
+  `Max. együtt`; munkanyomás min./max.; `Csepp / fedés 1–6`; `Váltási átfedés` (ms, előbb az új BE, utána a
+  régi KI); automata / kézi (kézi: A–D softkey-ek, Funkciók → Fúvókaváltás). Az elméleti nyomás a bekapcsolt
+  fúvókák összegzett névleges átfolyásából számol. Riasztás, ha a szükséges nyomás 3 s-nál tovább a
+  munkatartományon kívül esik. Diagram (VT, web): sebesség szerint melyik kombináció dolgozik az aktuális
+  l/ha-nál.
+
 
 ## K1. Főelzáró kimenet működése
 - Választható üzemmód: **polaritásváltós** (kétirányú: nyit / zár fordított polaritással) vagy

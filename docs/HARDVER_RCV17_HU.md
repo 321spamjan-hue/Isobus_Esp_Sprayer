@@ -58,6 +58,16 @@ Kiosztás (Beállítások → Kimenetek): a **főelzáró** a megadott kimenetre
 **szakaszok** sorban a többit kapják. 8 szakasz + főelzáró nem fér el (8 kimenet): ilyenkor a szabályzó
 lehet a főelzáró, vagy a főelzáró kimenete „Nincs”.
 
+**Főelzáró (v0.3.0):** saját üzemmód a szakaszkimenetektől függetlenül – *Polaritásváltós* (nyit: első
+csatorna, zár: második csatorna, fordított polaritás) vagy *Csak kivezérlés* (nyitva = táp, zárva = nincs
+táp) – és *Főelzáró inverz*.
+
+**Második PCA9685 (I2C 0x41, v0.3.0):** Beállítások → Kimenetek → *I2C bővítő* = PCA9685 a 0x41 címen →
+kimenet 9–16, ugyanazzal a kétcsatornás kiosztással (saját 8 H-híddal, pl. DRV8870). Az A0 címláb
+magasra kötve adja a 0x41 címet; táp és SDA/SCL a panel I2C sorkapcsáról. Tandem / quattro fúvókatartónál
+a fúvókasorok (A–D) kimenete is itt választható; egy sornyi elektromos tartó áramát (0,5–1 A/db) a H-híd
+nem bírja – relé vagy MOSFET fokozat kell a kimenet után, légszelep mehet közvetlenül.
+
 ## Biztonság
 
 * A **Kimenetek engedélyezése** alapból **Nem**: első indításkor a panel semmit nem kapcsol, a

@@ -25,6 +25,7 @@ const AlarmInfo ALARMS[] = {
     {"PRESSURE_SENSOR", "Nyomásszenzor hiba (jel a tartományon kívül)", Severity::Warning},
     {"AOG_LOST", "AgOpenGPS kapcsolat megszakadt", Severity::Warning},
     {"OUTPUTS_OFF", "Kimenetek letiltva (Beállítások / Kimenetek)", Severity::Info},
+    {"NOZZLE_RANGE", "A fúvóka a munkanyomás-tartományon kívül dolgozik", Severity::Warning},
 };
 static_assert(sizeof(ALARMS) / sizeof(ALARMS[0]) == static_cast<std::size_t>(AlarmId::COUNT), "alarm table");
 
@@ -111,6 +112,12 @@ float nozzle_q3bar(int i) {
 float theoretical_pressure(float q, int iso) {
     if (!(q > 0.0f)) return 0.0f;
     const float r = q / nozzle_q3bar(iso);
+    return 3.0f * r * r;
+}
+
+float theoretical_pressure_q3(float q, float q3) {
+    if (!(q > 0.0f) || !(q3 > 0.0f)) return 0.0f;
+    const float r = q / q3;
     return 3.0f * r * r;
 }
 
@@ -410,6 +417,18 @@ void Sprayer::toggle_edge(int side) {
     edge_manual_ ^= static_cast<std::uint8_t>(1u << side);
 }
 
+void Sprayer::nozzle_toggle(int row) {
+    if (row < 0 || row >= holder_rows(settings_)) return;
+    if (!settings_.noz_mode) {
+        noz_manual_ = noz_sel_.current() ? noz_sel_.current() : 0x1;   // a kézi mód az automatából indul
+        set_param(P_noz_mode, 1.0f);
+    }
+    const std::uint8_t m = static_cast<std::uint8_t>(noz_manual_ ^ (1u << row));
+    if (m) noz_manual_ = m;   // legalább egy fúvóka maradjon
+}
+
+void Sprayer::nozzle_auto() { set_param(P_noz_mode, 0.0f); }
+
 bool Sprayer::pressure_zero() {
     if (!press_raw_valid_ || settings_.press_src != 1) return false;
     return set_param(P_press_offset, -(press_raw_bar_ - settings_.press_offset));
@@ -585,11 +604,39 @@ void Sprayer::tick(const TickInputs &in) {
     const float spacing = S.nozzle_spacing > 0.05f ? S.nozzle_spacing : 0.5f;
     const float nozzles_on = active_w / spacing;
     const float nozzle_lpm = (main_open && nozzles_on >= 0.5f) ? applied_lpm / nozzles_on : 0.0f;
-    const float p_theory = theoretical_pressure(nozzle_lpm, S.nozzle_iso);
     const float target_nozzle = (main_open && nozzles_on >= 0.5f)
                                     ? target_lpm * (bypass && total_w > 0.0f ? active_w / total_w : 1.0f) / nozzles_on
                                     : 0.0f;
-    const float p_target = theoretical_pressure(target_nozzle, S.nozzle_iso);
+    // --- több fúvókás tartó: kombináció választás (automata: a cél-átfolyásból), átfedés váltáskor
+    const int rows = holder_rows(S);
+    std::uint8_t noz = 0x1;
+    if (rows > 1) {
+        const std::uint8_t row_mask = static_cast<std::uint8_t>((1u << rows) - 1u);
+        if (S.noz_mode == 0) {
+            if (main_open && !hold && target_nozzle > 0.0f) noz = noz_sel_.select(S, target_nozzle);
+            else noz = noz_sel_.current() ? noz_sel_.current() : noz_sel_.select(S, target_nozzle);
+        } else {
+            noz = static_cast<std::uint8_t>(noz_manual_ & row_mask);
+            if (!noz) noz = 0x1;
+            noz_sel_.force(noz);
+        }
+        if (noz != status_.noz_mask && status_.noz_mask) {
+            noz_prev_ = status_.noz_mask;   // előbb az új BE, a régi csak az átfedési idő után KI
+            noz_overlap_left_ = static_cast<float>(S.noz_overlap_ms) / 1000.0f;
+        }
+        if (noz_overlap_left_ > 0.0f) noz_overlap_left_ -= dt;
+    } else {
+        noz_overlap_left_ = 0.0f;
+    }
+    const std::uint8_t rows_out = rows > 1 ? static_cast<std::uint8_t>(noz | (noz_overlap_left_ > 0.0f ? noz_prev_ : 0))
+                                           : 0;
+    const float noz_q3 = rows > 1 ? mask_q3(S, noz) : nozzle_q3bar(S.nozzle_iso);
+    const float p_theory = theoretical_pressure_q3(nozzle_lpm, noz_q3);
+    const float p_target = theoretical_pressure_q3(target_nozzle, noz_q3);
+    noz_range_timer_ = (rows > 1 && main_open && !hold && target_nozzle > 0.0f &&
+                        (p_target < S.p_work_min * 0.97f || p_target > S.p_work_max * 1.03f))
+                           ? noz_range_timer_ + dt
+                           : 0.0f;
     float pressure = p_theory;
     bool p_measured = false, p_valid = main_open;
     bool sensor_fault = false;
@@ -654,6 +701,7 @@ void Sprayer::tick(const TickInputs &in) {
     alarms_.set(AlarmId::PressureSensor, S.press_src == 1 && press_fault_timer_ >= 2.0f);
     alarms_.set(AlarmId::AogLost, S.sec_src == 1 && S.aog_enable && S.tc_sec && master_ && !in.aog.connected);
     alarms_.set(AlarmId::OutputsDisabled, in.hw.has_outputs && !S.out_enable);
+    alarms_.set(AlarmId::NozzleRange, noz_range_timer_ >= 3.0f);
 
     // --- tartós mentés jelzése (30 s-onként munka közben)
     persist_timer_ += dt;
@@ -676,6 +724,7 @@ void Sprayer::tick(const TickInputs &in) {
     outputs_.reg_dir_more = reg.dir_more;
     outputs_.reg_active = reg.active;
     outputs_.edge = edge;
+    outputs_.rows = main_open ? rows_out : 0;
 
     // --- állapot
     Status &st = status_;
@@ -719,6 +768,10 @@ void Sprayer::tick(const TickInputs &in) {
     st.nozzle_lpm = nozzle_lpm;
     st.pressure_v = in.pressure_valid ? in.pressure_v : 0.0f;
     st.edge_on = edge;
+    st.noz_mask = rows > 1 ? noz : 0x1;
+    st.noz_rows_out = outputs_.rows;
+    st.noz_auto = S.noz_mode == 0;
+    st.noz_q3 = noz_q3;
     st.edge_manual = edge_manual_;
     st.hw = in.hw;
     st.active_width_m = active_w;
@@ -801,11 +854,18 @@ std::string Sprayer::status_json() const {
     append_kv(o, "nozzle_lpm", st.nozzle_lpm, 3);
     append_kv(o, "p_volts", st.pressure_v, 3);
     append_kv(o, "edge", static_cast<double>(st.edge_on), 0);
+    append_kv(o, "noz", static_cast<double>(st.noz_mask), 0);
+    append_kv(o, "noz_name", combo_name(st.noz_mask));
+    append_kv(o, "noz_out", static_cast<double>(st.noz_rows_out), 0);
+    append_kv(o, "noz_auto", st.noz_auto);
+    append_kv(o, "noz_q3", st.noz_q3, 2);
     append_kv(o, "edge_manual", static_cast<double>(st.edge_manual), 0);
     o += "\"hw\":{";
     append_kv(o, "has", st.hw.has_outputs);
     append_kv(o, "en", st.hw.outputs_enabled);
     append_kv(o, "io_ok", st.hw.io_ok);
+    append_kv(o, "outs", static_cast<double>(st.hw.output_count), 0);
+    append_kv(o, "ext_ok", st.hw.ext_ok);
     append_kv(o, "valves", static_cast<double>(st.hw.valve_on), 0);
     append_kv(o, "used", static_cast<double>(st.hw.valve_used), 0);
     append_kv(o, "in1", st.hw.in1_pct, 1);

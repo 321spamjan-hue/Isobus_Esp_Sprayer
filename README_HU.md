@@ -21,20 +21,21 @@ Tesztpanel (kimenetek nélkül): AgIsoAuxInputs ESP32-S3R8N8.
 |---|---|
 | Kijuttatás | 3 előírt érték (l/ha), ±% léptetés, AUTO/KÉZI mód, „Permetezés ez alatt ki” és „Szabályzás ez alatt ki” sebességküszöb |
 | Szabályzás | **Motoros szabályzószelep (PWM + DIR)** vagy **arányos szelep hidromotoros szivattyúhoz (PWM)**; PWM min/max, felfutás/lefutás, tolerancia, szabályzási állandó, PWM frekvencia, DIR fordítás; opció: *a motoros szabályzó egyben a főelzáró* |
-| Szakaszolás | 1–12 szakasz, egyedi szélesség (alapból a munkaszélesség egyenlő osztása cm-re), **bypass-os** vagy **dinamikus** szakaszolás, főkapcsoló, egyenkénti BE/KI, a permetezőknél megszokott **balról zár / balra nyit, jobbról zár / jobbra nyit** sorban (főképernyő softkey, AUX-N, web) |
+| Szakaszolás | 1–16 szakasz, egyedi szélesség (alapból a munkaszélesség egyenlő osztása cm-re), **bypass-os** vagy **dinamikus** szakaszolás, főkapcsoló, egyenkénti BE/KI, a permetezőknél megszokott **balról zár / balra nyit, jobbról zár / jobbra nyit** sorban (főképernyő softkey, AUX-N, web) |
 | Szélszóró fúvóka | bal és jobb, kiegészítőként: **önálló** (gombbal) vagy **egy kiválasztott szakasszal együtt** (csak akkor nyit, ha az a szakasz permetez); a főképernyőn a keret végén látszik, ha működik |
 | Nyomás | **nyomásszenzor** (ADS1115 analóg bemenet: csatorna, feszültség 0 baron / a méréshatáron, méréshatár, nullázás) vagy szenzor nélkül **elméleti nyomás** a kiválasztott ISO fúvókából (01…10) és a fúvókatávolságból: `p = 3 bar × (q / q3bar)²`; min./max. riasztás |
-| Kimenetek (RCv1.7) | 8 szelepkimenet (két- vagy egyvezetékes, irányfordítás); a főelzáró és a szélszórók kimenete választható, a szakaszok sorban a többit kapják; a szabályzó H-hídon (motoros: irány szerint IN1/IN2, arányos: IN1), Cytron engedélyezés |
+| Kimenetek (RCv1.7) | 8 szelepkimenet, **második PCA9685-tel (0x41) 16** (két- vagy egyvezetékes, irányfordítás); a főelzáró (polaritásváltós vagy csak kivezérlés, inverz), a szélszórók és a fúvókasorok kimenete választható, a szakaszok sorban a többit kapják; a szabályzó H-hídon (motoros: irány szerint IN1/IN2, arányos: IN1), Cytron engedélyezés |
 | Átfolyásmérő | imp/liter kézzel vagy **tartály-mérlegeléses kalibrálással** (sűrűség-korrekcióval), mért l/min, tényleges l/ha |
 | Sebesség | kerékszenzor (imp/100 m, **100 m-es kalibrálás**), ISOBUS (föld/radar/GPS, traktor kerék, gép által választott, NMEA GPS), ISOBUS kiesésnél kerék tartalék, szimulált sebesség |
 | Tartály | tartályméret, feltöltés (tele / új szint / hozzáadás), fogyásjelzés, maradék riasztás, hátralévő ha és km |
 | Számlálók | napi (törölhető) és összesítő: terület, kijuttatott mennyiség, út, munkaidő |
 | Task Controller | **TC-BAS** (dokumentáció), **TC-SEC** (automatikus szakaszvezérlés, tehetetlenség BE/KI), **TC-GEO** (kijuttatási térkép előírt értéke); geometria: önjáró első/hátsó keret, függesztett, vontatott; **szakaszonkénti előre/hátra eltolás** a keret vonalához képest |
 | AgOpenGPS | Etherneten gépmodulként az AgIO-ban: sebesség (PGN 254/239), szakaszállapot (PGN 239) az automata szakaszkapcsoláshoz, festés / munkakapcsoló (PGN 234) küldése; fix IP (alap 192.168.5.132) vagy DHCP |
-| AUX-N | főkapcsoló, dózis + / − (kézi módban a szabályzót mozgatja, amíg nyomva), balról zár / balra nyit / jobbra nyit / jobbról zár, automata szakasz, minden szakasz, bal / jobb szélszóró, AUTO/KÉZI, nyugtázás, és **mind a 12 szakasz külön**; a hozzárendelés megmarad |
-| Diagnosztika | VT-n (Funkciók → Diagnosztika) és weben a nyers be- és kimenetek: 8 szelepkimenet, H-híd IN1/IN2, átfolyás és kerék Hz + impulzusszám, AIN0–3 feszültség, mért / elméleti nyomás, áramok, I2C állapot, AgOpenGPS, AUX-N |
+| AUX-N | főkapcsoló, dózis + / − (kézi módban a szabályzót mozgatja, amíg nyomva), balról zár / balra nyit / jobbra nyit / jobbról zár, automata szakasz, minden szakasz, bal / jobb szélszóró, AUTO/KÉZI, nyugtázás, dózis 100%, fúvóka automata, és **mind a 16 szakasz külön**; a hozzárendelés megmarad |
+| Diagnosztika | VT-n (Beállítások → Szerviz → Diagnosztika) és weben a nyers be- és kimenetek: 8 (bővítővel 16) szelepkimenet, H-híd IN1/IN2, átfolyás és kerék Hz + impulzusszám, AIN0–3 feszültség, mért / elméleti nyomás, áramok, I2C állapot, AgOpenGPS, AUX-N |
+| Fúvókaváltás | **tandem / quattro** fúvókatartó (A–D sor külön kimeneten, mátrix a szakaszszelepekkel): ISO fúvóka soronként, munkanyomás-tartomány, 15 kombináció egyenként tiltható, max. együtt működő fúvóka, **automata váltás** a szükséges átfolyás szerint „csepp / fedés 1–6” váltási ponttal és átfedéssel (előbb az új BE), kézi mód; diagram a VT-n és a weben |
 | Kezelés | VT terminál, Wi-Fi web (telefon/tablet), **Windows-program** (Ethernet vagy Wi-Fi), OTA frissítés |
-| Riasztások | nincs átfolyás, előírt érték nem tartható, nincs sebességjel, tartály alacsony/üres, szakaszszélesség-eltérés, nyomás min./max., nyomásszenzor hiba, TC / AgOpenGPS kapcsolat megszakadt, kimenetek letiltva stb. |
+| Riasztások | nincs átfolyás, előírt érték nem tartható, nincs sebességjel, tartály alacsony/üres, szakaszszélesség-eltérés, nyomás min./max., nyomásszenzor hiba, TC / AgOpenGPS kapcsolat megszakadt, kimenetek letiltva, fúvóka a munkanyomáson kívül stb. |
 
 ## A terminál képernyői
 
@@ -44,18 +45,22 @@ A képek a generált object poolból készülnek (`docs/vt_preview/`), a jobb ol
 |---|---|---|
 | ![](docs/vt_preview/01_fokepernyo.png) | ![](docs/vt_preview/05_funkciok.png) | ![](docs/vt_preview/04_menu.png) |
 
-| Diagnosztika (I/O) | Nyomás és fúvóka | Kimenetek, szélszóró |
+| Fúvóka és nyomás (csoport) | Fúvókaváltás (diagram) | Diagnosztika (I/O) |
 |---|---|---|
-| ![](docs/vt_preview/06_diagnosztika_io.png) | ![](docs/vt_preview/16_beallitas_pressure.png) | ![](docs/vt_preview/20_beallitas_outputs.png) |
+| ![](docs/vt_preview/09_2_csoport_nozzle.png) | ![](docs/vt_preview/08_fuvokavaltas.png) | ![](docs/vt_preview/06_diagnosztika_io.png) |
 
 **Főképernyő softkey-ek** (legfeljebb 10, a Müller BASIC 2 × 5 gombjára is): jobb oszlop – Főkapcsoló ·
 + · − · Automata szakasz (TC / AgOpenGPS) · Beállítások; bal oszlop – Balról zár · Balra nyit ·
 Jobbra nyit · Jobbról zár · Funkciók. AUTO módban a +/− az előírt értéket lépteti (alapból ±10%),
 KÉZI módban a szabályzót mozgatja (nyomva tartva folyamatosan).
 
-**Funkciók** (érintőgombok + softkey-ek): AUTO/KÉZI · Előírt érték 1-2-3 · Szakaszok egyenként ·
-Bal / jobb szélszóró · Számlálók · Tartály · Diagnosztika (I/O) · Nyugtázás.
-**Beállítások:** 3 oszlopos rács, minden oldal egy érintéssel (13 oldal + számlálók).
+**Funkciók** (3 × 3 érintőgomb + softkey-ek): AUTO/KÉZI · Előírt érték 1-2-3 · Mennyiség 100% ·
+Szakaszok egyenként · Bal / jobb szélszóró · Fúvókaváltás · Számlálók · Tartály töltés. A gépen nem
+létező funkció (szélszóró, fúvókaváltás) gombja nem látszik.
+**Beállítások:** 8 csoport – Kijuttatás · Gép · Fúvóka és nyomás · Szabályzó · Mérés, kalibrálás ·
+Kimenetek · Szakaszolás, TC · Szerviz. Egyoldalas csoport rögtön az oldalt nyitja, a többi almenüt;
+minden beállítás pontosan egy helyen van. Az általános gombok (beállítások, TC, AgOpenGPS, szimuláció,
+diagnosztika, vissza, mentés…) ugyanazok a piktogramok, mint a vetőgépen és a szórón.
 
 **Szakaszok színei:** kék = permetez (csepp alatta) · szürke = kész, de a főelzáró zárva ·
 piros = zárva munka közben · fehér = kikapcsolva.
@@ -102,14 +107,14 @@ Fejlesztési lista és állapota: [docs/FEJLESZTESI_LISTA_HU.md](docs/FEJLESZTES
 
 ## Kalibrálás
 
-**Átfolyásmérő (tartály mérlegeléssel)** – VT: Beállítások → Átfolyásmérő, vagy web: Kalibrálás.
+**Átfolyásmérő (tartály mérlegeléssel)** – VT: Beállítások → Mérés, kalibrálás → Átfolyásmérő, vagy web: Kalibrálás.
 1. Tartály feltöltése tiszta vízzel, mérlegelés → „Tömeg előtte”.
 2. *Start*, főkapcsoló és minden szakasz BE (kalibrálás közben álló helyzetben is kijuttat).
 3. Néhány száz liter kijuttatása (ne fogyjon ki), *Stop*.
 4. Újramérlegelés → „Tömeg utána” (vagy közvetlenül a liter), *Mentés*.
    `imp/l = impulzus / (tömegkülönbség / sűrűség)` – víznél a sűrűség 1,00.
 
-**Kerékszenzor (100 m)** – VT: Beállítások → Sebesség. *Start* → végighaladás a kimért szakaszon →
+**Kerékszenzor (100 m)** – VT: Beállítások → Mérés, kalibrálás → Sebesség. *Start* → végighaladás a kimért szakaszon →
 *Stop* → (szükség esetén az impulzusszám kézi javítása) → *Mentés*. A mérési távolság állítható.
 
 ## Task Controller és geometria
@@ -188,8 +193,8 @@ VT felületet mutatja, mint a terminál (egérrel, F1–F12 a softkey-ek), melle
 és *Rendszer* (OTA, export/import, lábkiosztás). A terminállal egyszerre is használható.
 
 ### 3/c. AgOpenGPS
-Beállítások → AgOpenGPS: *AgOpenGPS* = Igen, IP-cím (fix, alap 192.168.5.132, vagy DHCP).
-Sebesség az AgOpenGPS-ből: Beállítások → Sebesség → *AgOpenGPS (Ethernet)*. Automata szakaszok az
+Beállítások → Szakaszolás, TC → AgOpenGPS: *AgOpenGPS* = Igen, IP-cím (fix, alap 192.168.5.132, vagy DHCP).
+Sebesség az AgOpenGPS-ből: Beállítások → Mérés, kalibrálás → Sebesség → *AgOpenGPS (Ethernet)*. Automata szakaszok az
 AgOpenGPS-ből: *Auto szakasz forrás* = AgOpenGPS, és a főképernyőn az *Automata szakasz* gomb BE.
 
 ### 4. Első terminálteszt

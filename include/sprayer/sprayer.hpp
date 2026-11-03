@@ -2,6 +2,7 @@
 // A folyadékkijuttató vezérlő magja. Hordozható (ESP32 + PC), nincs benne hardver- vagy
 // ISOBUS-függés: a bemeneteket ciklusonként kapja (TickInputs), a kimeneteket (Outputs)
 // és a kijelzendő állapotot (Status) visszaadja. A hívó gondoskodik a szálbiztonságról.
+#include "sprayer/nozzles.hpp"
 #include "sprayer/pulse.hpp"
 #include "sprayer/regulator.hpp"
 #include "sprayer/settings.hpp"
@@ -40,6 +41,8 @@ SpeedResult select_speed(const Settings &s, float wheel_kmh, const IsobusSpeeds 
 float nozzle_q3bar(int iso_index);
 /// Elméleti nyomás (bar) a fúvókánkénti átfolyásból: q = q3 × √(p / 3)  →  p = 3 × (q / q3)².
 float theoretical_pressure(float lpm_per_nozzle, int iso_index);
+/// Ugyanez tetszőleges névleges átfolyással (több fúvókás tartó: a bekapcsolt fúvókák összege).
+float theoretical_pressure_q3(float lpm_per_nozzle, float q3);
 /// Szenzorfeszültség → nyomás (bar), a beállított jelleggörbével és nullpont-korrekcióval.
 float sensor_pressure(const Settings &s, float volts);
 
@@ -61,6 +64,7 @@ enum class AlarmId : std::uint8_t {
     PressureSensor,
     AogLost,
     OutputsDisabled,
+    NozzleRange,
     COUNT
 };
 enum class Severity : std::uint8_t { Info = 0, Warning = 1, Alarm = 2 };
@@ -156,6 +160,8 @@ struct HwStatus {
     bool has_outputs = false;      ///< a panel valódi kimeneteket vezérel
     bool outputs_enabled = false;
     bool io_ok = false;            ///< I2C bővítők rendben
+    std::uint8_t output_count = 8; ///< szelepkimenetek száma (bővítővel 16)
+    bool ext_ok = true;            ///< a bővítő (ha be van állítva) válaszol
     std::uint16_t valve_on = 0;    ///< bekapcsolt szelepkimenetek (bit k = k+1. kimenet)
     std::uint16_t valve_used = 0;  ///< funkcióhoz rendelt kimenetek
     float in1_pct = 0.0f, in2_pct = 0.0f;
@@ -194,6 +200,7 @@ struct Outputs {
     bool reg_dir_more = true;
     bool reg_active = false;
     std::uint8_t edge = 0;              ///< szélszóró fúvókák: bit0 bal, bit1 jobb
+    std::uint8_t rows = 0;              ///< fúvókasorok (tandem / quattro): bit0 A … bit3 D, átfedéssel
 };
 
 enum class BlockReason : std::uint8_t { None, MasterOff, NoSections, SpeedLow, NoSpeed };
@@ -245,6 +252,11 @@ struct Status {
     float pressure_target_bar = 0.0f;   ///< elméleti a cél átfolyásból
     float nozzle_lpm = 0.0f;            ///< fúvókánkénti átfolyás
     float pressure_v = 0.0f;
+    // több fúvókás tartó
+    std::uint8_t noz_mask = 0;          ///< a választott kombináció (bit0 A … bit3 D)
+    std::uint8_t noz_rows_out = 0;      ///< a kimeneteken (váltás alatt a régi + az új)
+    bool noz_auto = true;
+    float noz_q3 = 0.0f;                ///< a bekapcsolt fúvókák névleges átfolyása (3 bar)
     // szélszóró fúvókák (bit0 bal, bit1 jobb)
     std::uint8_t edge_on = 0;
     std::uint8_t edge_manual = 0;
@@ -307,6 +319,9 @@ public:
     void sections_from_right(bool close);
     /// Önálló szélszóró fúvóka ki/be (0 bal, 1 jobb).
     void toggle_edge(int side);
+    /// Több fúvókás tartó: sor (0 = A … 3 = D) kézi ki/be – kézi módba vált; automata mód vissza.
+    void nozzle_toggle(int row);
+    void nozzle_auto();
     /// Nyomásszenzor nullázása (nyomásmentes állapotban).
     bool pressure_zero();
     void manual_hold(int dir) { manual_hold_dir_ = dir; manual_hold_timer_ = 1.0f; }
@@ -384,6 +399,11 @@ private:
     WheelCalibration wheel_cal_;
 
     std::uint8_t edge_manual_ = 0;
+    NozzleSelector noz_sel_;
+    std::uint8_t noz_manual_ = 0x1;
+    std::uint8_t noz_prev_ = 0;         ///< átfedéshez: az előző kombináció
+    float noz_overlap_left_ = 0.0f;
+    float noz_range_timer_ = 0.0f;
     float press_raw_bar_ = 0.0f;      ///< szenzorból, korrekció nélkül
     bool press_raw_valid_ = false;
     float press_low_timer_ = 0.0f, press_high_timer_ = 0.0f, press_fault_timer_ = 0.0f;
@@ -405,6 +425,7 @@ bool json_get_number(const char *json, const char *key, double &out);
 /// Webes/külső parancs végrehajtása a vezérlőn (a hívó zárol).
 /// Parancsok: master, auto, rate_step, rate_reset, preset, section, all_sections, manual_step,
 /// sec_left_close|sec_left_open|sec_right_close|sec_right_open, edge (0 bal / 1 jobb), press_zero, sec_auto,
+/// nozzle (0..3 kézi sor), nozzle_auto,
 /// tank_set, tank_add, tank_full, reset_day, ack, equalize, flow_cal_start|stop|cancel|save,
 /// flow_cal_before, flow_cal_after, flow_cal_liters, wheel_cal_start|stop|cancel|save,
 /// wheel_cal_pulses, wheel_cal_distance

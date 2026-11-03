@@ -61,6 +61,8 @@ bool apply_command(Sprayer &s, const std::string &c, double v, std::string &erro
     else if (c == "sec_right_open") s.sections_from_right(false);
     else if (c == "sec_auto") s.set_param(P_tc_sec, s.settings().tc_sec ? 0.0f : 1.0f);
     else if (c == "edge") s.toggle_edge(iv);
+    else if (c == "nozzle") s.nozzle_toggle(iv);
+    else if (c == "nozzle_auto") s.nozzle_auto();
     else if (c == "press_zero") {
         if (!s.pressure_zero()) { error = "Nullázás csak érvényes nyomásszenzor-jellel (Nyomás forrása: szenzor)"; return false; }
     }
