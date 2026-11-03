@@ -411,7 +411,7 @@ int settings_from_json(Settings &s, const char *json, std::string *error) {
     return applied;
 }
 
-std::string schema_json() {
+std::string schema_head_json() {
     std::string out = "{\"groups\":[";
     for (std::size_t g = 0; g < GROUP_COUNT; ++g) {
         if (g) out += ',';
@@ -424,43 +424,56 @@ std::string schema_json() {
         out += "\"}";
     }
     out += "],\"params\":[";
-    for (std::uint16_t i = 0; i < PARAM_COUNT; ++i) {
-        const ParamDef &d = PARAMS[i];
-        if (i) out += ',';
-        out += "{\"key\":\"";
-        out += d.key;
-        out += "\",\"group\":\"";
-        out += d.group;
-        out += "\",\"label\":\"";
-        out += json_escape(d.label);
-        out += "\",\"unit\":\"";
-        out += json_escape(d.unit);
-        out += "\",\"help\":\"";
-        out += json_escape(d.help);
-        out += "\",\"kind\":\"";
-        static const char *const kinds[] = {"float", "int", "enum", "bool", "str"};
-        out += kinds[static_cast<int>(d.kind)];
-        out += "\",\"min\":";
-        append_number(out, d.min, 3);
-        out += ",\"max\":";
-        append_number(out, d.max, 3);
-        out += ",\"step\":";
-        append_number(out, d.step, 4);
-        out += ",\"decimals\":";
-        append_number(out, d.decimals, 0);
-        if (d.option_count) {
-            out += ",\"options\":[";
-            for (std::uint8_t k = 0; k < d.option_count; ++k) {
-                if (k) out += ',';
-                out += '"';
-                out += json_escape(d.options[k]);
-                out += '"';
-            }
-            out += ']';
+    return out;
+}
+
+std::string schema_param_json(std::uint16_t i) {
+    std::string out;
+    if (i >= PARAM_COUNT) return out;
+    const ParamDef &d = PARAMS[i];
+    out.reserve(256);
+    if (i) out += ',';
+    out += "{\"key\":\"";
+    out += d.key;
+    out += "\",\"group\":\"";
+    out += d.group;
+    out += "\",\"label\":\"";
+    out += json_escape(d.label);
+    out += "\",\"unit\":\"";
+    out += json_escape(d.unit);
+    out += "\",\"help\":\"";
+    out += json_escape(d.help);
+    out += "\",\"kind\":\"";
+    static const char *const kinds[] = {"float", "int", "enum", "bool", "str"};
+    out += kinds[static_cast<int>(d.kind)];
+    out += "\",\"min\":";
+    append_number(out, d.min, 3);
+    out += ",\"max\":";
+    append_number(out, d.max, 3);
+    out += ",\"step\":";
+    append_number(out, d.step, 4);
+    out += ",\"decimals\":";
+    append_number(out, d.decimals, 0);
+    if (d.option_count) {
+        out += ",\"options\":[";
+        for (std::uint8_t k = 0; k < d.option_count; ++k) {
+            if (k) out += ',';
+            out += '"';
+            out += json_escape(d.options[k]);
+            out += '"';
         }
-        out += '}';
+        out += ']';
     }
-    out += "]}";
+    out += '}';
+    return out;
+}
+
+const char *schema_tail_json() { return "]}"; }
+
+std::string schema_json() {
+    std::string out = schema_head_json();
+    for (std::uint16_t i = 0; i < PARAM_COUNT; ++i) out += schema_param_json(i);
+    out += schema_tail_json();
     return out;
 }
 

@@ -44,6 +44,11 @@ std::string settings_to_json(const Settings &s);
 int settings_from_json(Settings &s, const char *json, std::string *error = nullptr);
 /// A web felület űrlapjaihoz: csoportok + paraméterek leírása.
 std::string schema_json();
+/// Ugyanez darabokban (a vezérlő így részletekben küldi – kevés szabad RAM mellett nem kell egyben
+/// felépíteni a ~35 kB-os választ): fej + paraméterenként egy elem + zárás.
+std::string schema_head_json();
+std::string schema_param_json(std::uint16_t index);
+const char *schema_tail_json();
 
 /// A TC eszközleíró (DDOP) szempontjából lényeges mezők ellenőrzőösszege.
 /// Változásakor a DDOP-t újra kell tölteni a TC-re.

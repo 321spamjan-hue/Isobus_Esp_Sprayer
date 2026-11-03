@@ -66,6 +66,27 @@ esp_err_t send_json(httpd_req_t *req, const std::string &body, const char *statu
     return httpd_resp_send(req, body.c_str(), body.size());
 }
 
+/// /api/schema darabokban: a teljes séma ~35 kB, egyben felépítve (a string növelése miatt átmenetileg kétszer
+/// ennyi) a szabad RAM-ból nem fért el – a beállítások nem töltődtek be.
+esp_err_t api_schema(httpd_req_t *req) {
+    httpd_resp_set_type(req, "application/json; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    std::string part = sprayer::schema_head_json();
+    if (httpd_resp_send_chunk(req, part.c_str(), part.size()) != ESP_OK) return ESP_FAIL;
+    std::string batch;
+    batch.reserve(2048);
+    for (std::uint16_t i = 0; i < sprayer::PARAM_COUNT; ++i) {
+        batch += sprayer::schema_param_json(i);
+        if (batch.size() >= 1536 || i + 1 == sprayer::PARAM_COUNT) {
+            if (httpd_resp_send_chunk(req, batch.c_str(), batch.size()) != ESP_OK) return ESP_FAIL;
+            batch.clear();
+        }
+    }
+    const char *tail = sprayer::schema_tail_json();
+    if (httpd_resp_send_chunk(req, tail, std::strlen(tail)) != ESP_OK) return ESP_FAIL;
+    return httpd_resp_send_chunk(req, nullptr, 0);
+}
+
 esp_err_t send_error(httpd_req_t *req, const std::string &msg) {
     return send_json(req, "{\"ok\":false,\"error\":\"" + esc(msg.c_str()) + "\"}", "400 Bad Request");
 }
@@ -354,7 +375,7 @@ bool start(app::Shared *sh, app::SprayerApp *ia, const char *wifi_password) {
     static const Route routes[] = {
         {"/", HTTP_GET, page_index},
         {"/api/state", HTTP_GET, api_generic},
-        {"/api/schema", HTTP_GET, api_generic},
+        {"/api/schema", HTTP_GET, api_schema},
         {"/api/config", HTTP_GET, api_generic},
         {"/api/config", HTTP_POST, api_generic},
         {"/api/param", HTTP_POST, api_generic},
