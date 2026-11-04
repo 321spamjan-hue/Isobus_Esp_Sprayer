@@ -198,3 +198,15 @@ Csak 16 kimenettel, nagyobb felbontásnál a CAN-es irány.
 | L10 | Szélszóró jelzés | Engedélyezve, de nem szór: csak a legyező körvonala; szóráskor kitöltött kép. |
 | L11 | Főkapcsoló kép és felirat | Kikerül a permetező rajza mellől (a softkey és az állapotsor mutatja). |
 | L12 | Géprajz a geometria szerint | Önjáró (elöl / hátul keret), függesztett, vontatott – a gép típusa szerinti rajz a főlapon. |
+
+### v0.4 – egyeztetett döntések (2026-11-04)
+- Terminál: **10 softkey**. Az *Automata szakasz* gomb a főlapról a kiegészítők közé kerül (AUX-N-en megmarad).
+- ≤ 4 szakasz: Gép beállítás → *Szakaszgombok a főlapon* = Automatikus (4-ig egyenként, fölötte léptető) /
+  mindig egyenként / mindig léptető; alap: Automatikus.
+- Fúvókák – **két külön dolog**:
+  1. fúvókánként *Részt vesz az automatában* (Igen / Nem) – pl. 3 légbeszívásos + 1 folyékony műtrágyás
+     fúvóka: ez utóbbi az automatában soha nem dolgozik, kézi módban választható;
+  2. a nem engedett kombinációk (a mostani 15-ös lista + max. együtt) külön menüben, a diagram maszkról
+     elérve.
+- Csepp / fedés (1–6): **−/+ softkey** (±1 lépés) a fúvóka maszkon, a diagramon és a kiegészítők között.
+- Fúvókaszín a főlapon egyes tartónál is (a sofőr lássa, mi van beállítva).
