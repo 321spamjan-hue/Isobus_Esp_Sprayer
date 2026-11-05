@@ -210,3 +210,40 @@ Csak 16 kimenettel, nagyobb felbontásnál a CAN-es irány.
      elérve.
 - Csepp / fedés (1–6): **−/+ softkey** (±1 lépés) a fúvóka maszkon, a diagramon és a kiegészítők között.
 - Fúvókaszín a főlapon egyes tartónál is (a sofőr lássa, mi van beállítva).
+- **Softkey lapváltó a főlapon** (a kezelő ötlete, mert minden gomb fontos): a Kiegészítők külön oldala helyett
+  a főlap softkey-sora lapoz (mindig ugyanott, „1/3” jelöléssel), a maszk nem változik. Javasolt kiosztás –
+  1. munka: főkapcsoló, +, −, 100%, AUTO/KÉZI, 4 szakasz / léptető, lapváltó; 2.: automata szakasz,
+  csepp −/+, fúvókák, bal / jobb szélszóró, munkalámpa, előírt érték, beállítások, lapváltó; 3.: szakaszok
+  egyenként, számlálók, tartály töltés, lapváltó. A gépen nem létező funkció gombja nem jelenik meg.
+  (A pontos kiosztást megvalósítás előtt még átnézzük.)
+- **4 × PCA9685 (0x40–0x43) = 32 kimenet:** quattro + 12 szakasz már önmagában 17 kimenet (főelzáró + 4 sor
+  + 12 szakasz), szélszórókkal, lámpával több. A szakaszok legfeljebb 16-ig maradnak (TC, AgOpenGPS).
+
+---
+
+# Elmélet – további gépfunkciók (nem része a v0.4-nek, 2026-11-05)
+
+Cél: quattro tartós, 12 szakaszos gép teljes kezelése. Becsült kimenetigény: **28** (4 PCA9685-tel elfér).
+
+| Funkció | Kimenet / bemenet |
+|---|---|
+| Főelzáró + 4 fúvókasor + 12 szakasz | 17 |
+| Szélszóró bal / jobb, munkalámpa | 3 |
+| Nyomószűrő-tisztítás (pneumatikus vagy elektromos szelep), keverőkör lekapcsolás | 2 |
+| Keret emelés / süllyesztés | 1 (kétirányú) |
+| Nyitás / csukás: nagy szárnyak együtt, bal kisszárny, jobb kisszárny (alap: az egész gép egyszerre, egyes szárnytagok tilthatók) | 3 (kétirányú) |
+| Keret billentés jobbra / balra | 1 (kétirányú) |
+| Vonórúd jobbra / balra | 1 (kétirányú) |
+| Ventilátor fordulat: PWM arányos szelep vagy motoros szelep | a panel szabad F2 H-hídja (GPIO4/5) |
+| Ventilátor fordulatszám-jel (szinte minden típuson van; impulzus/fordulat beállítható) | FLOW2 impulzusbemenet (GPIO47) |
+| Vonórúd szög (potenciométer) | ADS1115 AIN1–3 |
+| Keret biztosan nyitva / biztosan csukva végálláskapcsoló | 2 digitális bemenet (szabad GPIO vagy PCF8574, 12 V-hoz optó / osztó) |
+
+- Hidraulika: csak az adott funkció szelepe nyit / zár (nincs külön rendszernyomás-szelep). Irányonként külön
+  tekercsnél diódás bekötéssel egy H-híd kimenet kezeli a párt. Tekercsáram 1,5–2,5 A → relé / MOSFET fokozat.
+- Biztonság: mozgás csak nyomva tartott gombra (VT, AUX-N), reteszelések (nyitás csak álló gépnél és emelt
+  keretnél, végálláson leállás, permetezés csak „biztosan nyitva” jelnél).
+- **Automata vonórúd (jövő):** a gyári (Müller) megoldásban a traktoron giroszkópos érzékelő van, a vonórúd
+  szögét potenciométer adja. Nálunk a traktor elfordulási sebessége jöhet az AgOpenGPS-ből (GNSS / IMU irány),
+  vagy saját giroszkóp modulból; ebből, a sebességből és a geometriából (vonópont – tengely távolság) számolható
+  a kívánt vonórúdszög, és a szelep ezt szabályozza.
