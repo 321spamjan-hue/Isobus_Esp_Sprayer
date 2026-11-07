@@ -4,6 +4,7 @@
 #include "sprayer/vt_scale.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -168,6 +169,20 @@ void chunked_equals_full(const std::vector<std::uint8_t> &pool) {
     CHECK(out2 == full2);
     std::uint8_t b[8];
     CHECK(!app::scale_chunk(pool.data(), size, app::ScaleTarget{}, size - 4, 8, b));   // túlolvasás
+
+    // sebesség: a feltöltés 7 bájtos darabjai (ESP32-n ez volt percekig tartó)
+    app::ScaleTarget t7;
+    t7.mask_px = 600;
+    t7.key_w = 92;
+    t7.key_h = 92;
+    std::vector<std::uint8_t> out7(size);
+    const auto start = std::chrono::steady_clock::now();
+    for (std::uint32_t off = 0; off < size; off += 7)
+        app::scale_chunk(pool.data(), size, t7, off, std::min(7u, size - off), out7.data() + off);
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+    std::printf("7 bájtos darabolás (%u bájt): %lld ms\n", static_cast<unsigned>(size), static_cast<long long>(ms));
+    CHECK(out7 == app::scale_pool(pool.data(), size, t7));
+    CHECK(ms < 200);
 }
 
 void fonts() {
