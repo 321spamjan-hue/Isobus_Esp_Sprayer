@@ -101,6 +101,33 @@ bool table_fits(std::uint32_t size) {
         if (vt::SCALE_MAP[i].offset + 4 > size) return false;
     return true;
 }
+
+// A darabonkénti méretezést a VT kliens feltöltés közben ~7 bájtonként hívja (217 kB-os poolnál
+// ~31 000-szer). Ha minden hívás a teljes, ~5000 elemes táblán megy végig (a flash-ből olvasva),
+// a feltöltés percekig tart. Ezért: a tábla ellenőrzése egyszer (poolméretenként), és a táblában
+// – ami offset szerint növekvő – bináris kereséssel csak a darabba eső elemek.
+struct TableInfo {
+    std::uint32_t size = 0;
+    bool known = false;
+    bool fits = false;
+    bool sorted = false;
+};
+
+const TableInfo &table_info(std::uint32_t size) {
+    static TableInfo info;
+    if (!info.known || info.size != size) {
+        info.size = size;
+        info.fits = table_fits(size);
+        info.sorted = true;
+        for (std::uint32_t i = 1; i < vt::SCALE_ENTRY_COUNT; ++i)
+            if (vt::SCALE_MAP[i].offset < vt::SCALE_MAP[i - 1].offset) {
+                info.sorted = false;
+                break;
+            }
+        info.known = true;
+    }
+    return info;
+}
 } // namespace
 
 std::vector<std::uint8_t> scale_pool(const std::uint8_t *pool, std::uint32_t size, const ScaleTarget &t) {
@@ -125,12 +152,25 @@ bool scale_chunk(const std::uint8_t *pool, std::uint32_t size, const ScaleTarget
                  std::uint32_t n, std::uint8_t *buf) {
     if (static_cast<std::uint64_t>(offset) + n > size) return false;
     std::memcpy(buf, pool + offset, n);
-    if (!table_fits(size)) return true;
+    const TableInfo &info = table_info(size);
+    if (!info.fits) return true;
     const Factors f = factors(t);
     const std::uint32_t end = offset + n;
-    for (std::uint32_t i = 0; i < vt::SCALE_ENTRY_COUNT; ++i) {
+    // az első elem, ami még belelóghat a darabba (a mezők legfeljebb 4 bájtosak)
+    std::uint32_t first = 0;
+    if (info.sorted) {
+        const std::uint32_t from = offset >= 3 ? offset - 3 : 0;
+        const auto *it = std::lower_bound(vt::SCALE_MAP, vt::SCALE_MAP + vt::SCALE_ENTRY_COUNT, from,
+                                          [](const vt::ScaleEntry &e, std::uint32_t v) { return e.offset < v; });
+        first = static_cast<std::uint32_t>(it - vt::SCALE_MAP);
+    }
+    for (std::uint32_t i = first; i < vt::SCALE_ENTRY_COUNT; ++i) {
         const auto &e = vt::SCALE_MAP[i];
-        if (e.offset >= end || e.offset + 4 <= offset) continue;
+        if (e.offset >= end) {
+            if (info.sorted) break;
+            continue;
+        }
+        if (e.offset + 4 <= offset) continue;
         std::uint8_t tmp[4];
         std::memcpy(tmp, pool + e.offset, 4);
         patch(tmp, e, f, t);
