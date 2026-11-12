@@ -197,7 +197,7 @@ void BoardIo::write_valves(const sprayer::Settings &s, const sprayer::ValveMap &
 void BoardIo::apply(const sprayer::Settings &s, const sprayer::Outputs &o) {
     const bool enabled = board::HAS_OUTPUTS && s.out_enable;
     diag_.outputs_enabled = enabled;
-    diag_.ext_count = board::HAS_OUTPUTS ? std::clamp(static_cast<int>(s.io_ext), 0, board::PCA9685_MAX - 1) : 0;
+    diag_.ext_count = board::HAS_OUTPUTS ? std::clamp(static_cast<int>(s.io_ext), 0, 3) : 0;   // legfeljebb 3 bővítő (0x41–0x43)
     diag_.output_count = board::HAS_OUTPUTS ? sprayer::board_output_count(s, board::OUTPUT_COUNT) : 0;
     const sprayer::ValveMap m = sprayer::map_valves(s, o, board::HAS_OUTPUTS ? diag_.output_count : 16);
     diag_.valve_on = m.on;
