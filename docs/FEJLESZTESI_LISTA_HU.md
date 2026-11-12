@@ -210,12 +210,19 @@ Csak 16 kimenettel, nagyobb felbontásnál a CAN-es irány.
      elérve.
 - Csepp / fedés (1–6): **−/+ softkey** (±1 lépés) a fúvóka maszkon, a diagramon és a kiegészítők között.
 - Fúvókaszín a főlapon egyes tartónál is (a sofőr lássa, mi van beállítva).
-- **Softkey lapváltó a főlapon** (a kezelő ötlete, mert minden gomb fontos): a Kiegészítők külön oldala helyett
-  a főlap softkey-sora lapoz (mindig ugyanott, „1/3” jelöléssel), a maszk nem változik. Javasolt kiosztás –
-  1. munka: főkapcsoló, +, −, 100%, AUTO/KÉZI, 4 szakasz / léptető, lapváltó; 2.: automata szakasz,
-  csepp −/+, fúvókák, bal / jobb szélszóró, munkalámpa, előírt érték, beállítások, lapváltó; 3.: szakaszok
-  egyenként, számlálók, tartály töltés, lapváltó. A gépen nem létező funkció gombja nem jelenik meg.
-  (A pontos kiosztást megvalósítás előtt még átnézzük.)
+- **Softkey lapok a főlapon – VÉGLEGES (2026-11-12):** a Kiegészítők külön oldala megszűnik, a főlap maszkja
+  marad, csak a softkey-sor lapoz. 10 gombos terminál, sorrend: jobb oszlop fentről le, bal oszlop fentről le;
+  a **lapváltó mindig a bal oszlop alján**, „1/3” jelöléssel, **körbe lapoz** (1 → 2 → 3 → 1).
+
+  | Lap | Bal oszlop (fentről le) | Jobb oszlop (fentről le) |
+  |---|---|---|
+  | 1. Munka | Szakasz 1 / balról zár · Szakasz 2 / balra nyit · Szakasz 3 / jobbra nyit · Szakasz 4 / jobbról zár · **Lapváltó** | Főkapcsoló · Mennyiség + · Mennyiség − · 100% · AUTO/KÉZI |
+  | 2. Fúvóka, kiegészítők | Bal szélszóró · Jobb szélszóró · Munkalámpa · *(tartalék)* · **Lapváltó** | Automata szakasz · Csepp + · Csepp − · Fúvókák (rajz, diagram) · Előírt érték 1-2-3 |
+  | 3. Egyéb | – · – · – · – · **Lapváltó** | Szakaszok egyenként · Számlálók · Tartály töltés · Beállítások · – |
+
+  - Az 1. lap bal 4 gombja a Gép beállítás szerint szakaszgomb (≤ 4 szakasz) vagy léptető.
+  - A gépen nem létező funkció helye **üres marad** (nem csúsznak a gombok) – a sofőr megszokja a helyeket.
+  - **Visszaugrás:** a 2. / 3. lapról kb. 15 s tétlenség után a gombsor magától visszaáll az 1. lapra.
 - **4 × PCA9685 (0x40–0x43) = 32 kimenet:** quattro + 12 szakasz már önmagában 17 kimenet (főelzáró + 4 sor
   + 12 szakasz), szélszórókkal, lámpával több. A szakaszok legfeljebb 16-ig maradnak (TC, AgOpenGPS).
 
