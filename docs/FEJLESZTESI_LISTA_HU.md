@@ -219,6 +219,10 @@ Csak 16 kimenettel, nagyobb felbontásnál a CAN-es irány.
 - **4 × PCA9685 (0x40–0x43) = 32 kimenet:** quattro + 12 szakasz már önmagában 17 kimenet (főelzáró + 4 sor
   + 12 szakasz), szélszórókkal, lámpával több. A szakaszok legfeljebb 16-ig maradnak (TC, AgOpenGPS).
 
+- **Memória-takarékosítás** (a RAM a szűk keresztmetszet: ~300 kB belső, PSRAM ezen a panelen nem lehet,
+  mert a GPIO35–37 a W5500-é): tömörebb VT-gyorsítótár (a VtUi cache), a virtuális képernyő (Windows-program)
+  csak használatkor fusson, a nagyobb webes válaszok darabokban (mint a /api/schema javításnál).
+
 ---
 
 # Elmélet – további gépfunkciók (nem része a v0.4-nek, 2026-11-05)
@@ -247,3 +251,51 @@ Cél: quattro tartós, 12 szakaszos gép teljes kezelése. Becsült kimenetigén
   szögét potenciométer adja. Nálunk a traktor elfordulási sebessége jöhet az AgOpenGPS-ből (GNSS / IMU irány),
   vagy saját giroszkóp modulból; ebből, a sebességből és a geometriából (vonópont – tengely távolság) számolható
   a kívánt vonórúdszög, és a szelep ezt szabályozza.
+
+## Elmélet – külön hidraulika-modul (slave), 2026-11-05
+
+A hidraulika és az automata vonórúd ne a fő panelt terhelje (RAM), és a biztonsági funkciók a fő
+vezérlő hibájától függetlenül működjenek.
+
+- **Panel:** Waveshare ESP32-S3-ETH-8DI-8RO-C (izolált CAN 120 Ω jumperrel, 7–36 V, 8 leválasztott bemenet,
+  8 relé 10 A / 30 V DC, DIN-sínes doboz, GPIO tüskesor + I2C). Mellé kiegészítő panel:
+  - további relék / MOSFET-kimenetek (a kétirányú funkciók irányonként 1-1 relét kérnek: 5 funkció = 10 relé;
+    gyakori kapcsoláshoz – pl. automata billentés – MOSFET jobb; minden tekercsre szabadonfutó dióda);
+  - PWM-es motorvezérlő (pl. Cytron) az arányos vonórúdszelephez;
+  - ADS1115 a vonórúd-potenciométerhez.
+- **Kommunikáció:** a meglévő ISOBUS buszon, saját ISOBUS-címmel, gyártói (proprietary) üzenetekkel (egy
+  Working Set több tagja). Külön CAN busz nem kell (az ESP32-S3-ban egy CAN-vezérlő van).
+- **Master – slave:**
+  - master (fő panel): VT, gombok, AUX-N, web; a beállítások (geometria, kalibrálás) itt tárolódnak, induláskor
+    és változáskor átmennek a modulra (a modul másolatot tart);
+  - slave (modul): végrehajt; a vonórúd-szabályzás helyben fut (a giroszkóp adata közvetlenül hozzá jön CAN-en);
+    állapot 10–20 Hz-en (szög, végálláskapcsolók, hibák).
+- **Biztonság (a modulon):** mozgás csak nyomva tartott gombra (a master 100 ms-onként „még nyomva”, ha elmarad
+  → stop); életjel ~300 ms – kiesésnél minden hidraulika le, a vonórúd tart / középre, hiba; reteszelések
+  (végállások, nyitás csak álló gépnél) a modul saját döntése.
+- **Frissítés:** a master frissíti CAN-en – webes Rendszer → „Modulok”: verzió + feltöltés; darabolva,
+  ellenőrzőösszeggel, a modul tartalék partíciójára, sikertelen indulásnál visszaáll (mint az OTA). ~1 MB kb.
+  1–2 perc 250 kbit/s-on. Indításkor verzió / protokoll egyeztetés: eltérésnél a master nem engedi a hidraulikát.
+  A kiadásban mindkét .bin; első feltöltés USB-n.
+
+## Elmélet – automata vonórúd, 2026-11-05
+
+- **Elfordulási sebesség forrása:** saját giroszkóp a traktoron (fő forrás) – BNO085 / BNO086 soros (RVC) módban,
+  vagy SYD Dynamics TransducerM TM171 (kész doboz, gyári kalibrálás, UART, 5 V); a BNO055 nem ajánlott. Iránytű
+  kikapcsolva (a traktor vasa miatt), nullázás álló gépnél, merev rögzítés a fülkében, eredeti modul, szűrt táp.
+  Egy kis ESP32 küldi CAN-en (az ISOBUS kábelen). Igényesebb változat: autóipari ASM330LHH. A firmware többféle
+  érzékelőt kezeljen.
+- Az **AgOpenGPS** iránya / fordulása csak második, ellenőrző forrás (hosszú függőségi lánc: GNSS → PC → AgIO →
+  hálózat; lassú, éles fordulásnál, álló helyzetben és tolatáskor gyenge). A két forrás tartós eltérése = hiba.
+  Ha a GNSS vevő ISOBUS-on (NMEA 2000) küld „Rate of Turn”-t, az is használható.
+- **Szabályzás:** a kívánt vonórúdszöget az ESP számolja a traktor fordulási sugarából (sebesség / elfordulási
+  sebesség) és a geometriából (hátsó tengely → vonópont, vonópont → vonórúd csukló, csukló → permetező tengely),
+  ezt zárt körben (potenciométer) tartja. Beállítás: követés erőssége, sebességhatár (fölötte középre zár),
+  tolatás (középre zár), csak munkahelyzetben / automata módban.
+- **Szelep:** arányos irányváltó, két tekercs (1,5–3 A), 100–200 Hz PWM + dither, H-híddal (polaritás + diódák
+  választják a tekercset). A tekercs melegedését a zárt kör kiegyenlíti; árammérés opcionális.
+- **Kalibrálás:** helyzet 3 ponton (bal végállás, közép, jobb végállás feszültsége + mechanikus szög), szoftveres
+  végállás az ütköző előtt, lassítás a végállás közelében; mozgás: irányonkénti holtsáv (félautomata: a kitöltés
+  lassú emelése, amíg a szög változik), max. kitöltés, felfutás, a mért sebességből a szabályzó alapértékei.
+- **Hibafigyelés:** a potenciométer jele a kalibrált tartományon kívül, vagy vezérlésre nincs mozgás (szakadás,
+  beragadás) → riasztás, megállás, kézi mód.
