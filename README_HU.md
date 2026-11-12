@@ -21,19 +21,19 @@ Tesztpanel (kimenetek nélkül): AgIsoAuxInputs ESP32-S3R8N8.
 |---|---|
 | Kijuttatás | 3 előírt érték (l/ha), ±% léptetés, AUTO/KÉZI mód, „Permetezés ez alatt ki” és „Szabályzás ez alatt ki” sebességküszöb |
 | Szabályzás | **Motoros szabályzószelep (PWM + DIR)** vagy **arányos szelep hidromotoros szivattyúhoz (PWM)**; PWM min/max, felfutás/lefutás, tolerancia, szabályzási állandó, PWM frekvencia, DIR fordítás; opció: *a motoros szabályzó egyben a főelzáró* |
-| Szakaszolás | 1–16 szakasz, egyedi szélesség (alapból a munkaszélesség egyenlő osztása cm-re), **bypass-os** vagy **dinamikus** szakaszolás, főkapcsoló, egyenkénti BE/KI, a permetezőknél megszokott **balról zár / balra nyit, jobbról zár / jobbra nyit** sorban (főképernyő softkey, AUX-N, web) |
-| Szélszóró fúvóka | bal és jobb, kiegészítőként: **önálló** (gombbal) vagy **egy kiválasztott szakasszal együtt** (csak akkor nyit, ha az a szakasz permetez); a főképernyőn a keret végén látszik, ha működik |
+| Szakaszolás | 1–16 szakasz, egyedi szélesség (alapból a munkaszélesség egyenlő osztása cm-re), **bypass-os** vagy **dinamikus** szakaszolás, főkapcsoló, egyenkénti BE/KI, 4 szakaszig a főlapon **1-2-3-4 szakaszgomb**, fölötte a permetezőknél megszokott **balról zár / balra nyit, jobbról zár / jobbra nyit** léptető (választható; AUX-N, web) |
+| Szélszóró fúvóka, munkalámpa | bal és jobb szélszóró: **önálló** (gombbal) vagy **egy kiválasztott szakasszal együtt**; a főképernyőn a keret végén körvonallal, ha engedélyezve, kitöltve, ha szór. **Munkalámpa** kapcsolható kimenettel |
 | Nyomás | **nyomásszenzor** (ADS1115 analóg bemenet: csatorna, feszültség 0 baron / a méréshatáron, méréshatár, nullázás) vagy szenzor nélkül **elméleti nyomás** a kiválasztott ISO fúvókából (01…10) és a fúvókatávolságból: `p = 3 bar × (q / q3bar)²`; min./max. riasztás |
-| Kimenetek (RCv1.7) | 8 szelepkimenet, **második PCA9685-tel (0x41) 16** (két- vagy egyvezetékes, irányfordítás); a főelzáró (polaritásváltós vagy csak kivezérlés, inverz), a szélszórók és a fúvókasorok kimenete választható, a szakaszok sorban a többit kapják; a szabályzó H-hídon (motoros: irány szerint IN1/IN2, arányos: IN1), Cytron engedélyezés |
+| Kimenetek (RCv1.7) | 8 szelepkimenet, **további PCA9685-ökkel (0x41–0x43) 16 / 24 / 32** (két- vagy egyvezetékes, irányfordítás); a főelzáró (polaritásváltós vagy csak kivezérlés, inverz), a szélszórók és a fúvókasorok kimenete választható, a szakaszok sorban a többit kapják; a szabályzó H-hídon (motoros: irány szerint IN1/IN2, arányos: IN1), Cytron engedélyezés |
 | Átfolyásmérő | imp/liter kézzel vagy **tartály-mérlegeléses kalibrálással** (sűrűség-korrekcióval), mért l/min, tényleges l/ha |
 | Sebesség | kerékszenzor (imp/100 m, **100 m-es kalibrálás**), ISOBUS (föld/radar/GPS, traktor kerék, gép által választott, NMEA GPS), ISOBUS kiesésnél kerék tartalék, szimulált sebesség |
 | Tartály | tartályméret, feltöltés (tele / új szint / hozzáadás), fogyásjelzés, maradék riasztás, hátralévő ha és km |
 | Számlálók | napi (törölhető) és összesítő: terület, kijuttatott mennyiség, út, munkaidő |
 | Task Controller | **TC-BAS** (dokumentáció), **TC-SEC** (automatikus szakaszvezérlés, tehetetlenség BE/KI), **TC-GEO** (kijuttatási térkép előírt értéke); geometria: önjáró első/hátsó keret, függesztett, vontatott; **szakaszonkénti előre/hátra eltolás** a keret vonalához képest |
-| AgOpenGPS | Etherneten gépmodulként az AgIO-ban: sebesség (PGN 254/239), szakaszállapot (PGN 239) az automata szakaszkapcsoláshoz, festés / munkakapcsoló (PGN 234) küldése; fix IP (alap 192.168.5.132) vagy DHCP |
-| AUX-N | főkapcsoló, dózis + / − (kézi módban a szabályzót mozgatja, amíg nyomva), balról zár / balra nyit / jobbra nyit / jobbról zár, automata szakasz, minden szakasz, bal / jobb szélszóró, AUTO/KÉZI, nyugtázás, dózis 100%, fúvóka automata, és **mind a 16 szakasz külön**; a hozzárendelés megmarad |
-| Diagnosztika | VT-n (Beállítások → Szerviz → Diagnosztika) és weben a nyers be- és kimenetek: 8 (bővítővel 16) szelepkimenet, H-híd IN1/IN2, átfolyás és kerék Hz + impulzusszám, AIN0–3 feszültség, mért / elméleti nyomás, áramok, I2C állapot, AgOpenGPS, AUX-N |
-| Fúvókaváltás | **tandem / quattro** fúvókatartó (A–D sor külön kimeneten, mátrix a szakaszszelepekkel): ISO fúvóka soronként, munkanyomás-tartomány, 15 kombináció egyenként tiltható, max. együtt működő fúvóka, **automata váltás** a szükséges átfolyás szerint „csepp / fedés 1–6” váltási ponttal és átfedéssel (előbb az új BE), kézi mód; diagram a VT-n és a weben |
+| AgOpenGPS | Etherneten gépmodulként az AgIO-ban: sebesség (PGN 254/239), szakaszállapot (PGN 239) az automata szakaszkapcsoláshoz, festés / munkakapcsoló (PGN 234) küldése – a munkakapcsoló a főkapcsoló (kezelt területen sem áll le az AOG automatikája), a permetezőn kézzel lekapcsolt szakasz az AOG-ban is KI; fix IP (alap 192.168.5.132) vagy DHCP |
+| AUX-N | főkapcsoló, dózis + / − (kézi módban a szabályzót mozgatja, amíg nyomva), balról zár / balra nyit / jobbra nyit / jobbról zár, automata szakasz, minden szakasz, bal / jobb szélszóró, AUTO/KÉZI, nyugtázás, dózis 100%, fúvóka automata, munkalámpa, csepp + / −, és **mind a 16 szakasz külön**; a hozzárendelés megmarad |
+| Diagnosztika | VT-n (Beállítások → Szerviz → Diagnosztika) és weben a nyers be- és kimenetek: 8 (bővítőkkel 32) szelepkimenet, H-híd IN1/IN2, átfolyás és kerék Hz + impulzusszám, AIN0–3 feszültség, mért / elméleti nyomás, áramok, I2C állapot, AgOpenGPS, AUX-N |
+| Fúvókaváltás | **tandem / quattro** fúvókatartó (a gép profiljában; A–D sor külön kimeneten, mátrix a szakaszszelepekkel): egy helyen a **FÚVÓKÁK egység** – szórótest rajza ISO színekkel, kézi A–D / automata, **csepp −/+ gomb** (1–6), diagram; fúvókánként *részt vesz az automatában*, a tiltott kombinációk és a max. együtt a diagramról; **automata váltás** átfedéssel (előbb az új BE); a főlapon a fúvókaszínek mutatják, melyik dolgozik |
 | Kezelés | VT terminál, Wi-Fi web (telefon/tablet), **Windows-program** (Ethernet vagy Wi-Fi), OTA frissítés |
 | Riasztások | nincs átfolyás, előírt érték nem tartható, nincs sebességjel, tartály alacsony/üres, szakaszszélesség-eltérés, nyomás min./max., nyomásszenzor hiba, TC / AgOpenGPS kapcsolat megszakadt, kimenetek letiltva, fúvóka a munkanyomáson kívül stb. |
 
@@ -41,22 +41,25 @@ Tesztpanel (kimenetek nélkül): AgIsoAuxInputs ESP32-S3R8N8.
 
 A képek a generált object poolból készülnek (`docs/vt_preview/`), a jobb oldali oszlop a softkey-ek.
 
-| Főképernyő | Funkciók | Beállítás menü |
+| Főképernyő (1. lap) | 2. softkey lap | Beállítás menü |
 |---|---|---|
-| ![](docs/vt_preview/01_fokepernyo.png) | ![](docs/vt_preview/05_funkciok.png) | ![](docs/vt_preview/04_menu.png) |
+| ![](docs/vt_preview/01_fokepernyo.png) | ![](docs/vt_preview/01b_fokepernyo_2lap.png) | ![](docs/vt_preview/04_menu.png) |
 
-| Fúvóka és nyomás (csoport) | Fúvókaváltás (diagram) | Diagnosztika (I/O) |
+| FÚVÓKÁK egység | Fúvókaváltás (diagram) | Diagnosztika (I/O) |
 |---|---|---|
-| ![](docs/vt_preview/09_2_csoport_nozzle.png) | ![](docs/vt_preview/08_fuvokavaltas.png) | ![](docs/vt_preview/06_diagnosztika_io.png) |
+| ![](docs/vt_preview/08_fuvokak.png) | ![](docs/vt_preview/08b_fuvokavaltas_diagram.png) | ![](docs/vt_preview/06_diagnosztika_io.png) |
 
-**Főképernyő softkey-ek** (legfeljebb 10, a Müller BASIC 2 × 5 gombjára is): jobb oszlop – Főkapcsoló ·
-+ · − · Automata szakasz (TC / AgOpenGPS) · Beállítások; bal oszlop – Balról zár · Balra nyit ·
-Jobbra nyit · Jobbról zár · Funkciók. AUTO módban a +/− az előírt értéket lépteti (alapból ±10%),
-KÉZI módban a szabályzót mozgatja (nyomva tartva folyamatosan).
+**Főképernyő softkey-lapok** (10 gombos terminál, 2 × 5; a lapváltó mindig a bal oszlop alján, körbe
+lapoz, 15 s után vissza az 1. lapra; a gépen nem létező funkció helye üres marad):
 
-**Funkciók** (3 × 3 érintőgomb + softkey-ek): AUTO/KÉZI · Előírt érték 1-2-3 · Mennyiség 100% ·
-Szakaszok egyenként · Bal / jobb szélszóró · Fúvókaváltás · Számlálók · Tartály töltés. A gépen nem
-létező funkció (szélszóró, fúvókaváltás) gombja nem látszik.
+| Lap | Jobb oszlop | Bal oszlop |
+|---|---|---|
+| 1. Munka | Főkapcsoló · + · − · 100% · AUTO/KÉZI | Szakasz 1–4 (vagy balról zár / balra nyit / jobbra nyit / jobbról zár) · Lapváltó |
+| 2. Fúvóka, kiegészítők | Automata szakasz · Csepp + · Csepp − · Fúvókák · Előírt érték 1-2-3 | Bal szélszóró · Jobb szélszóró · Munkalámpa · – · Lapváltó |
+| 3. Egyéb | Szakaszok egyenként · Számlálók · Tartály töltés · Beállítások | Lapváltó |
+
+AUTO módban a +/− az előírt értéket lépteti (alapból ±10%), KÉZI módban a szabályzót mozgatja (nyomva
+tartva folyamatosan).
 **Beállítások:** 8 csoport – Kijuttatás · Gép · Fúvóka és nyomás · Szabályzó · Mérés, kalibrálás ·
 Kimenetek · Szakaszolás, TC · Szerviz. Egyoldalas csoport rögtön az oldalt nyitja, a többi almenüt;
 minden beállítás pontosan egy helyen van. Az általános gombok (beállítások, TC, AgOpenGPS, szimuláció,
@@ -227,8 +230,8 @@ ctest --test-dir build-host --output-on-failure
 * `test_core` – a vezérlőmag unit tesztjei (szabályzás szimulált gépen, szakaszolás, kalibrálás…)
 * `iop_check` – az object pool ellenőrzése az AgIsoStack++ VT-szerver parserével
 * `isobus_sim` – teljes ISOBUS-szimuláció virtuális CAN-en: saját ECU + VT-szerver + TC-szerver
-  (pool feltöltés, értékfrissítés, softkey/gomb/beviteli események, szakaszok balról/jobbról, Funkciók /
-  Diagnosztika oldal, DDOP, TC-SEC, TC-GEO, DDOP újratöltés, szakaszonkénti X eltolás a DDOP-ban)
+  (pool feltöltés, értékfrissítés, softkey/gomb/beviteli események, szakaszok balról/jobbról, softkey lapok,
+  menü- és FÚVÓKÁK navigáció, DDOP, TC-SEC, TC-GEO, DDOP újratöltés, szakaszonkénti X eltolás a DDOP-ban)
 * `test_scaler` – a pool feltöltéskori méretezése (darabonként is, VT2 AUX-csere)
 
 **Webes demó PC-n:** `cmake -S host -B build-host -DSPRAYER_WEB_DEMO=ON && cmake --build build-host`

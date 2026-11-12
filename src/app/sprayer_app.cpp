@@ -103,10 +103,15 @@ void SprayerApp::set_aux_storage(std::function<std::vector<std::uint8_t>()> load
 
 std::string SprayerApp::aux_json() const { return aux_->json(); }
 
-std::string SprayerApp::virtual_vt_json() const { return vscreen_ ? vscreen_->json(vt::POOL_VERSION) : "{}"; }
+std::string SprayerApp::virtual_vt_json() const {
+    if (!vscreen_) return "{}";
+    vscreen_->touch();   // a virtuális képernyő csak akkor él (és foglal RAM-ot), ha valaki nézi
+    return vscreen_->json(vt::POOL_VERSION);
+}
 
 bool SprayerApp::virtual_vt_event(const std::string &kind, std::uint16_t id, std::uint8_t act, std::uint32_t value) {
     if (!vui_) return false;
+    if (vscreen_) vscreen_->touch();
     if (kind == "key") vui_->on_softkey(id, act);
     else if (kind == "button") vui_->on_button(id, act);
     else if (kind == "num") vui_->on_numeric(id, value);

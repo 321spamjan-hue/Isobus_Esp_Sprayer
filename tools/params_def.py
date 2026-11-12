@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
 MAX_SECTIONS = 16
+MAX_OUTPUTS = 32      # 4 × PCA9685 (kimenetenként 2 csatorna)
 
 
 @dataclass(frozen=True)
@@ -82,9 +83,21 @@ add("reg_min_speed", "rate", "Szabályzás ez alatt ki", "Szab. ez alatt ki", "f
                          "Legalább akkora legyen, mint a 'Permetezés ez alatt ki'.")
 
 # --------------------------------------------------------------------------- gép, szakaszok
+add("machine_type", "tc", "Géptípus", "Géptípus", "enum", 2,
+    options=("Önjáró, első keret", "Önjáró, hátsó keret", "Függesztett", "Vontatott"), vt_page="machine",
+    help="A gép profilja: a főlap rajza és a TC geometria is ehhez igazodik.")
+add("holder_type", "machine", "Fúvókatartó", "Fúvókatartó", "enum", 0,
+    options=("Egyes (normál)", "Tandem (2 fúvóka)", "Quattro (4 fúvóka)"), vt_page="machine",
+    help="Tandem / quattro: a fúvókák (sorok) a Kimenetek oldalon megadott kimeneteken kapcsolnak; a "
+         "szakaszolást a szakaszszelepek végzik (mátrix: a fúvóka akkor permetez, ha a szakasza ÉS a sora BE). "
+         "A fúvókák mérete: Fúvóka és nyomás.")
 add("width_m", "machine", "Munkaszélesség", "Munkaszélesség", "float", 4.0, 0.5, 60, 0.01, 2, "m", vt_page="machine")
 add("section_count", "machine", "Szakaszok száma", "Szakaszok száma", "int", 3, 1, MAX_SECTIONS, 1, 0, "db",
     vt_page="machine")
+add("sec_keys", "machine", "Szakaszgombok a főlapon", "Szakaszgombok", "enum", 0,
+    options=("Automatikus (4-ig egyenként)", "Egyenként (1-4. szakasz)", "Léptető (balról / jobbról)"),
+    vt_page="machine",
+    help="Automatikus: 4 szakaszig 1-2-3-4 gomb, fölötte léptető (balról zár / nyit, jobbról nyit / zár).")
 add("section_mode", "machine", "Szakaszolás típusa", "Szakaszolás", "enum", 0,
     options=("Bypass-os", "Dinamikus"), vt_page="machine",
     help="Bypass: a lekapcsolt szakasz a folyadékot visszavezeti, a szabályzás mindig a teljes "
@@ -178,8 +191,6 @@ add("tank_warn", "machine", "Jelzés maradéknál", "Jelzés maradéknál", "flo
 add("tc_enable", "tc", "Task Controller kliens", "TC kliens", "bool", 1, options=YES_NO, vt_page="geometry")
 add("tc_sec", "tc", "Automatikus szakaszvezérlés (TC-SEC)", "TC-SEC", "bool", 1, options=YES_NO, vt_page="geometry")
 add("tc_geo", "tc", "Kijuttatási térkép (TC-GEO)", "TC-GEO", "bool", 1, options=YES_NO, vt_page="geometry")
-add("machine_type", "tc", "Géptípus", "Géptípus", "enum", 2,
-    options=("Önjáró, első keret", "Önjáró, hátsó keret", "Függesztett", "Vontatott"), vt_page="geometry")
 add("boom_x_m", "tc", "Referenciapont → keret (fúvókák) távolság", "Ref. → keret", "float", 1.0, 0, 30, 0.01, 2, "m",
     vt_page="geometry",
     help="Önjáró: a terminálban beállított referenciaponttól. Függesztett: a hárompont-felfüggesztéstől. "
@@ -197,26 +208,28 @@ for i in range(MAX_SECTIONS):
              "a keret vonalához képest. A TC a szakaszonkénti eltolással kapcsol.")
 
 # --------------------------------------------------------------------------- több fúvókás tartó (tandem / quattro)
-add("holder_type", "nozzle", "Fúvókatartó", "Fúvókatartó", "enum", 0,
-    options=("Egyes (normál)", "Tandem (2 fúvóka)", "Quattro (4 fúvóka)"), vt_page="nozzles",
-    help="Tandem / quattro: a fúvókák (sorok) a Kimenetek oldalon megadott kimeneteken kapcsolnak; a "
-         "szakaszolást a szakaszszelepek végzik (mátrix: a fúvóka akkor permetez, ha a szakasza ÉS a sora BE).")
 for _row in "BCD":
     add(f"noz_iso_{_row.lower()}", "nozzle", f"{_row} fúvóka ISO mérete", f"Fúvóka ({_row}) ISO", "enum", 4,
         options=ISO_SIZES, vt_page="nozzles")
-add("noz_mode", "nozzle", "Fúvókaváltás", "Fúvókaváltás", "enum", 0, options=("Automata", "Kézi"), vt_page="nozzles",
-    help="Automata: a munkanyomás-tartomány szerint vált fúvóka(kombinációt). Kézi: a Funkciók → Fúvókák oldalon.")
+for _row in "ABCD":
+    add(f"noz_auto_{_row.lower()}", "nozzle", f"{_row} fúvóka részt vesz az automata váltásban",
+        f"{_row} az automatában", "bool", 1, options=YES_NO, vt_page="nozzles",
+        help="Nem: ez a fúvóka (pl. folyékony műtrágyás) az automata váltásban soha nem dolgozik, kézi módban "
+             "választható.")
+# a kezelés (automata / kézi) a FÚVÓKÁK oldal gombjairól megy, beállítóoldalon nincs
+add("noz_mode", "nozzle", "Fúvókaváltás", "Fúvókaváltás", "enum", 0, options=("Automata", "Kézi"),
+    help="Automata: a munkanyomás-tartomány szerint vált fúvóka(kombinációt). Kézi: a FÚVÓKÁK oldal A-D gombjaival.")
 add("p_work_min", "nozzle", "Munkanyomás minimum (fúvókaváltáshoz)", "Munkanyomás min.", "float", 1.5, 0.5, 20, 0.1, 1,
     "bar", vt_page="nozzles")
 add("p_work_max", "nozzle", "Munkanyomás maximum (fúvókaváltáshoz)", "Munkanyomás max.", "float", 5.0, 1, 30, 0.1, 1,
     "bar", vt_page="nozzles")
 add("droplet", "nozzle", "Váltási pont: 1 = nagy csepp (korai váltás) … 6 = nagy fedés (késői váltás)",
-    "Csepp / fedés 1-6", "int", 3, 1, 6, 1, 0, "", vt_page="nozzles",
+    "Csepp / fedés 1-6", "int", 3, 1, 6, 1, 0, "",
     help="A két szomszédos fúvóka(kombináció) közös tartományát 6 részre osztja: 1 = a nagyobb fúvóka minél "
          "hamarabb belép (nagyobb csepp, kisebb nyomás), 6 = a kisebb fúvóka minél tovább kitart (nagyobb "
          "nyomás, jobb fedés).")
 add("noz_max", "nozzle", "Egyszerre dolgozó fúvókák legfeljebb", "Max. együtt", "int", 4, 1, 4, 1, 0, "db",
-    vt_page="nozzles")
+    vt_page="combos")
 add("noz_overlap_ms", "nozzle", "Átfedés váltáskor (előbb az új BE, utána a régi KI)", "Váltási átfedés", "int", 400,
     0, 3000, 50, 0, "ms", vt_page="nozzles")
 COMBOS = [(1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1), (1, 1, 0, 0), (1, 1, 1, 0), (1, 1, 1, 1),
@@ -237,7 +250,7 @@ add("out_enable", "outputs", "Kimenetek engedélyezése (valódi szelepek, szab�
     help="Biztonsági kapcsoló: Nem állásban a panel semmit nem kapcsol (szelepek, szabályzómotor), "
          "a számított értékek csak a kijelzőn látszanak. Csak kimenetekkel rendelkező panelen hat.")
 add("main_out", "outputs", "Főelzáró kimenete", "Főelzáró kimenet", "enum", 8,
-    options=("Nincs külön kimenet",) + tuple(f"{k}. kimenet" for k in range(1, 17)), vt_page="outputs",
+    options=("Nincs külön kimenet",) + tuple(f"{k}. kimenet" for k in range(1, MAX_OUTPUTS + 1)), vt_page="outputs",
     help="Melyik szelepkimenetre kötött a főelzáró. A szakaszok sorban a többi kimenetet kapják "
          "(1. szakasz = első szabad kimenet). 'Szabályzó egyben főelzáró' esetén lehet 'Nincs'.")
 add("valve_wiring", "outputs", "Szakaszszelepek bekötése", "Szelep bekötés", "enum", 0, vt_page="outputs",
@@ -249,15 +262,17 @@ add("main_mode", "outputs", "Főelzáró működése", "Főelzáró működés",
          "Az első szakasz indulásakor nyit, az utolsó leállásakor zár.")
 add("main_invert", "outputs", "Főelzáró fordított működés (inverz)", "Főelzáró inverz", "bool", 0, options=YES_NO,
     vt_page="outputs", help="Igen: a főelzáró kimenete fordítva működik (pl. nyitásra tápot elvevő szelephez).")
-add("io_ext", "outputs", "Második kimeneti bővítő (+8 kimenet)", "Bővítő +8 kimenet", "enum", 0,
-    options=("Nincs", "PCA9685 a 0x41 címen"), vt_page="outputs",
-    help="Második PCA9685 a meglévővel azonos kiosztással (kimenetenként két csatorna, H-híddal): 9–16. kimenet.")
+add("io_ext", "outputs", "Kimeneti bővítők (PCA9685)", "Kimeneti bővítő", "enum", 0,
+    options=("Nincs (8 kimenet)", "1 db: 0x41 (16 kimenet)", "2 db: 0x41-0x42 (24 kimenet)",
+             "3 db: 0x41-0x43 (32 kimenet)"), vt_page="outputs",
+    help="További PCA9685 panelek a meglévővel azonos kiosztással (kimenetenként két csatorna, H-híddal), "
+         "egymás utáni címeken (A0/A1 címláb): 9–16., 17–24., 25–32. kimenet.")
 add("valve_invert", "outputs", "Szelepirány megfordítása (szakaszok)", "Szelepirány fordít", "bool", 0, options=YES_NO,
     vt_page="outputs",
     help="Ha a szelepek fordítva működnek (nyitás helyett zárnak), ezzel cserélhető a két vezeték szerepe.")
 
 SIDE_MODES = ("Nincs", "Önálló (gombbal)", "Szakasszal együtt")
-OUT_CHOICES = ("Nincs",) + tuple(f"{k}. kimenet" for k in range(1, 17))
+OUT_CHOICES = ("Nincs",) + tuple(f"{k}. kimenet" for k in range(1, MAX_OUTPUTS + 1))
 for _row in "ABCD":
     add(f"noz_out_{_row.lower()}", "outputs", f"{_row} fúvókasor kimenete (tandem / quattro)", f"{_row} sor kimenet",
         "enum", 0, options=OUT_CHOICES, vt_page="outputs")
@@ -274,6 +289,8 @@ add("edge_r_sec", "outputs", "Jobb szélszóró ezzel a szakasszal", "Jobb: szak
     "", vt_page="edge")
 add("edge_r_out", "outputs", "Jobb szélszóró kimenete", "Jobb: kimenet", "enum", 0, options=OUT_CHOICES,
     vt_page="edge")
+add("light_out", "outputs", "Munkalámpa kimenete", "Munkalámpa kimenet", "enum", 0, options=OUT_CHOICES,
+    vt_page="edge", help="Nincs: a munkalámpa gomb nem jelenik meg. A lámpa a főkapcsolótól függetlenül kapcsol.")
 
 # --------------------------------------------------------------------------- AgOpenGPS (csak Ethernetes panelen, pl. RCv1.7)
 add("aog_enable", "tc", "AgOpenGPS kapcsolat (Ethernet, UDP 8888 / 9999)", "AgOpenGPS", "bool", 0, options=YES_NO,
@@ -308,26 +325,29 @@ VT_PAGES = [
     ("rate", "KIJUTTATÁS"),
     ("machine", "GÉP"),
     ("sections_w", "SZAKASZSZÉLESSÉGEK"),
-    ("nozzles", "FÚVÓKA, FÚVÓKATARTÓ"),
+    ("nozzles", "FÚVÓKÁK – BEÁLLÍTÁS"),
     ("combos", "FÚVÓKAKOMBINÁCIÓK"),
     ("pressure", "NYOMÁS"),
     ("regulator", "SZABÁLYZÓ"),
     ("speed", "SEBESSÉG"),
     ("flow_cal", "ÁTFOLYÁSMÉRÕ"),
     ("outputs", "KIMENETEK"),
-    ("edge", "SZÉLSZÓRÓ FÚVÓKÁK"),
+    ("edge", "SZÉLSZÓRÓ, MUNKALÁMPA"),
     ("geometry", "TASK CONTROLLER, GEOMETRIA"),
     ("sections_x", "SZAKASZ ELTOLÁS (ELÕRE/HÁTRA)"),
     ("aog", "AGOPENGPS (ETHERNET)"),
     ("sim", "SZIMULÁCIÓ / TESZT"),
 ]
 
-# A VT Beállítások menüje: csoportok → oldalak. Az "io" oldal a nyers I/O diagnosztika (nem paraméteroldal).
+# A VT Beállítások menüje: csoportok → oldalak. Álnév-oldalak (nem paraméteroldalak): "io" = nyers I/O
+# diagnosztika, "noz_unit" = a FÚVÓKÁK egység (sematikus rajz, kezelés); ennek aloldalai SUB_PAGES szerint.
+PSEUDO_PAGES = {"io", "noz_unit"}
+SUB_PAGES = {"nozzles": "noz_unit", "combos": "noz_unit"}   # oldal → amelyik egységből nyílik
 VT_GROUPS = [
     # (azonosító, felirat, ikon, oldalak)
     ("rate", "Kijuttatás", "menu/menu_rate", ["rate"]),
     ("machine", "Gép", "menu/menu_machine", ["machine", "sections_w"]),
-    ("nozzle", "Fúvóka és nyomás", "menu/menu_nozzles", ["nozzles", "combos", "pressure"]),
+    ("nozzle", "Fúvóka és nyomás", "menu/menu_nozzles", ["noz_unit", "pressure"]),
     ("regulator", "Szabályzó", "menu/menu_regulator", ["regulator"]),
     ("calib", "Mérés, kalibrálás", "softkeys/softkey_calib", ["speed", "flow_cal"]),
     ("outputs", "Kimenetek", "softkeys/softkey_switch", ["outputs", "edge"]),
@@ -339,11 +359,11 @@ PAGE_ICON = {"rate": "menu/menu_rate", "machine": "menu/menu_machine", "sections
              "regulator": "menu/menu_regulator", "speed": "main/main_speed", "flow_cal": "menu/menu_flow",
              "outputs": "softkeys/softkey_switch", "edge": "menu/menu_edge", "geometry": "softkeys/softkey_geom",
              "sections_x": "menu/menu_offsets", "aog": "menu/menu_aog", "sim": "menu/menu_diag",
-             "io": "menu/menu_diagnose"}
+             "io": "menu/menu_diagnose", "noz_unit": "menu/menu_nozzles"}
 PAGE_LABEL = {"rate": "Kijuttatás", "machine": "Gép, tartály", "sections_w": "Szakaszszélesség",
-              "nozzles": "Fúvóka, tartó", "combos": "Kombinációk", "pressure": "Nyomás, szenzor",
+              "nozzles": "Fúvóka beállítás", "noz_unit": "Fúvókák", "combos": "Kombinációk", "pressure": "Nyomás, szenzor",
               "regulator": "Szabályzó", "speed": "Sebesség", "flow_cal": "Átfolyásmérõ", "outputs": "Kimenetek",
-              "edge": "Szélszóró", "geometry": "TC, geometria", "sections_x": "Szakasz eltolás", "aog": "AgOpenGPS",
+              "edge": "Szélszóró, lámpa", "geometry": "TC, geometria", "sections_x": "Szakasz eltolás", "aog": "AgOpenGPS",
               "sim": "Szimuláció", "io": "Diagnosztika (I/O)"}
 
 
@@ -366,7 +386,8 @@ def validate():
             assert len(p.vt_label) <= 20, p.vt_label
     pages = [x[0] for x in VT_PAGES]
     grouped = [pg for g in VT_GROUPS for pg in g[3]]
-    assert sorted(set(grouped) - {"io"}) == sorted(pages), "minden VT oldal pontosan egy csoportban"
+    assert sorted((set(grouped) - PSEUDO_PAGES) | set(SUB_PAGES)) == sorted(pages), \
+        "minden VT oldal pontosan egy helyen (csoportban vagy egy egység aloldalaként)"
     assert len(grouped) == len(set(grouped))
     return True
 

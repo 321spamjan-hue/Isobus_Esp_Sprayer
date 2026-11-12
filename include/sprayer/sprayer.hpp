@@ -161,9 +161,9 @@ struct HwStatus {
     bool outputs_enabled = false;
     bool io_ok = false;            ///< I2C bővítők rendben
     std::uint8_t output_count = 8; ///< szelepkimenetek száma (bővítővel 16)
-    bool ext_ok = true;            ///< a bővítő (ha be van állítva) válaszol
-    std::uint16_t valve_on = 0;    ///< bekapcsolt szelepkimenetek (bit k = k+1. kimenet)
-    std::uint16_t valve_used = 0;  ///< funkcióhoz rendelt kimenetek
+    bool ext_ok = true;            ///< a bővítők (ha be vannak állítva) válaszolnak
+    std::uint32_t valve_on = 0;    ///< bekapcsolt szelepkimenetek (bit k = k+1. kimenet)
+    std::uint32_t valve_used = 0;  ///< funkcióhoz rendelt kimenetek
     float in1_pct = 0.0f, in2_pct = 0.0f;
     bool driver_enable = false;
     float ain_v[4] = {0, 0, 0, 0};
@@ -201,6 +201,7 @@ struct Outputs {
     bool reg_active = false;
     std::uint8_t edge = 0;              ///< szélszóró fúvókák: bit0 bal, bit1 jobb
     std::uint8_t rows = 0;              ///< fúvókasorok (tandem / quattro): bit0 A … bit3 D, átfedéssel
+    bool light = false;                 ///< munkalámpa
 };
 
 enum class BlockReason : std::uint8_t { None, MasterOff, NoSections, SpeedLow, NoSpeed };
@@ -252,6 +253,9 @@ struct Status {
     float pressure_target_bar = 0.0f;   ///< elméleti a cél átfolyásból
     float nozzle_lpm = 0.0f;            ///< fúvókánkénti átfolyás
     float pressure_v = 0.0f;
+    // munkalámpa, szélszóró „élesítve” (engedélyezve, de nem feltétlenül szór)
+    bool light_on = false;
+    std::uint8_t edge_armed = 0;        ///< bit0 bal, bit1 jobb: a szélszóró be van kapcsolva / szakaszhoz kötve
     // több fúvókás tartó
     std::uint8_t noz_mask = 0;          ///< a választott kombináció (bit0 A … bit3 D)
     std::uint8_t noz_rows_out = 0;      ///< a kimeneteken (váltás alatt a régi + az új)
@@ -322,6 +326,10 @@ public:
     /// Több fúvókás tartó: sor (0 = A … 3 = D) kézi ki/be – kézi módba vált; automata mód vissza.
     void nozzle_toggle(int row);
     void nozzle_auto();
+    /// Csepp / fedés csúszka léptetése (±1, 1..6).
+    void droplet_step(int delta);
+    /// Munkalámpa ki/be (csak ha van kimenete).
+    void toggle_light();
     /// Nyomásszenzor nullázása (nyomásmentes állapotban).
     bool pressure_zero();
     void manual_hold(int dir) { manual_hold_dir_ = dir; manual_hold_timer_ = 1.0f; }
@@ -399,6 +407,7 @@ private:
     WheelCalibration wheel_cal_;
 
     std::uint8_t edge_manual_ = 0;
+    bool light_ = false;
     NozzleSelector noz_sel_;
     std::uint8_t noz_manual_ = 0x1;
     std::uint8_t noz_prev_ = 0;         ///< átfedéshez: az előző kombináció
@@ -425,7 +434,7 @@ bool json_get_number(const char *json, const char *key, double &out);
 /// Webes/külső parancs végrehajtása a vezérlőn (a hívó zárol).
 /// Parancsok: master, auto, rate_step, rate_reset, preset, section, all_sections, manual_step,
 /// sec_left_close|sec_left_open|sec_right_close|sec_right_open, edge (0 bal / 1 jobb), press_zero, sec_auto,
-/// nozzle (0..3 kézi sor), nozzle_auto,
+/// nozzle (0..3 kézi sor), nozzle_auto, droplet (+1 / -1), light,
 /// tank_set, tank_add, tank_full, reset_day, ack, equalize, flow_cal_start|stop|cancel|save,
 /// flow_cal_before, flow_cal_after, flow_cal_liters, wheel_cal_start|stop|cancel|save,
 /// wheel_cal_pulses, wheel_cal_distance

@@ -182,7 +182,33 @@ Csak 16 kimenettel, nagyobb felbontásnál a CAN-es irány.
 
 ---
 
-# Következő ütem – v0.4 (feljegyzés: 2026-11-03 este – még nincs megvalósítva)
+# Következő ütem – v0.4 (feljegyzés: 2026-11-03 este) – megvalósítva a v0.4.0-ban (2026-11-12)
+
+Állapot: L1–L12, a softkey lapok, a 4 × PCA9685 és a memória-takarékosítás kész (PC-s tesztek és ISOBUS
+szimuláció zöld); terepi teszt hátra (AgOpenGPS festés, 3–4 PCA9685, munkalámpa, fúvóka-előnézet).
+
+**Megvalósítás röviden**
+- **AgOpenGPS:** a munkakapcsoló (PGN 234 főkapcsoló-bit) a kezelő főkapcsolója, nem a főelzáró – kezelt
+  területen (minden szakasz KI) az AOG automatikája nem áll le. Automata módban a permetezőn kézzel lekapcsolt
+  szakasz kézi KI-ként megy az AOG-nak (az se fessen), visszakapcsolva újra automata.
+- **Gép profil:** Géptípus és Fúvókatartó a Gép oldalon; *Szakaszgombok a főlapon* = Automatikus / Egyenként /
+  Léptető.
+- **FÚVÓKÁK egység** (Beállítások → Fúvóka és nyomás → Fúvókák, vagy a főlap 2. lapjáról): szórótest rajza
+  (ISO színek, méret, csepp a dolgozó alatt, AUTO jel); softkey: A–D, Automata, Csepp −/+, Diagram, Beállítás.
+  A diagramról Csepp −/+ és a Kombinációk menü (tiltott kombinációk + max. együtt). Fúvókánként *részt vesz
+  az automatában* (Igen / Nem).
+- **Főlap:** fúvókaszínek a gép rajza mellett (automata váltásnál követi, nem permetezve az előnézetet mutatja);
+  géprajz a géptípus szerint; szélszóró körvonal / kitöltött; a főkapcsoló képe kikerült; alsó sor: nyomás,
+  szabályzás, eltérés.
+- **Softkey lapok:** 3 lap a végleges kiosztás szerint, lapváltó a bal oszlop alján (körbe), 15 s után vissza az
+  1. lapra; a gépen nem létező funkció helye üres. A Funkciók maszk megszűnt.
+- **Munkalámpa:** kimenet a Kimenetek → Szélszóró, munkalámpa oldalon; gomb a 2. lapon, AUX-N.
+- **Kimenetek:** *Kimeneti bővítő* = 0–3 db PCA9685 (0x41–0x43) → 8 / 16 / 24 / 32 kimenet, diagnosztika 32-ig.
+- **AUX-N:** új funkciók a lista végén – Munkalámpa, Csepp +, Csepp −.
+- **Memória:** a VT-gyorsítótár rendezett vektorban (~8 bájt / bejegyzés), a virtuális képernyő (Windows-program)
+  15 s tétlenség után eldobja az állapotát; a beállítási JSON a nagyobb paraméterszámhoz is elfér.
+
+
 
 | # | Pont | Értékelés |
 |---|---|---|

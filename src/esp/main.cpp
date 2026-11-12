@@ -151,9 +151,9 @@ extern "C" void app_main() {
             const hw::IoDiag io = board_io.diag();
             hw.hw.has_outputs = io.has_outputs;
             hw.hw.outputs_enabled = io.outputs_enabled;
-            hw.hw.io_ok = io.i2c_ok && io.pca_found && (!io.ext_enabled || io.pca2_found);
+            hw.hw.io_ok = io.i2c_ok && io.pca_found && io.ext_ok;
             hw.hw.output_count = static_cast<std::uint8_t>(io.output_count);
-            hw.hw.ext_ok = !io.ext_enabled || io.pca2_found;
+            hw.hw.ext_ok = io.ext_ok;
             hw.hw.valve_on = io.valve_on;
             hw.hw.valve_used = io.valve_used;
             hw.hw.in1_pct = io.in1_pct;
@@ -173,10 +173,11 @@ extern "C" void app_main() {
                 // kézi (sárga) a ténylegesen permetező szakaszokkal
                 sprayer::aog::PaintState paint;
                 paint.enabled = s_now.aog_paint != 0;
-                paint.work = st_now.main_open;
+                paint.work = st_now.master;   // a főkapcsoló, nem a főelzáró (lásd PaintState::work)
                 paint.mode = st_now.aog_section_auto ? 0 : 1;
                 paint.sections = st_now.section_count;
                 paint.on_mask = st_now.section_on;
+                paint.manual_off = static_cast<std::uint16_t>(~st_now.section_manual);
                 aognet::exchange(s_now, paint, hw);
             }
             isobus_app->update(0.05f, hw);

@@ -983,6 +983,126 @@ TEST(aog_protocol_frames) {
     CHECK(!sent.empty() && sent[0][5] == 0x02);
 }
 
+TEST(aog_auto_mode_keeps_working_and_reports_manual_off) {
+    aog::Link link;
+    std::vector<std::vector<std::uint8_t>> sent;
+    const aog::Link::Sender send = [&](const std::uint8_t *d, std::size_t n) {
+        sent.emplace_back(d, d + n);
+        return true;
+    };
+    auto hello = aog_frame(200, {56, 0, 0, 0});
+    link.on_packet(hello.data(), hello.size(), 1000, send);
+    sent.clear();
+    // automata mód, főkapcsoló BE: főkapcsoló-bit BE, minden szakasz automata
+    aog::PaintState p;
+    p.enabled = true;
+    p.work = true;
+    p.mode = 0;
+    p.sections = 4;
+    link.update(2000, p, send);
+    CHECK(!sent.empty() && sent[0][5] == 0x01 && sent[0][6] == 0x0F && sent[0][10] == 0);
+    // a kezelő a permetezőn lekapcsolja a 2. szakaszt: az AOG-nak kézi KI, a többi automata
+    sent.clear();
+    p.manual_off = 0b0010;
+    link.update(2100, p, send);
+    CHECK(!sent.empty() && sent[0][5] == 0x01 && sent[0][6] == 0x0D && sent[0][10] == 0x02);
+}
+
+TEST(sprayer_paint_work_follows_master_not_main_valve) {
+    // ha az AOG minden szakaszt lekapcsol, a főelzáró zár, de a főkapcsoló BE marad
+    Sprayer s = make([](Settings &st) {
+        st.speed_src = 3;
+        st.sim_speed = 8.0f;
+        st.sim_flow = 1;
+    });
+    s.set_master(true);
+    run(s, 1.0f);
+    CHECK(s.status().master);
+    s.set_all_sections(false);
+    run(s, 1.0f);
+    CHECK(!s.status().main_open);
+    CHECK(s.status().master);   // main.cpp ebből küldi a munkakapcsolót az AOG-nak
+    CHECK(s.status().section_manual == 0);
+}
+
+TEST(light_droplet_and_nozzle_participation) {
+    Sprayer s = make([](Settings &st) {
+        st.light_out = 5;
+        st.out_enable = 1;
+        st.droplet = 3;
+    });
+    s.toggle_light();
+    run(s, 0.2f);
+    CHECK(s.status().light_on && s.outputs().light);
+    ValveMap m = map_valves(s.settings(), s.outputs(), 8);
+    CHECK(m.light_index == 4 && ((m.on >> 4) & 1u));
+    s.toggle_light();
+    run(s, 0.2f);
+    CHECK(!s.outputs().light);
+    s.droplet_step(+1);
+    CHECK(s.settings().droplet == 4);
+    for (int i = 0; i < 5; ++i) s.droplet_step(+1);
+    CHECK(s.settings().droplet == 6);
+    for (int i = 0; i < 9; ++i) s.droplet_step(-1);
+    CHECK(s.settings().droplet == 1);
+    // lámpa kimenet nélkül nem kapcsolható
+    Sprayer s2 = make([](Settings &) {});
+    s2.toggle_light();
+    run(s2, 0.2f);
+    CHECK(!s2.status().light_on);
+
+    // quattro, a D fúvóka (pl. folyékony műtrágya) nem vesz részt az automatában
+    Settings q = default_settings();
+    q.holder_type = 2;
+    q.nozzle_iso = 0;
+    q.noz_iso_b = 2;
+    q.noz_iso_c = 4;
+    q.noz_iso_d = 8;
+    q.noz_auto_d = 0;
+    normalize(q);
+    NozzleCombo c[COMBO_COUNT];
+    const int n = usable_combos(q, c);
+    CHECK(n >= 3);
+    for (int i = 0; i < n; ++i) CHECK(!(c[i].mask & 0x8));
+    // ha semmi nem vesz részt, az első engedett fúvóka (itt: senki → A)
+    q.noz_auto_a = q.noz_auto_b = q.noz_auto_c = 0;
+    q.noz_auto_d = 1;
+    NozzleSelector sel;
+    CHECK(sel.select(q, 1.0f) == 0x8);   // csak D maradt: egyedül D kombináció
+}
+
+TEST(nozzle_preview_when_not_spraying) {
+    Sprayer s = make([](Settings &st) {
+        st = tandem_settings();
+        st.speed_src = 3;
+        st.sim_flow = 1;
+        st.sim_speed = 9.0f;   // 1,5 l/perc → B, akkor is, ha nem permetez
+    });
+    run(s, 2.0f);
+    CHECK(!s.status().main_open);
+    CHECK(s.status().noz_mask == 0x2);
+    CHECK(s.outputs().rows == 0);   // a kimenet viszont nem kapcsol
+}
+
+TEST(hw_map_32_outputs) {
+    Settings s = default_settings();
+    s.out_enable = 1;
+    s.main_out = 32;
+    s.io_ext = 3;
+    s.section_count = 16;
+    normalize(s);
+    CHECK(board_output_count(s, 8) == 32);
+    s.io_ext = 2;
+    CHECK(board_output_count(s, 8) == 24);
+    s.io_ext = 3;
+    Outputs o;
+    o.main_valve = true;
+    o.section_mask = 0xFFFF;
+    ValveMap m = map_valves(s, o, 32);
+    CHECK(m.main_index == 31 && ((m.on >> 31) & 1u));
+    CHECK(m.sections_mapped == 16 && m.section_of[15] == 16);
+}
+
 TEST(parse_ipv4_and_settings) {
     std::uint8_t ip[4];
     CHECK(parse_ipv4("192.168.5.132", ip) && ip[0] == 192 && ip[3] == 132);

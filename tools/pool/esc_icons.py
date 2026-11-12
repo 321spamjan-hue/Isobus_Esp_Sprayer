@@ -56,6 +56,7 @@ GLYPHS = {
     "K": [[(0.3, 0), (0.3, 10)], [(5.3, 0), (0.6, 5.6)], [(2.2, 4.0), (5.5, 10)]],
     "+": [[(2.75, 2), (2.75, 8)], [(0, 5), (5.5, 5)]],
     "-": [[(0.3, 5), (5.2, 5)]],
+    "/": [[(0.5, 10), (5, 0)]],
     "%": [[(0.6, 10), (4.9, 0)], [(0.3, 0.4), (2.0, 0.4), (2.0, 2.8), (0.3, 2.8), (0.3, 0.4)],
           [(3.5, 7.2), (5.2, 7.2), (5.2, 9.6), (3.5, 9.6), (3.5, 7.2)]],
 }
@@ -305,6 +306,82 @@ ICONS["main/main_logo"] = svg(
     "Permetezo", '<rect x="6" y="6" width="116" height="116" rx="16" fill="white"/>'
     f'<rect x="46" y="16" width="36" height="40" rx="6" fill="{GREEN}" stroke-width="5"/>' +
     boom(62, [GREEN] * 4, x0=12, x1=116, h=12) + "".join(drop(25 + k * 26, 82, 26) for k in range(4)))
+
+# ---------------------------------------------------------------- v0.4: lapváltó, munkalámpa, csepp ±
+def page_key(k: int, n: int = 3) -> str:
+    dots = "".join(f'<circle cx="{64 + (i - (n - 1) / 2) * 26:.0f}" cy="100" r="9" '
+                   f'fill="{GREEN if i == k - 1 else "white"}" stroke-width="5"/>' for i in range(n))
+    return svg(f"Lap {k}/{n}", label(f"{k}/{n}", INK, h=40, y=8, w=7) + arrow(34, 94, 70, BLUE, w=7) + dots)
+
+
+for _k in (1, 2, 3):
+    ICONS[f"softkeys/softkey_page_{_k}"] = page_key(_k)
+
+
+def lamp(on: bool) -> str:
+    body = (f'<path d="M30 52a26 26 0 0 1 52 0v26H30Z" fill="{YELLOW if on else LIGHT}" stroke-width="6"/>'
+            '<rect x="24" y="78" width="64" height="12" rx="3" fill="#5a5a5a" stroke-width="5"/>'
+            '<path d="M56 90v20M40 112h32" stroke-width="7"/>')
+    if on:
+        body += "".join(f'<path d="M{92 + 4 * i} {40 + 16 * i}l{24} {-6 + 6 * i}" stroke="{INK}" stroke-width="6"/>'
+                        for i in range(3))
+    return body
+
+
+ICONS["softkeys/softkey_light_on"] = svg("Munkalampa BE", lamp(True))
+ICONS["softkeys/softkey_light_off"] = svg("Munkalampa KI", lamp(False))
+ICONS["softkeys/softkey_drop_plus"] = svg("Nagyobb csepp (korabbi valtas)",
+                                          drop(48, 14, 92, WATER, 6) + badge("+", GREEN, cx=98, cy=98, r=24))
+ICONS["softkeys/softkey_drop_minus"] = svg("Kisebb csepp (kesobbi valtas)",
+                                           drop(48, 34, 64, WATER, 6) + badge("-", BLUE, cx=98, cy=98, r=24))
+
+
+# ---------------------------------------------------------------- v0.4: géprajzok a főlapra (felülnézet, a keret alul)
+# A tartály belseje (a pool erre rajzolja a szintjelzőt): TANK_IN = x, y, w, h (viewBox egységben)
+TANK_IN = (34, 32, 60, 74)
+
+
+def tank_outline() -> str:
+    x, y, w, h = TANK_IN
+    return f'<rect x="{x - 4}" y="{y - 4}" width="{w + 8}" height="{h + 8}" rx="12" fill="white" stroke-width="6"/>'
+
+
+def wheels(y: float, h: float = 30) -> str:
+    return (f'<rect x="12" y="{y}" width="14" height="{h}" rx="3" fill="{INK}"/>'
+            f'<rect x="102" y="{y}" width="14" height="{h}" rx="3" fill="{INK}"/>')
+
+
+STUB = '<path d="M64 112V128" stroke-width="10"/>'
+ICONS["machine/m_trailed"] = svg("Vontatott", '<path d="M64 26V6" stroke-width="7"/><circle cx="64" cy="6" r="5" '
+                                 'fill="white" stroke-width="4"/>' + wheels(56) + tank_outline() + STUB)
+ICONS["machine/m_mounted"] = svg("Fuggesztett", '<path d="M44 28L38 6M84 28L90 6M64 28V10" stroke-width="7"/>'
+                                 '<path d="M30 6h68" stroke-width="5"/>' + tank_outline() + STUB)
+_CAB_TOP = (f'<rect x="38" y="2" width="52" height="22" rx="5" fill="{LIGHT}" stroke-width="5"/>'
+            '<path d="M46 8h36" stroke-width="5"/>')
+ICONS["machine/m_sp_rear"] = svg("Onjaro, hatso keret", wheels(4, 22) + wheels(84) + tank_outline() + _CAB_TOP + STUB)
+ICONS["machine/m_sp_front"] = svg("Onjaro, elso keret", wheels(14) + wheels(96, 22) + tank_outline() +
+                                  f'<rect x="38" y="106" width="52" height="20" rx="5" fill="{LIGHT}" stroke-width="5"/>'
+                                  '<path d="M46 120h36" stroke-width="5"/>')
+
+
+def edge(side: str, on: bool) -> str:
+    d = -1 if side == "l" else 1
+    x0 = 64 - d * 30
+    fan = f'<path d="M{x0} 20L{x0 + d * 90} 116H{x0 - d * 6}Z" fill="{WATER if on else "none"}" stroke-width="12"/>'
+    return svg(f"Szelszoro {side} {'BE' if on else 'KI'}", fan + f'<circle cx="{x0}" cy="16" r="12" fill="{INK}"/>')
+
+
+ICONS["softkeys/softkey_chart"] = svg(
+    "Fuvokavaltas diagram", '<path d="M14 10V112H120" stroke-width="6"/>'
+    f'<rect x="26" y="22" width="40" height="16" rx="3" fill="{BLUE}" stroke-width="4"/>'
+    f'<rect x="50" y="50" width="44" height="16" rx="3" fill="{GREEN}" stroke-width="4"/>'
+    f'<rect x="78" y="78" width="36" height="16" rx="3" fill="{BLUE}" stroke-width="4"/>'
+    f'<path d="M72 14V104" stroke="{RED}" stroke-width="5"/>')
+
+for _sd in "lr":
+    ICONS[f"main/edge_{_sd}_on"] = edge(_sd, True)
+    ICONS[f"main/edge_{_sd}_off"] = edge(_sd, False)
+
 
 
 if __name__ == "__main__":

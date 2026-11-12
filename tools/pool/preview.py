@@ -68,7 +68,8 @@ class Renderer:
         if t == G.T_RECT:
             w, h = self.ov.get(("size", ident), (m["w"], m["h"]))
             fill = self.ov.get(("fill", m["fill"]), self.p.objs[m["fill"]].meta["colour"])
-            d.rectangle([x, y, x + w - 1, y + h - 1], fill=colour(fill))
+            if self.p.objs[m["fill"]].meta.get("ftype", 2) != 0:
+                d.rectangle([x, y, x + w - 1, y + h - 1], fill=colour(fill))
             lc = colour(self.p.objs[m["line"]].meta["colour"])
             lw = self.p.objs[m["line"]].meta["width"]
             s = m["suppress"]
@@ -136,9 +137,10 @@ class Renderer:
             self.draw(img, d, c, cx, cy)
         sk = softkey_override or o.meta["sk"]
         if sk != G.NULL:
-            for i, k in enumerate(self.p.objs[sk].meta["keys"][:12]):
-                kx = G.MASK + 6 + (i // 6) * (G.SOFTKEY + 2)
-                ky = (i % 6) * G.SOFTKEY
+            # 10 gombos terminál (2 × 5): az első 5 a jobb, a következő 5 a bal oszlop
+            for i, k in enumerate(self.p.objs[sk].meta["keys"][:10]):
+                kx = G.MASK + 6 + (1 - i // 5) * (G.SOFTKEY + 2)
+                ky = (i % 5) * G.SOFTKEY
                 d.rectangle([kx, ky + 1, kx + G.SOFTKEY - 2, ky + G.SOFTKEY - 2], fill=colour(7), outline=colour(0))
                 for c, cx, cy in self.p.objs[k].meta["kids"]:
                     self.draw(img, d, c, kx + cx, ky + cy)
@@ -165,13 +167,12 @@ def render_all(pool, outdir: Path):
         n["OUT_ACT_RATE"]: 198, n["OUT_TGT_RATE"]: 200, n["OUT_OFFSET"]: 100, n["OUT_BASE_RATE"]: 200,
         n["OUT_TGT_LPM"]: 107, n["OUT_SPEED"]: 82, n["OUT_FLOW"]: 106, n["OP_SPDSRC"]: n["PIC_B_SRC_GPS"],
         n["OP_VALVE"]: n["PIC_B_VALVE_OPEN"], n["OP_SECAUTO"]: n["PIC_B_SEC_AUTO"], n["OP_ALARM"]: n["PIC_B_OK"],
-        n["OP_MASTER"]: n["PIC_SK_MASTER_ON"], n["OP_K_MASTER"]: n["KPIC_SK_MASTER_ON"], n["BAR_TANK"]: 72,
+        n["OP_K_MASTER"]: n["KPIC_SK_MASTER_ON"], n["BAR_TANK"]: 72, n["OP_MACHINE"]: G.MACH_PIC[3],
+        n["OP_EDGE_L"]: n["PIC_EDGE_L_ON"], n["OP_EDGE_R"]: n["PIC_EDGE_R_OFF"], n["OP_K_LIGHT"]: n["KPIC_SK_LIGHT_ON"],
         n["OUT_TANK"]: 720, n["OUT_TANK_PCT"]: 72, n["OUT_REMAIN_HA"]: 360, n["OUT_REMAIN_KM"]: 900,
-        n["OP_MSG"]: n["STR_MSG_SPRAYING"], n["OUT_ACTW"]: 320, n["OUT_PWM"]: 42, n["OUT_ERR"]: 999,
+        n["OP_MSG"]: n["STR_MSG_SPRAYING"], n["OUT_PWM"]: 42, n["OUT_ERR"]: 999,
         n["OUT_PRESSURE"]: 37, n["OP_PSRC"]: n["STR_P_THEORY"], n["OUT_ACTW2"]: 320,
         n["OUT_PRESS2"]: 372, n["OUT_PTHEORY2"]: 368, n["OUT_PVOLT"]: 198,
-        n["OP_F_EDGE_L"]: n["STR_YES"], n["OP_F_EDGE_R"]: n["STR_NO"], n["OUT_F_PRESET"]: 1,
-        n["OP_F_MODE"]: n["PIC_B_AUTO"], n["OUT_F_DAY_AREA"]: 1234,
         n["OP_D_EN"]: n["STR_YES"], n["OP_D_IO"]: n["STR_IO_OK"], n["OUT_D_IN1"]: 425, n["OUT_D_IN2"]: 0,
         n["OUT_D_FLOWHZ"]: 1067, n["OUT_D_FLOWTOT"]: 123456, n["OUT_D_WHEELHZ"]: 0, n["OUT_D_WHEELTOT"]: 0,
         n["OUT_D_AIN0"]: 198, n["OUT_D_AIN1"]: 0, n["OUT_D_AIN2"]: 0, n["OUT_D_AIN3"]: 0,
@@ -183,13 +184,25 @@ def render_all(pool, outdir: Path):
         n["OUT_DAY_DIST"]: 3856, n["OUT_TOT_DIST"]: 142730, n["OUT_DAY_TIME"]: 31, n["OUT_TOT_TIME"]: 1102,
         n["OUT_TANK3"]: 720, n["OUT_REMAIN_HA2"]: 360, n["OUT_REMAIN_KM2"]: 900,
         n["OUT_SECSUM"]: 400, n["OUT_SPEED2"]: 82, n["OUT_FLOW2"]: 1067, n["OUT_TANK2"]: 720, n["BAR_TANK2"]: 72,
-        n["OUT_TANK_SIZE"]: 1000, n["OP_NOZ_MAIN"]: n["STR_COMBO2"], n["OP_NOZ_ACTIVE"]: n["STR_COMBO2"],
-        n["OUT_NOZ_PRESS"]: 31, n["OUT_NOZ_RATE"]: 200, n["OUT_NOZ_DROPLET"]: 3,
+        n["OUT_TANK_SIZE"]: 1000, n["OP_NOZ_ACTIVE"]: n["STR_COMBO2"], n["OP_NOZ_ACTIVE2"]: n["STR_COMBO2"],
+        n["OUT_NOZ_PRESS"]: 31, n["OUT_NOZ_RATE"]: 200, n["OUT_NOZ_DROPLET"]: 3, n["OUT_NOZ_RATE2"]: 200,
+        n["OUT_NOZ_DROPLET2"]: 3,
         n["OP_SECMODE"]: n["STR_DYNAMIC"], n["OP_SECAUTO_TXT"]: n["STR_YES"],
     }
     ov[("hidden", G.CONT_EDGE_L)] = False
-    ov[("hidden", n["CONT_NOZ_MAIN"])] = False
-    ov[("hidden", G.CONT_DIAG_EXT)] = False
+    ov[("hidden", G.CONT_EDGE_R)] = False
+    ov[("hidden", G.CONT_DIAG_EXT[0])] = False
+    # fúvókák: quattro 02 sárga / 04 piros / 03 kék / 06 szürke (folyékony műtrágya, nem automata), dolgozik: B
+    isos = [2, 6, 4, 8]
+    for i, k in enumerate(isos):
+        ov[("hidden", G.CONT_NCHIP[i])] = False
+        ov[("fill", G.FL_NCHIP[i])] = G.ISO_COLOUR[k]
+        ov[("hidden", G.CONT_NCHIP_ON[i])] = i != 1
+        ov[("hidden", G.CONT_NU[i])] = False
+        ov[("fill", G.FL_NU[i])] = G.ISO_COLOUR[k]
+        ov[G.OP_NU_ISO[i]] = G.STR_ISO[k]
+        ov[("hidden", G.CONT_NU_DROP[i])] = i != 1
+        ov[("hidden", G.CONT_NU_AUTO[i])] = i == 3
     # fúvókadiagram: tandem 02 + 04, 200 l/ha, 0,5 m (a firmware számítása szerint, kerekítve)
     rows = [("A", 4.1, 7.4, 4.1, 7.8), ("B", 8.1, 14.9, 7.8, 13.9), ("A+B", 12.2, 22.3, 13.9, 22.3)]
     for i, (nm, v0, v1, a0, a1) in enumerate(rows):
@@ -202,7 +215,7 @@ def render_all(pool, outdir: Path):
         ov[("size", G.NOZ_ACT[i])] = (sx(a1) - sx(a0), G.NOZ_ROW_H - 6)
         ov[("fill", G.FL_NOZ[i])] = 2 if i == 1 else 15
     ov[("hidden", G.NOZ_MARK)] = False
-    ov[("pos", G.DM_NOZZLES, G.NOZ_MARK)] = (G.NOZ_X0 + round(9.5 * G.NOZ_W / G.NOZ_VMAX), G.NOZ_Y0)
+    ov[("pos", G.DM_NOZDIAG, G.NOZ_MARK)] = (G.NOZ_X0 + round(9.5 * G.NOZ_W / G.NOZ_VMAX), G.NOZ_Y0)
     states = ["on", "on", "closed", "on", "off"]
     col = {"on": BLUE, "off": GREY, "closed": RED}
     for i, (px, pw) in enumerate(boom_layout(widths, sum(widths))):
@@ -219,13 +232,15 @@ def render_all(pool, outdir: Path):
         ov[("hidden", G.SEC_CONT[i])] = i >= 5
     r = Renderer(pool, ov)
     r.render_mask(G.DM_MAIN, outdir / "01_fokepernyo.png")
+    r.render_mask(G.DM_MAIN, outdir / "01b_fokepernyo_2lap.png", G.SK_MAIN_PAGES[1])
+    r.render_mask(G.DM_MAIN, outdir / "01c_fokepernyo_3lap.png", G.SK_MAIN_PAGES[2])
     r.render_mask(G.DM_SECTIONS, outdir / "02_szakaszok.png", G.SK_SECTIONS[4])
     r.render_mask(G.DM_INFO, outdir / "03_szamlalok.png")
     r.render_mask(G.DM_MENU, outdir / "04_menu.png")
-    r.render_mask(G.DM_FUNCS, outdir / "05_funkciok.png")
     r.render_mask(G.DM_DIAG, outdir / "06_diagnosztika_io.png")
     r.render_mask(G.DM_TANK, outdir / "07_tartaly.png")
-    r.render_mask(G.DM_NOZZLES, outdir / "08_fuvokavaltas.png")
+    r.render_mask(G.DM_NOZZLES, outdir / "08_fuvokak.png")
+    r.render_mask(G.DM_NOZDIAG, outdir / "08b_fuvokavaltas_diagram.png")
     for k, (gid, _l, _i, _p) in enumerate(G.pd.VT_GROUPS):
         if gid in G.GROUP_MASK:
             r.render_mask(G.GROUP_MASK[gid], outdir / f"09_{k}_csoport_{gid}.png")

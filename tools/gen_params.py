@@ -36,6 +36,7 @@ def render() -> str:
     w("")
     w("namespace sprayer {")
     w(f"constexpr int MAX_SECTIONS = {pd.MAX_SECTIONS};")
+    w(f"constexpr int MAX_OUTPUTS = {pd.MAX_OUTPUTS};   // 4 × PCA9685")
     w("")
     w("struct Settings {")
     seen_arrays = set()

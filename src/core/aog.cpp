@@ -128,7 +128,10 @@ bool Link::send_paint(const PaintState &p, std::uint32_t now, const Sender &send
     const std::uint16_t all = static_cast<std::uint16_t>(n >= 16 ? 0xFFFFu : ((1u << n) - 1u));
     std::uint16_t auto_g = 0, on_g = 0, off_g = 0;
     if (p.mode == 0) {
-        auto_g = all;                                       // automata / zöld
+        // automata / zöld; a permetezőn kézzel lekapcsolt szakasz kézi KI (az AOG se fesse)
+        const std::uint16_t off = static_cast<std::uint16_t>(p.manual_off & all);
+        auto_g = static_cast<std::uint16_t>(all & ~off);
+        if (p.work) off_g = off;
     } else if (p.work) {
         on_g = static_cast<std::uint16_t>(p.on_mask & all); // kézi / sárga: a vető szakaszok BE
         off_g = static_cast<std::uint16_t>(~p.on_mask & all);
@@ -165,7 +168,7 @@ void Link::update(std::uint32_t now, const PaintState &p, const Sender &send) {
         burst_left_ = 0;
         return;
     }
-    const std::uint16_t mask = p.mode == 1 ? p.on_mask : 0;
+    const std::uint16_t mask = p.mode == 1 ? p.on_mask : p.manual_off;
     const bool changed = !have_state_ || p.work != last_work_ || p.mode != last_mode_ || p.sections != last_sections_ ||
                          (p.work && mask != last_on_mask_);
     if (changed || came_back) {

@@ -73,3 +73,16 @@ szerepel.
    később vált. Kézi mód: A–D softkey, Automata gomb vissza.
 5. AUX-N: új funkciók a lista végén – Dózis 100%, Fúvóka automata, 13–16. szakasz.
 
+
+## 7. v0.4.0 – AgOpenGPS festés, főlap lapok, fúvóka egység, 32 kimenet
+1. AgOpenGPS automata szakaszolás: kezelt területre érve minden szakasz KI, a főelzáró zár – kiérve az
+   automatika magától újraindul (az AgOpenGPS-ben a szakaszgomb nem vált kézire / KI-re). Automata módban a
+   permetezőn kézzel lekapcsolt szakasz az AgOpenGPS-ben is KI (nem fest), visszakapcsolva újra automata.
+2. Főlap: lapváltó (bal oszlop alja) 1 → 2 → 3 → 1; a 2. / 3. lapon 15 s gombnyomás nélkül vissza az 1. lapra.
+   Gép → Szakaszgombok: 4 szakaszig 1-2-3-4 gomb, fölötte léptető (vagy kézzel választva).
+3. Fúvókatartó tandem / quattro (Gép oldal): a főlapon a fúvókaszínek, sebesség emelésekor (permetezés nélkül is)
+   a kiemelés követi a választást. FÚVÓKÁK: A–D kézi, Automata, Csepp −/+ (a diagramon is), Diagram →
+   Kombinációk. Egy fúvóka *az automatában* = Nem → automata módban sosem kapcsol, kézzel igen.
+4. Szélszóró: engedélyezve (önálló BE vagy a szakasza kiválasztva) körvonal, szóráskor kitöltött.
+5. Munkalámpa: kimenet megadása után gomb a 2. lapon, a kimenet kapcsol (Diagnosztika).
+6. Kimeneti bővítő 2–3 db (0x42 / 0x43): a Diagnosztikán a 17–32. kimenet; nem válaszoló bővítő → „I/O bővítők: HIBA”.

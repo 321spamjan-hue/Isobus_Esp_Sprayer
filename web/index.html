@@ -156,6 +156,7 @@ input[type=file]{color:var(--muted);max-width:100%}
       <button class="btn wide" id="btnEdgeL" onclick="cmd('edge',0)">Bal szélszóró</button>
       <button class="btn wide" id="btnSecAuto" onclick="cmd('sec_auto')">Automata szakasz</button>
       <button class="btn wide" id="btnEdgeR" onclick="cmd('edge',1)">Jobb szélszóró</button>
+      <button class="btn wide" id="btnLight" onclick="cmd('light')">Munkalámpa</button>
     </div>
     <div class="row muted" style="margin-top:8px;font-size:13px">Állapot: <b id="block" style="color:var(--text)">–</b> · Bekapcsolt szélesség <b id="activeW" style="color:var(--text)">–</b> m<span id="retWrap"> · Visszavezetve <b id="returned" style="color:var(--text)">–</b> l/min</span></div>
   </div>
@@ -167,6 +168,11 @@ input[type=file]{color:var(--muted);max-width:100%}
       <button class="btn wide" onclick="cmd('nozzle',0)">A</button><button class="btn wide" onclick="cmd('nozzle',1)">B</button>
       <button class="btn wide" onclick="cmd('nozzle',2)">C</button><button class="btn wide" onclick="cmd('nozzle',3)">D</button>
       <button class="btn wide" id="nozAuto" onclick="cmd('nozzle_auto')">Automata</button>
+    </div>
+    <div class="row" style="margin-top:8px;align-items:center">
+      <button class="btn" onclick="cmd('droplet',-1)" title="Kisebb csepp (későbbi váltás)">Csepp −</button>
+      <span>Csepp / fedés: <b id="nozDrop">–</b> <span class="muted">(1 nagy csepp … 6 nagy fedés)</span></span>
+      <button class="btn" onclick="cmd('droplet',1)" title="Nagyobb csepp (korábbi váltás)">Csepp +</button>
     </div>
     <svg id="nozChart" viewBox="0 0 600 160" style="width:100%;margin-top:10px"></svg>
     <div class="note">Világos sáv: a munkanyomás-tartomány sebességben (az aktuális l/ha-nál) · sötét: ahol ténylegesen ez a kombináció dolgozik (cseppméret-csúszka szerinti váltás) · piros vonal: a mostani sebesség.</div>
@@ -406,8 +412,8 @@ function fillInputs(except){
   for(let i=1;i<=16;i++){show('sec_w'+i,i<=n);show('sec_x'+i,i<=n)}
   // gépfüggő mezők: ugyanaz, mint a VT-n (ami a gépen nincs, nem látszik)
   const rows=[1,2,4][Math.round(CFG.holder_type||0)]||1;
-  for(const k of ['noz_iso_b','noz_mode','droplet','noz_overlap_ms','noz_out_a','noz_out_b'])show(k,rows>1);
-  for(const k of ['noz_iso_c','noz_iso_d','noz_max','noz_out_c','noz_out_d'])show(k,rows>3);
+  for(const k of ['noz_iso_b','noz_auto_a','noz_auto_b','noz_mode','droplet','noz_overlap_ms','noz_out_a','noz_out_b'])show(k,rows>1);
+  for(const k of ['noz_iso_c','noz_iso_d','noz_auto_c','noz_auto_d','noz_max','noz_out_c','noz_out_d'])show(k,rows>3);
   const COMB=[1,2,4,8,3,7,15,14,6,10,12,5,9,11,13];
   for(let i=1;i<=15;i++)show('comb'+i,rows>1&&(COMB[i-1]>>rows)===0);
   const eL=Math.round(CFG.edge_l_mode||0),eR=Math.round(CFG.edge_r_mode||0);
@@ -422,6 +428,7 @@ function renderNozzles(st){
   $('nozCard').style.display=multi?'':'none';if(!multi)return;
   $('nozActive').textContent='Aktív: '+(st.noz_name||'–');$('nozMode').textContent=st.noz_auto?'Automata':'Kézi';
   $('nozMode').className='badge '+(st.noz_auto?'ok':'warn');$('nozAuto').className='btn wide '+(st.noz_auto?'go':'');
+  $('nozDrop').textContent=fmt(CFG.droplet);
   const rows=[1,2,4][Math.round(CFG.holder_type)]||1;
   [...$('nozBtns').children].forEach((b,i)=>{if(i<4){b.style.display=i<rows?'':'none';b.className='btn wide '+(((st.noz||0)>>i)&1?'go':'')}});
   const rate=st.target_rate>1?st.target_rate:(st.base_rate||0),sp=CFG.nozzle_spacing||0.5,VMAX=40,X0=60,W=530,RH=Math.max(9,Math.min(22,120/Math.max(1,list.length)));
@@ -462,6 +469,8 @@ function render(){
   $('pressSrc').className='badge '+(st.p_measured?'ok':'info');$('nozzle').textContent=fmt(st.nozzle_lpm,2);
   const eL=Math.round(CFG.edge_l_mode||0),eR=Math.round(CFG.edge_r_mode||0);
   $('btnEdgeL').style.display=eL?'':'none';$('btnEdgeR').style.display=eR?'':'none';
+  const lo=Math.round(CFG.light_out||0)>0;$('btnLight').style.display=lo?'':'none';
+  $('btnLight').className='btn wide '+(st.light?'go':'');$('btnLight').textContent='Munkalámpa: '+(st.light?'BE':'KI');
   $('btnEdgeL').className='btn wide '+((st.edge&1)?'go':'');$('btnEdgeR').className='btn wide '+((st.edge&2)?'go':'');
   $('btnEdgeL').textContent='Bal szélszóró: '+((st.edge&1)?'BE':'KI')+(eL===2?' (szakasszal)':'');
   $('btnEdgeR').textContent='Jobb szélszóró: '+((st.edge&2)?'BE':'KI')+(eR===2?' (szakasszal)':'');

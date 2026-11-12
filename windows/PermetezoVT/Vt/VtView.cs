@@ -12,8 +12,8 @@ namespace PermetezoVT.Vt;
 public sealed class VtView : Control
 {
     public const int Mask = 480;
-    public const int KeyW = 80, KeyH = 80, KeyDesign = 80, Gap = 6, KeysPerColumn = 6;
-    public const int DesignW = KeyW + Gap + Mask + Gap + KeyW, DesignH = KeysPerColumn * KeyH;
+    public const int KeyW = 80, KeyH = 80, KeyDesign = 80, Gap = 6, KeysPerColumn = 5;   // 10 gombos terminál (Müller BASIC: 2 × 5), mint a pool tervezésénél
+    public const int DesignW = KeyW + Gap + Mask + Gap + KeyW, DesignH = Mask > KeysPerColumn * KeyH ? Mask : KeysPerColumn * KeyH;
 
     private Pool? _pool;
     private VtScreen? _screen;

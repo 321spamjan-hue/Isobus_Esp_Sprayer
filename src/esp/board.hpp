@@ -42,7 +42,7 @@ constexpr int CYTRON_EN_GPIO = 13;
 constexpr int I2C_SDA_GPIO = 8;
 constexpr int I2C_SCL_GPIO = 18;
 constexpr std::uint8_t PCA9685_ADDR = 0x40;
-constexpr std::uint8_t PCA9685_EXT_ADDR = 0x41;   ///< bővítő: kimenet 9–16 (Beállítások / Kimenetek / Bővítő)
+constexpr int PCA9685_MAX = 4;   ///< alap + legfeljebb 3 bővítő (0x41–0x43): 32 kimenet
 constexpr std::uint8_t ADS1115_ADDR = 0x48;
 constexpr std::uint8_t PCF8574_ADDR = 0x20;
 // PCA9685: kimenetenként egy H-híd, két csatorna (kétvezetékes szelep: nyit/zár irány).
@@ -59,7 +59,7 @@ constexpr PinInfo PINMAP[] = {
     {"F2: IN1 / IN2 – GPIO4 / GPIO5", "Tartalék H-híd", "alacsony szinten"},
     {"GPIO13", "Cytron engedélyezés", "a kimenetek engedélyezésekor magas"},
     {"PCA9685 (I2C 0x40), csatorna 2k / 2k+1", "Szelepkimenet k+1 (1–8)", "főelzáró, szakaszok, szélszórók, fúvókasorok – Beállítások / Kimenetek"},
-    {"PCA9685 bővítő (I2C 0x41), csatorna 2k / 2k+1", "Szelepkimenet k+9 (9–16)", "opcionális, Beállítások / Kimenetek / I2C bővítő"},
+    {"PCA9685 bővítők (I2C 0x41 / 0x42 / 0x43)", "Szelepkimenet 9–16 / 17–24 / 25–32", "opcionális, Beállítások / Kimenetek / Kimeneti bővítő"},
     {"ADS1115 (I2C 0x48) AIN0–AIN3", "Analóg bemenetek", "nyomásszenzor (0–5 V / 4–20 mA)"},
     {"I2C SDA8 / SCL18", "PCA9685, ADS1115, PCF8574", "400 kHz"},
     {"GPIO6 / GPIO14 (ADC)", "Áramszenzor: szakaszok / Cytron", "diagnosztika"},

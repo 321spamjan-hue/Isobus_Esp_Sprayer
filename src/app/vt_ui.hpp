@@ -9,7 +9,8 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
-#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace app {
 
@@ -25,6 +26,7 @@ public:
 
     unsigned sent() const { return sent_; }
     unsigned failed() const { return failed_; }
+    std::size_t cache_entries() const { return cache_.size(); }
     const char *page_name() const;
     VtSink &sink() { return *sink_; }
 
@@ -38,7 +40,7 @@ public:
     void attach(isobus::VirtualTerminalClient &client);
 
 private:
-    enum class Page : std::uint8_t { Main, Sections, Info, Menu, Settings, Alarm, Funcs, Group, Tank, Nozzles };
+    enum class Page : std::uint8_t { Main, Sections, Info, Menu, Settings, Alarm, Group, Tank, Nozzles, NozDiag };
 
     void go(Page page, std::uint16_t mask = 0);
 
@@ -51,8 +53,8 @@ private:
     void pos(std::uint16_t parent, std::uint16_t child, int x, int y);
     void active_mask(std::uint16_t mask);
     void softkeys(std::uint16_t mask, std::uint16_t sk);
-    bool cached(std::uint64_t key, std::uint32_t value) const;
-    void remember(std::uint64_t key, std::uint32_t value);
+    bool cached(std::uint32_t key, std::uint32_t value) const;
+    void remember(std::uint32_t key, std::uint32_t value);
     int sc(int design_px) const;
 
     void update_main(const Snapshot &s);
@@ -60,7 +62,7 @@ private:
     void update_info(const Snapshot &s);
     void update_inputs(const Snapshot &s);
     void update_pages(const Snapshot &s);
-    void update_funcs(const Snapshot &s);
+    void update_main_keys(const Snapshot &s);
     void update_diag(const Snapshot &s);
     void update_tank(const Snapshot &s);
     void update_nozzles(const Snapshot &s);
@@ -71,7 +73,9 @@ private:
     Shared &shared_;
     std::unique_ptr<VtSink> sink_;
     std::recursive_mutex mx_;   ///< update() és az eseménykezelők között (cache_)
-    std::unordered_map<std::uint64_t, std::uint32_t> cache_;
+    /// Gyorsítótár: (parancs << 16 | objektum) → utoljára elküldött érték, rendezett vektorban (8 bájt /
+    /// bejegyzés – a korábbi hash-tábla ~30 bájt / bejegyzés helyett; PSRAM nélküli panelen ez sokat számít).
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> cache_;
     bool was_connected_ = false;
     float scale_ = 1.0f;
     int budget_ = 0;
@@ -80,7 +84,9 @@ private:
     // Az eseményszál csak ezeket állítja; minden VT parancsot az update() küld.
     std::atomic<std::uint8_t> page_{static_cast<std::uint8_t>(Page::Main)};
     std::atomic<std::uint16_t> page_mask_{0};
-    std::atomic<bool> from_funcs_{false};     ///< a szakasz / számláló / tartály / fúvóka oldal a Funkciókból nyílt
+    std::atomic<bool> nozzles_from_menu_{false}; ///< a FÚVÓKÁK egység a Beállítások menüből nyílt (vissza oda)
+    std::atomic<int> main_sk_page_{0};        ///< a főlap softkey lapja (0..2), körbe lapoz
+    std::atomic<std::int64_t> last_key_ms_{0};///< utolsó gombnyomás (a 2. / 3. lapról 15 s után vissza az 1.-re)
     std::atomic<int> settings_page_{-1};      ///< az éppen nyitott beállítóoldal (vt::PAGES index)
     std::atomic<int> group_{-1};              ///< az éppen nyitott csoport (vt::GROUPS index)
     std::atomic<std::uint8_t> page_before_alarm_{static_cast<std::uint8_t>(Page::Main)};

@@ -429,6 +429,15 @@ void Sprayer::nozzle_toggle(int row) {
 
 void Sprayer::nozzle_auto() { set_param(P_noz_mode, 0.0f); }
 
+void Sprayer::droplet_step(int delta) {
+    const int v = std::max(1, std::min(6, static_cast<int>(settings_.droplet) + (delta > 0 ? 1 : -1)));
+    set_param(P_droplet, static_cast<float>(v));
+}
+
+void Sprayer::toggle_light() {
+    if (settings_.light_out > 0) light_ = !light_;
+}
+
 bool Sprayer::pressure_zero() {
     if (!press_raw_valid_ || settings_.press_src != 1) return false;
     return set_param(P_press_offset, -(press_raw_bar_ - settings_.press_offset));
@@ -613,7 +622,10 @@ void Sprayer::tick(const TickInputs &in) {
     if (rows > 1) {
         const std::uint8_t row_mask = static_cast<std::uint8_t>((1u << rows) - 1u);
         if (S.noz_mode == 0) {
+            // nem permetezve is azt mutatja, amit a gép a mostani sebességnél és l/ha-nál választana
+            const float preview_q = sp.valid && sp.kmh > 0.5f ? target_rate * sp.kmh * spacing / 600.0f : 0.0f;
             if (main_open && !hold && target_nozzle > 0.0f) noz = noz_sel_.select(S, target_nozzle);
+            else if (!main_open && preview_q > 0.0f) noz = noz_sel_.select(S, preview_q);
             else noz = noz_sel_.current() ? noz_sel_.current() : noz_sel_.select(S, target_nozzle);
         } else {
             noz = static_cast<std::uint8_t>(noz_manual_ & row_mask);
@@ -666,7 +678,7 @@ void Sprayer::tick(const TickInputs &in) {
                             : 0.0f;
 
     // --- szélszóró fúvókák
-    std::uint8_t edge = 0;
+    std::uint8_t edge = 0, edge_armed = 0;
     const int edge_mode[2] = {S.edge_l_mode, S.edge_r_mode};
     const int edge_sec[2] = {S.edge_l_sec, S.edge_r_sec};
     for (int side = 0; side < 2; ++side) {
@@ -677,7 +689,12 @@ void Sprayer::tick(const TickInputs &in) {
             e = main_open && sec >= 0 && sec < n && ((on >> sec) & 1u);
         }
         if (e) edge |= static_cast<std::uint8_t>(1u << side);
+        const bool armed = (edge_mode[side] == 1 && ((edge_manual_ >> side) & 1u)) ||
+                           (edge_mode[side] == 2 && edge_sec[side] >= 1 && edge_sec[side] <= n &&
+                            ((section_manual_ >> (edge_sec[side] - 1)) & 1u));
+        if (armed) edge_armed |= static_cast<std::uint8_t>(1u << side);
     }
+    if (S.light_out <= 0) light_ = false;
 
     // --- riasztások
     if (main_open && target_lpm > 0.2f && flow_lpm < 0.05f * target_lpm) no_flow_timer_ += dt;
@@ -725,6 +742,7 @@ void Sprayer::tick(const TickInputs &in) {
     outputs_.reg_active = reg.active;
     outputs_.edge = edge;
     outputs_.rows = main_open ? rows_out : 0;
+    outputs_.light = light_;
 
     // --- állapot
     Status &st = status_;
@@ -768,6 +786,8 @@ void Sprayer::tick(const TickInputs &in) {
     st.nozzle_lpm = nozzle_lpm;
     st.pressure_v = in.pressure_valid ? in.pressure_v : 0.0f;
     st.edge_on = edge;
+    st.edge_armed = edge_armed;
+    st.light_on = light_;
     st.noz_mask = rows > 1 ? noz : 0x1;
     st.noz_rows_out = outputs_.rows;
     st.noz_auto = S.noz_mode == 0;
@@ -854,6 +874,8 @@ std::string Sprayer::status_json() const {
     append_kv(o, "nozzle_lpm", st.nozzle_lpm, 3);
     append_kv(o, "p_volts", st.pressure_v, 3);
     append_kv(o, "edge", static_cast<double>(st.edge_on), 0);
+    append_kv(o, "edge_armed", static_cast<double>(st.edge_armed), 0);
+    append_kv(o, "light", st.light_on);
     append_kv(o, "noz", static_cast<double>(st.noz_mask), 0);
     append_kv(o, "noz_name", combo_name(st.noz_mask));
     append_kv(o, "noz_out", static_cast<double>(st.noz_rows_out), 0);

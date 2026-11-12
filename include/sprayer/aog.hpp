@@ -33,10 +33,12 @@ bool valid_frame(const std::uint8_t *d, std::size_t n);
 /// A festés / munkakapcsoló állapota, amit az AgOpenGPS felé jelzünk.
 struct PaintState {
     bool enabled = false;        ///< küldjünk-e egyáltalán
-    bool work = false;           ///< gép lent és dolgozik (főkapcsoló BE)
+    bool work = false;           ///< a kezelő főkapcsolója BE (NEM a főelzáró: ha az AOG minden szakaszt
+                                 ///< lekapcsol, a főelzáró zár, de az AOG automatikája nem állhat le)
     int mode = 0;                ///< 0 automata / zöld, 1 kézi / sárga
     int sections = 1;            ///< a gép szakaszainak száma (1–16)
     std::uint16_t on_mask = 0;   ///< kézi módban: mely szakaszok permeteznek
+    std::uint16_t manual_off = 0;///< automata módban: a kezelő a permetezőn kézzel lekapcsolta (az AOG se fessen)
 };
 
 struct LinkStats {

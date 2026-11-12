@@ -18,8 +18,10 @@ _Generált fájl (tools/gen_params.py). Minden paraméter a webes felületen (Be
 
 | Kulcs | Megnevezés | Alapérték | Tartomány | VT oldal | Megjegyzés |
 |---|---|---|---|---|---|
+| `holder_type` | Fúvókatartó | Egyes (normál) | Egyes (normál) / Tandem (2 fúvóka) / Quattro (4 fúvóka) | GÉP | Tandem / quattro: a fúvókák (sorok) a Kimenetek oldalon megadott kimeneteken kapcsolnak; a szakaszolást a szakaszszelepek végzik (mátrix: a fúvóka akkor permetez, ha a szakasza ÉS a sora BE). A fúvókák mérete: Fúvóka és nyomás. |
 | `width_m` | Munkaszélesség | 4.0 m | 0.5 – 60 m | GÉP |  |
 | `section_count` | Szakaszok száma | 3 db | 1 – 16 db | GÉP |  |
+| `sec_keys` | Szakaszgombok a főlapon | Automatikus (4-ig egyenként) | Automatikus (4-ig egyenként) / Egyenként (1-4. szakasz) / Léptető (balról / jobbról) | GÉP | Automatikus: 4 szakaszig 1-2-3-4 gomb, fölötte léptető (balról zár / nyit, jobbról nyit / zár). |
 | `section_mode` | Szakaszolás típusa | Bypass-os | Bypass-os / Dinamikus | GÉP | Bypass: a lekapcsolt szakasz a folyadékot visszavezeti, a szabályzás mindig a teljes munkaszélességre megy. Dinamikus: a szabályzás csak a bekapcsolt szakaszok szélességére megy. |
 | `sec_equal` | Szakaszszélesség automatikus (egyenlő osztás) | Igen | Nem / Igen | GÉP | Igen esetén a szakaszszélesség = munkaszélesség / szakaszok száma. Egyedi szélesség beírásakor automatikusan Nem-re vált. |
 | `sec_w1` | 1. szakasz szélessége | 1.33 m | 0.05 – 30 m | SZAKASZSZÉLESSÉGEK |  |
@@ -46,8 +48,8 @@ _Generált fájl (tools/gen_params.py). Minden paraméter a webes felületen (Be
 | Kulcs | Megnevezés | Alapérték | Tartomány | VT oldal | Megjegyzés |
 |---|---|---|---|---|---|
 | `press_src` | Nyomás forrása | Elméleti (fúvókából számolva) | Elméleti (fúvókából számolva) / Nyomásszenzor (analóg bemenet) | NYOMÁS | Szenzor nélkül a nyomást a kijuttatott mennyiségből és a fúvóka ISO méretéből számolja (q = q3bar × √(p / 3 bar)). Szenzorral a mért érték látszik, az elméleti mellette ellenőrzésnek. |
-| `nozzle_iso` | Fúvóka ISO mérete – egyes tartó / tandem, quattro: A fúvóka | 03 kék | 01 narancs / 015 zöld / 02 sárga / 025 lila / 03 kék / 035 barna-piros / 04 piros / 05 barna / 06 szürke / 08 fehér / 10 világoskék | FÚVÓKA, FÚVÓKATARTÓ | Névleges átfolyás 3 baron: 01 = 0,4 · 015 = 0,6 · 02 = 0,8 · 025 = 1,0 · 03 = 1,2 · 035 = 1,4 · 04 = 1,6 · 05 = 2,0 · 06 = 2,4 · 08 = 3,2 · 10 = 4,0 l/perc. |
-| `nozzle_spacing` | Fúvókatávolság | 0.5 m | 0.1 – 2 m | FÚVÓKA, FÚVÓKATARTÓ | A fúvókák száma = munkaszélesség / fúvókatávolság. |
+| `nozzle_iso` | Fúvóka ISO mérete – egyes tartó / tandem, quattro: A fúvóka | 03 kék | 01 narancs / 015 zöld / 02 sárga / 025 lila / 03 kék / 035 barna-piros / 04 piros / 05 barna / 06 szürke / 08 fehér / 10 világoskék | FÚVÓKÁK – BEÁLLÍTÁS | Névleges átfolyás 3 baron: 01 = 0,4 · 015 = 0,6 · 02 = 0,8 · 025 = 1,0 · 03 = 1,2 · 035 = 1,4 · 04 = 1,6 · 05 = 2,0 · 06 = 2,4 · 08 = 3,2 · 10 = 4,0 l/perc. |
+| `nozzle_spacing` | Fúvókatávolság | 0.5 m | 0.1 – 2 m | FÚVÓKÁK – BEÁLLÍTÁS | A fúvókák száma = munkaszélesség / fúvókatávolság. |
 | `press_ch` | Szenzor bemenete | AIN0 | AIN0 / AIN1 / AIN2 / AIN3 | NYOMÁS | RCv1.7: az ADS1115 analóg bemenete (0–5 V vagy 4–20 mA sorkapocs). |
 | `press_v0` | Szenzorfeszültség 0 baron | 0.5 V | 0 – 5.5 V | NYOMÁS | 0,5–4,5 V-os szenzornál 0,50. 4–20 mA-es szenzornál a sönt feszültsége 4 mA-nél (a Diagnosztika oldalon nyomás nélkül leolvasható). |
 | `press_v1` | Szenzorfeszültség a méréshatáron | 4.5 V | 0.1 – 5.5 V | NYOMÁS |  |
@@ -55,16 +57,19 @@ _Generált fájl (tools/gen_params.py). Minden paraméter a webes felületen (Be
 | `press_offset` | Nullpont-korrekció | 0.0 bar | -5 – 5 bar | NYOMÁS | Nyomásmentes állapotban a 'Nullázás' gomb állítja be. |
 | `press_min` | Riasztás nyomás ez alatt (0 = ki) | 1.0 bar | 0 – 50 bar | NYOMÁS |  |
 | `press_max` | Riasztás nyomás e fölött (0 = ki) | 8.0 bar | 0 – 100 bar | NYOMÁS |  |
-| `holder_type` | Fúvókatartó | Egyes (normál) | Egyes (normál) / Tandem (2 fúvóka) / Quattro (4 fúvóka) | FÚVÓKA, FÚVÓKATARTÓ | Tandem / quattro: a fúvókák (sorok) a Kimenetek oldalon megadott kimeneteken kapcsolnak; a szakaszolást a szakaszszelepek végzik (mátrix: a fúvóka akkor permetez, ha a szakasza ÉS a sora BE). |
-| `noz_iso_b` | B fúvóka ISO mérete | 03 kék | 01 narancs / 015 zöld / 02 sárga / 025 lila / 03 kék / 035 barna-piros / 04 piros / 05 barna / 06 szürke / 08 fehér / 10 világoskék | FÚVÓKA, FÚVÓKATARTÓ |  |
-| `noz_iso_c` | C fúvóka ISO mérete | 03 kék | 01 narancs / 015 zöld / 02 sárga / 025 lila / 03 kék / 035 barna-piros / 04 piros / 05 barna / 06 szürke / 08 fehér / 10 világoskék | FÚVÓKA, FÚVÓKATARTÓ |  |
-| `noz_iso_d` | D fúvóka ISO mérete | 03 kék | 01 narancs / 015 zöld / 02 sárga / 025 lila / 03 kék / 035 barna-piros / 04 piros / 05 barna / 06 szürke / 08 fehér / 10 világoskék | FÚVÓKA, FÚVÓKATARTÓ |  |
-| `noz_mode` | Fúvókaváltás | Automata | Automata / Kézi | FÚVÓKA, FÚVÓKATARTÓ | Automata: a munkanyomás-tartomány szerint vált fúvóka(kombinációt). Kézi: a Funkciók → Fúvókák oldalon. |
-| `p_work_min` | Munkanyomás minimum (fúvókaváltáshoz) | 1.5 bar | 0.5 – 20 bar | FÚVÓKA, FÚVÓKATARTÓ |  |
-| `p_work_max` | Munkanyomás maximum (fúvókaváltáshoz) | 5.0 bar | 1 – 30 bar | FÚVÓKA, FÚVÓKATARTÓ |  |
-| `droplet` | Váltási pont: 1 = nagy csepp (korai váltás) … 6 = nagy fedés (késői váltás) | 3 | 1 – 6 | FÚVÓKA, FÚVÓKATARTÓ | A két szomszédos fúvóka(kombináció) közös tartományát 6 részre osztja: 1 = a nagyobb fúvóka minél hamarabb belép (nagyobb csepp, kisebb nyomás), 6 = a kisebb fúvóka minél tovább kitart (nagyobb nyomás, jobb fedés). |
-| `noz_max` | Egyszerre dolgozó fúvókák legfeljebb | 4 db | 1 – 4 db | FÚVÓKA, FÚVÓKATARTÓ |  |
-| `noz_overlap_ms` | Átfedés váltáskor (előbb az új BE, utána a régi KI) | 400 ms | 0 – 3000 ms | FÚVÓKA, FÚVÓKATARTÓ |  |
+| `noz_iso_b` | B fúvóka ISO mérete | 03 kék | 01 narancs / 015 zöld / 02 sárga / 025 lila / 03 kék / 035 barna-piros / 04 piros / 05 barna / 06 szürke / 08 fehér / 10 világoskék | FÚVÓKÁK – BEÁLLÍTÁS |  |
+| `noz_iso_c` | C fúvóka ISO mérete | 03 kék | 01 narancs / 015 zöld / 02 sárga / 025 lila / 03 kék / 035 barna-piros / 04 piros / 05 barna / 06 szürke / 08 fehér / 10 világoskék | FÚVÓKÁK – BEÁLLÍTÁS |  |
+| `noz_iso_d` | D fúvóka ISO mérete | 03 kék | 01 narancs / 015 zöld / 02 sárga / 025 lila / 03 kék / 035 barna-piros / 04 piros / 05 barna / 06 szürke / 08 fehér / 10 világoskék | FÚVÓKÁK – BEÁLLÍTÁS |  |
+| `noz_auto_a` | A fúvóka részt vesz az automata váltásban | Igen | Nem / Igen | FÚVÓKÁK – BEÁLLÍTÁS | Nem: ez a fúvóka (pl. folyékony műtrágyás) az automata váltásban soha nem dolgozik, kézi módban választható. |
+| `noz_auto_b` | B fúvóka részt vesz az automata váltásban | Igen | Nem / Igen | FÚVÓKÁK – BEÁLLÍTÁS | Nem: ez a fúvóka (pl. folyékony műtrágyás) az automata váltásban soha nem dolgozik, kézi módban választható. |
+| `noz_auto_c` | C fúvóka részt vesz az automata váltásban | Igen | Nem / Igen | FÚVÓKÁK – BEÁLLÍTÁS | Nem: ez a fúvóka (pl. folyékony műtrágyás) az automata váltásban soha nem dolgozik, kézi módban választható. |
+| `noz_auto_d` | D fúvóka részt vesz az automata váltásban | Igen | Nem / Igen | FÚVÓKÁK – BEÁLLÍTÁS | Nem: ez a fúvóka (pl. folyékony műtrágyás) az automata váltásban soha nem dolgozik, kézi módban választható. |
+| `noz_mode` | Fúvókaváltás | Automata | Automata / Kézi | – | Automata: a munkanyomás-tartomány szerint vált fúvóka(kombinációt). Kézi: a FÚVÓKÁK oldal A-D gombjaival. |
+| `p_work_min` | Munkanyomás minimum (fúvókaváltáshoz) | 1.5 bar | 0.5 – 20 bar | FÚVÓKÁK – BEÁLLÍTÁS |  |
+| `p_work_max` | Munkanyomás maximum (fúvókaváltáshoz) | 5.0 bar | 1 – 30 bar | FÚVÓKÁK – BEÁLLÍTÁS |  |
+| `droplet` | Váltási pont: 1 = nagy csepp (korai váltás) … 6 = nagy fedés (késői váltás) | 3 | 1 – 6 | – | A két szomszédos fúvóka(kombináció) közös tartományát 6 részre osztja: 1 = a nagyobb fúvóka minél hamarabb belép (nagyobb csepp, kisebb nyomás), 6 = a kisebb fúvóka minél tovább kitart (nagyobb nyomás, jobb fedés). |
+| `noz_max` | Egyszerre dolgozó fúvókák legfeljebb | 4 db | 1 – 4 db | FÚVÓKAKOMBINÁCIÓK |  |
+| `noz_overlap_ms` | Átfedés váltáskor (előbb az új BE, utána a régi KI) | 400 ms | 0 – 3000 ms | FÚVÓKÁK – BEÁLLÍTÁS |  |
 | `comb1` | 1. kombináció (A) használható | Igen | Nem / Igen | FÚVÓKAKOMBINÁCIÓK |  |
 | `comb2` | 2. kombináció (B) használható | Igen | Nem / Igen | FÚVÓKAKOMBINÁCIÓK |  |
 | `comb3` | 3. kombináció (C) használható | Igen | Nem / Igen | FÚVÓKAKOMBINÁCIÓK |  |
@@ -116,31 +121,32 @@ _Generált fájl (tools/gen_params.py). Minden paraméter a webes felületen (Be
 | Kulcs | Megnevezés | Alapérték | Tartomány | VT oldal | Megjegyzés |
 |---|---|---|---|---|---|
 | `out_enable` | Kimenetek engedélyezése (valódi szelepek, szabályzó) | Nem | Nem / Igen | KIMENETEK | Biztonsági kapcsoló: Nem állásban a panel semmit nem kapcsol (szelepek, szabályzómotor), a számított értékek csak a kijelzőn látszanak. Csak kimenetekkel rendelkező panelen hat. |
-| `main_out` | Főelzáró kimenete | 8. kimenet | Nincs külön kimenet / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet | KIMENETEK | Melyik szelepkimenetre kötött a főelzáró. A szakaszok sorban a többi kimenetet kapják (1. szakasz = első szabad kimenet). 'Szabályzó egyben főelzáró' esetén lehet 'Nincs'. |
+| `main_out` | Főelzáró kimenete | 8. kimenet | Nincs külön kimenet / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet / 17. kimenet / 18. kimenet / 19. kimenet / 20. kimenet / 21. kimenet / 22. kimenet / 23. kimenet / 24. kimenet / 25. kimenet / 26. kimenet / 27. kimenet / 28. kimenet / 29. kimenet / 30. kimenet / 31. kimenet / 32. kimenet | KIMENETEK | Melyik szelepkimenetre kötött a főelzáró. A szakaszok sorban a többi kimenetet kapják (1. szakasz = első szabad kimenet). 'Szabályzó egyben főelzáró' esetén lehet 'Nincs'. |
 | `valve_wiring` | Szakaszszelepek bekötése | Kétvezetékes (irányváltós nyit/zár) | Kétvezetékes (irányváltós nyit/zár) / Egyvezetékes (csak nyitáskor táp) | KIMENETEK | Kétvezetékes: a H-híd zárásnál fordított polaritást ad. Egyvezetékes: nyitva = táp, zárva = nincs táp. |
 | `main_mode` | Főelzáró működése | Polaritásváltós (nyit / zár) | Polaritásváltós (nyit / zár) / Csak kivezérlés (táp = nyitva) | KIMENETEK | Polaritásváltós: zárásnál fordított polaritást kap. Csak kivezérlés: nyitva táp, zárva nincs táp. Az első szakasz indulásakor nyit, az utolsó leállásakor zár. |
 | `main_invert` | Főelzáró fordított működés (inverz) | Nem | Nem / Igen | KIMENETEK | Igen: a főelzáró kimenete fordítva működik (pl. nyitásra tápot elvevő szelephez). |
-| `io_ext` | Második kimeneti bővítő (+8 kimenet) | Nincs | Nincs / PCA9685 a 0x41 címen | KIMENETEK | Második PCA9685 a meglévővel azonos kiosztással (kimenetenként két csatorna, H-híddal): 9–16. kimenet. |
+| `io_ext` | Kimeneti bővítők (PCA9685) | Nincs (8 kimenet) | Nincs (8 kimenet) / 1 db: 0x41 (16 kimenet) / 2 db: 0x41-0x42 (24 kimenet) / 3 db: 0x41-0x43 (32 kimenet) | KIMENETEK | További PCA9685 panelek a meglévővel azonos kiosztással (kimenetenként két csatorna, H-híddal), egymás utáni címeken (A0/A1 címláb): 9–16., 17–24., 25–32. kimenet. |
 | `valve_invert` | Szelepirány megfordítása (szakaszok) | Nem | Nem / Igen | KIMENETEK | Ha a szelepek fordítva működnek (nyitás helyett zárnak), ezzel cserélhető a két vezeték szerepe. |
-| `noz_out_a` | A fúvókasor kimenete (tandem / quattro) | Nincs | Nincs / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet | KIMENETEK |  |
-| `noz_out_b` | B fúvókasor kimenete (tandem / quattro) | Nincs | Nincs / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet | KIMENETEK |  |
-| `noz_out_c` | C fúvókasor kimenete (tandem / quattro) | Nincs | Nincs / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet | KIMENETEK |  |
-| `noz_out_d` | D fúvókasor kimenete (tandem / quattro) | Nincs | Nincs / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet | KIMENETEK |  |
-| `edge_l_mode` | Bal szélszóró fúvóka | Nincs | Nincs / Önálló (gombbal) / Szakasszal együtt | SZÉLSZÓRÓ FÚVÓKÁK | Önálló: gombbal kapcsolható (ha a főelzáró nyitva). Szakasszal együtt: csak akkor nyit, ha a kiválasztott szakasz is permetez. |
-| `edge_l_sec` | Bal szélszóró ezzel a szakasszal | 1 | 1 – 16 | SZÉLSZÓRÓ FÚVÓKÁK |  |
-| `edge_l_out` | Bal szélszóró kimenete | Nincs | Nincs / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet | SZÉLSZÓRÓ FÚVÓKÁK |  |
-| `edge_r_mode` | Jobb szélszóró fúvóka | Nincs | Nincs / Önálló (gombbal) / Szakasszal együtt | SZÉLSZÓRÓ FÚVÓKÁK |  |
-| `edge_r_sec` | Jobb szélszóró ezzel a szakasszal | 3 | 1 – 16 | SZÉLSZÓRÓ FÚVÓKÁK |  |
-| `edge_r_out` | Jobb szélszóró kimenete | Nincs | Nincs / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet | SZÉLSZÓRÓ FÚVÓKÁK |  |
+| `noz_out_a` | A fúvókasor kimenete (tandem / quattro) | Nincs | Nincs / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet / 17. kimenet / 18. kimenet / 19. kimenet / 20. kimenet / 21. kimenet / 22. kimenet / 23. kimenet / 24. kimenet / 25. kimenet / 26. kimenet / 27. kimenet / 28. kimenet / 29. kimenet / 30. kimenet / 31. kimenet / 32. kimenet | KIMENETEK |  |
+| `noz_out_b` | B fúvókasor kimenete (tandem / quattro) | Nincs | Nincs / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet / 17. kimenet / 18. kimenet / 19. kimenet / 20. kimenet / 21. kimenet / 22. kimenet / 23. kimenet / 24. kimenet / 25. kimenet / 26. kimenet / 27. kimenet / 28. kimenet / 29. kimenet / 30. kimenet / 31. kimenet / 32. kimenet | KIMENETEK |  |
+| `noz_out_c` | C fúvókasor kimenete (tandem / quattro) | Nincs | Nincs / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet / 17. kimenet / 18. kimenet / 19. kimenet / 20. kimenet / 21. kimenet / 22. kimenet / 23. kimenet / 24. kimenet / 25. kimenet / 26. kimenet / 27. kimenet / 28. kimenet / 29. kimenet / 30. kimenet / 31. kimenet / 32. kimenet | KIMENETEK |  |
+| `noz_out_d` | D fúvókasor kimenete (tandem / quattro) | Nincs | Nincs / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet / 17. kimenet / 18. kimenet / 19. kimenet / 20. kimenet / 21. kimenet / 22. kimenet / 23. kimenet / 24. kimenet / 25. kimenet / 26. kimenet / 27. kimenet / 28. kimenet / 29. kimenet / 30. kimenet / 31. kimenet / 32. kimenet | KIMENETEK |  |
+| `edge_l_mode` | Bal szélszóró fúvóka | Nincs | Nincs / Önálló (gombbal) / Szakasszal együtt | SZÉLSZÓRÓ, MUNKALÁMPA | Önálló: gombbal kapcsolható (ha a főelzáró nyitva). Szakasszal együtt: csak akkor nyit, ha a kiválasztott szakasz is permetez. |
+| `edge_l_sec` | Bal szélszóró ezzel a szakasszal | 1 | 1 – 16 | SZÉLSZÓRÓ, MUNKALÁMPA |  |
+| `edge_l_out` | Bal szélszóró kimenete | Nincs | Nincs / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet / 17. kimenet / 18. kimenet / 19. kimenet / 20. kimenet / 21. kimenet / 22. kimenet / 23. kimenet / 24. kimenet / 25. kimenet / 26. kimenet / 27. kimenet / 28. kimenet / 29. kimenet / 30. kimenet / 31. kimenet / 32. kimenet | SZÉLSZÓRÓ, MUNKALÁMPA |  |
+| `edge_r_mode` | Jobb szélszóró fúvóka | Nincs | Nincs / Önálló (gombbal) / Szakasszal együtt | SZÉLSZÓRÓ, MUNKALÁMPA |  |
+| `edge_r_sec` | Jobb szélszóró ezzel a szakasszal | 3 | 1 – 16 | SZÉLSZÓRÓ, MUNKALÁMPA |  |
+| `edge_r_out` | Jobb szélszóró kimenete | Nincs | Nincs / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet / 17. kimenet / 18. kimenet / 19. kimenet / 20. kimenet / 21. kimenet / 22. kimenet / 23. kimenet / 24. kimenet / 25. kimenet / 26. kimenet / 27. kimenet / 28. kimenet / 29. kimenet / 30. kimenet / 31. kimenet / 32. kimenet | SZÉLSZÓRÓ, MUNKALÁMPA |  |
+| `light_out` | Munkalámpa kimenete | Nincs | Nincs / 1. kimenet / 2. kimenet / 3. kimenet / 4. kimenet / 5. kimenet / 6. kimenet / 7. kimenet / 8. kimenet / 9. kimenet / 10. kimenet / 11. kimenet / 12. kimenet / 13. kimenet / 14. kimenet / 15. kimenet / 16. kimenet / 17. kimenet / 18. kimenet / 19. kimenet / 20. kimenet / 21. kimenet / 22. kimenet / 23. kimenet / 24. kimenet / 25. kimenet / 26. kimenet / 27. kimenet / 28. kimenet / 29. kimenet / 30. kimenet / 31. kimenet / 32. kimenet | SZÉLSZÓRÓ, MUNKALÁMPA | Nincs: a munkalámpa gomb nem jelenik meg. A lámpa a főkapcsolótól függetlenül kapcsol. |
 
 ## Szakaszolás, TC, AgOpenGPS
 
 | Kulcs | Megnevezés | Alapérték | Tartomány | VT oldal | Megjegyzés |
 |---|---|---|---|---|---|
+| `machine_type` | Géptípus | Függesztett | Önjáró, első keret / Önjáró, hátsó keret / Függesztett / Vontatott | GÉP | A gép profilja: a főlap rajza és a TC geometria is ehhez igazodik. |
 | `tc_enable` | Task Controller kliens | Igen | Nem / Igen | TASK CONTROLLER, GEOMETRIA |  |
 | `tc_sec` | Automatikus szakaszvezérlés (TC-SEC) | Igen | Nem / Igen | TASK CONTROLLER, GEOMETRIA |  |
 | `tc_geo` | Kijuttatási térkép (TC-GEO) | Igen | Nem / Igen | TASK CONTROLLER, GEOMETRIA |  |
-| `machine_type` | Géptípus | Függesztett | Önjáró, első keret / Önjáró, hátsó keret / Függesztett / Vontatott | TASK CONTROLLER, GEOMETRIA |  |
 | `boom_x_m` | Referenciapont → keret (fúvókák) távolság | 1.0 m | 0 – 30 m | TASK CONTROLLER, GEOMETRIA | Önjáró: a terminálban beállított referenciaponttól. Függesztett: a hárompont-felfüggesztéstől. Vontatott: a tengelytől a keretig. |
 | `hitch_axle_m` | Vonópont → tengely (csak vontatott) | 3.0 m | 0 – 30 m | TASK CONTROLLER, GEOMETRIA |  |
 | `boom_y_m` | Keret oldaleltolása (+ jobbra) | 0.0 m | -10 – 10 m | TASK CONTROLLER, GEOMETRIA |  |

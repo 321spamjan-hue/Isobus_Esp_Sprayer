@@ -301,7 +301,7 @@ int main(int argc, char **argv) {
     }
     wait_for([] { return false; }, step, 4);
     check(vt.number(vt::OUT_SPEED) == 80, "VT: sebesség = 8,0 km/h");
-    check(vt.pointer(vt::OP_MASTER) == vt::PIC_SK_MASTER_ON, "VT: főkapcsoló ikon BE");
+    check(vt.pointer(vt::OP_K_MASTER) == vt::KPIC_SK_MASTER_ON, "VT: főkapcsoló softkey ikon BE");
     check(vt.pointer(vt::OP_VALVE) == vt::PIC_B_VALVE_OPEN, "VT: főelzáró nyitva ikon");
     check(!vt.hidden(vt::CONT_SEC[2]) && vt.hidden(vt::CONT_SEC[3]), "VT: 3 szakasz látszik, a 4. rejtve");
     check(vt.rect_width(vt::RECT_SEC[0]) > 0, "VT: szakasz téglalap átméretezve");
@@ -371,33 +371,43 @@ int main(int argc, char **argv) {
             std::lock_guard<std::mutex> g(shared.lock);
             shared.core.set_all_sections(true);
         }
-        press(vt::K_L_CLOSE);
-        press(vt::K_L_CLOSE);
-        press(vt::K_R_CLOSE);
+        // 5 szakasz: az 1. lap bal 4 gombja léptető (balról zár / nyit, jobbról nyit / zár)
+        check(vt.pointer(vt::OP_K_SLOT[0]) == vt::KPIC_SK_L_CLOSE, "VT: 5 szakasznál léptető gombok");
+        press(vt::K_SLOT[0]);
+        press(vt::K_SLOT[0]);
+        press(vt::K_SLOT[3]);
         wait_for([] { return false; }, step, 1);
         {
             std::lock_guard<std::mutex> g(shared.lock);
             check((shared.core.status().section_manual & 0x1F) == 0x0C, "softkey: balról 2 szakasz zár, jobbról 1");
         }
-        press(vt::K_L_OPEN);
+        press(vt::K_SLOT[1]);
         wait_for([] { return false; }, step, 1);
         {
             std::lock_guard<std::mutex> g(shared.lock);
             check((shared.core.status().section_manual & 0x1F) == 0x0E, "softkey: balról visszanyit (2. szakasz)");
         }
-        press(vt::K_FUNCS);
+        // softkey lapok: körbe lapoz, a 3. lapról a Tartály töltés
+        press(vt::K_PAGE_NEXT);
         wait_for([] { return false; }, step, 1);
-        check(sprayer_app.diag().page == "Funkciók", "softkey: Funkciók oldal");
+        check(vt.pointer(vt::OP_K_PAGE) == vt::KPIC_SK_PAGE_2, "softkey: 2. lap");
+        press(vt::K_PAGE_NEXT);
+        wait_for([] { return false; }, step, 1);
+        check(vt.pointer(vt::OP_K_PAGE) == vt::KPIC_SK_PAGE_3, "softkey: 3. lap");
         auto button = [&](std::uint16_t id, std::uint16_t mask) {
             vt.send_button_activation_message(isobus::VirtualTerminalBase::KeyActivationCode::ButtonUnlatchedOrReleased,
                                               id, mask, 0, ecu_cf);
             wait_for([] { return false; }, step, 1);
         };
-        button(vt::BTN_F_TANK, vt::DM_FUNCS);
-        check(sprayer_app.diag().page == "Tartály", "érintőgomb: Tartály töltés oldal");
+        press(vt::K_TANK);
+        wait_for([] { return false; }, step, 1);
+        check(sprayer_app.diag().page == "Tartály", "softkey (3. lap): Tartály töltés oldal");
         press(vt::K_BACK);
         wait_for([] { return false; }, step, 1);
-        check(sprayer_app.diag().page == "Funkciók", "vissza: a Funkciókba");
+        check(sprayer_app.diag().page == "Főképernyő", "vissza: a főképernyőre");
+        press(vt::K_PAGE_NEXT);
+        wait_for([] { return false; }, step, 1);
+        check(vt.pointer(vt::OP_K_PAGE) == vt::KPIC_SK_PAGE_1, "softkey: körbe lapoz (vissza az 1. lapra)");
         // beállítások: csoport → oldal → vissza a csoportba → menü; egyoldalas csoport közvetlenül
         // (főkapcsoló KI és nyugtázás, hogy közben ne ugorjon fel riasztás)
         {
@@ -406,18 +416,25 @@ int main(int argc, char **argv) {
             shared.core.ack_alarms();
         }
         wait_for([] { return false; }, step, 3);
-        press(vt::K_BACK);
-        wait_for([] { return false; }, step, 1);
         press(vt::K_MENU);
         wait_for([] { return false; }, step, 1);
         check(sprayer_app.diag().page == "Menü", "softkey: Beállítások (csoportok)");
         button(vt::BTN_GR_NOZZLE, vt::DM_MENU);
         check(sprayer_app.diag().page == "Beállítás-csoport", ("érintőgomb: Fúvóka és nyomás csoport (" + sprayer_app.diag().page + ")").c_str());
-        button(vt::BTN_PG_NOZZLES, vt::DM_GR_NOZZLE);
-        check(sprayer_app.diag().page == "Beállítás", "érintőgomb: Fúvóka oldal");
-        press(vt::K_BACK);
-        wait_for([] { return false; }, step, 1);
-        check(sprayer_app.diag().page == "Beállítás-csoport", "vissza: a csoportba");
+        button(vt::BTN_PG_NOZ_UNIT, vt::DM_GR_NOZZLE);
+        check(sprayer_app.diag().page == "Fúvókák", "érintőgomb: a FÚVÓKÁK egység");
+        auto step_check = [&](std::uint16_t key, const char *page, const char *what) {
+            press(key);
+            wait_for([] { return false; }, step, 1);
+            check(sprayer_app.diag().page == page, what);
+        };
+        step_check(vt::K_NOZ_SET, "Beállítás", "softkey: fúvóka beállítás");
+        step_check(vt::K_BACK, "Fúvókák", "vissza: a FÚVÓKÁK egységbe");
+        step_check(vt::K_DIAGRAM, "Fúvókaváltás diagram", "softkey: diagram");
+        step_check(vt::K_COMBOS, "Beállítás", "softkey (diagram): kombinációk");
+        step_check(vt::K_BACK, "Fúvókaváltás diagram", "vissza: a diagramra");
+        step_check(vt::K_BACK, "Fúvókák", "vissza: a FÚVÓKÁK egységbe");
+        step_check(vt::K_BACK, "Beállítás-csoport", "vissza: a csoportba");
         press(vt::K_BACK);
         wait_for([] { return false; }, step, 1);
         check(sprayer_app.diag().page == "Menü", "vissza: a menübe");

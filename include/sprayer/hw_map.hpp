@@ -9,14 +9,15 @@
 
 namespace sprayer {
 
-constexpr int MAX_BOARD_OUTPUTS = 16;
+constexpr int MAX_BOARD_OUTPUTS = MAX_OUTPUTS;   // 4 × PCA9685
 
 struct ValveMap {
-    std::uint16_t on = 0;        ///< bit k = k. kimenet (0-tól) bekapcsolva (szelep nyit)
-    std::uint16_t used = 0;      ///< bit k = a kimenethez van hozzárendelve funkció
+    std::uint32_t on = 0;        ///< bit k = k. kimenet (0-tól) bekapcsolva (szelep nyit)
+    std::uint32_t used = 0;      ///< bit k = a kimenethez van hozzárendelve funkció
     int main_index = -1;         ///< a főelzáró kimenete (-1 = nincs)
     int edge_index[2] = {-1, -1};///< szélszóró fúvókák kimenete (bal, jobb; -1 = nincs)
     int row_index[4] = {-1, -1, -1, -1}; ///< fúvókasorok (A–D) kimenete tandem / quattro tartónál
+    int light_index = -1;        ///< munkalámpa kimenete
     int section_of[MAX_BOARD_OUTPUTS] = {};  ///< kimenet -> szakasz sorszáma (1-től), 0 = nem szakasz
     int sections_mapped = 0;     ///< ennyi szakasz kapott kimenetet
 };
@@ -31,7 +32,7 @@ ValveMap map_valves(const Settings &s, const Outputs &o, int output_count);
 void valve_channel_levels(const Settings &s, bool on, bool &first_high, bool &second_high);
 /// A főelzáró kimenetének két csatornája a saját üzemmódja (polaritásváltós / csak kivezérlés) és inverze szerint.
 void main_valve_levels(const Settings &s, bool open, bool &first_high, bool &second_high);
-/// Ennyi szelepkimenet van a panelen a bővítővel együtt.
+/// Ennyi szelepkimenet van a panelen a bővítőkkel együtt (io_ext: 0..3 további PCA9685).
 int board_output_count(const Settings &s, int base_outputs);
 
 struct RegulatorDrive {

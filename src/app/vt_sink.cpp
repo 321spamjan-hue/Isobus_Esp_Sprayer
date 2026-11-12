@@ -1,8 +1,39 @@
 #include "vt_sink.hpp"
 
+#include <chrono>
 #include <cstdio>
 
 namespace app {
+
+namespace {
+std::int64_t steady_ms() {
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+} // namespace
+
+void VirtualScreen::touch() { last_touch_ms_ = steady_ms(); }
+
+bool VirtualScreen::connected() const {
+    const bool active = steady_ms() - last_touch_ms_.load() < IDLE_MS;
+    std::lock_guard<std::mutex> g(mx_);
+    if (was_active_ && !active) const_cast<VirtualScreen *>(this)->clear_locked();
+    was_active_ = active;
+    return active;
+}
+
+void VirtualScreen::clear_locked() {
+    // senki nem nézi: az állapot eldobható (a következő kéréskor a VtUi mindent újraküld)
+    num_.clear();
+    shown_.clear();
+    fill_.clear();
+    str_.clear();
+    sk_.clear();
+    size_.clear();
+    pos_.clear();
+    mask_ = initial_mask_;   // a VtUi újrakapcsolódáskor a pool alapmaszkjával számol
+    ++ver_;
+}
 
 bool VirtualScreen::numeric(std::uint16_t id, std::uint32_t value) {
     std::lock_guard<std::mutex> g(mx_);

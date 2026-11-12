@@ -5,10 +5,10 @@
 namespace vt {
 constexpr std::uint32_t DESIGN_MASK_PX = 480;
 constexpr std::uint32_t DESIGN_SOFTKEY_PX = 80;
-constexpr std::uint32_t POOL_SIZE = 221648;
-constexpr const char *POOL_VERSION = "SPC165B"; // a VT ez alapján cache-el
+constexpr std::uint32_t POOL_SIZE = 229029;
+constexpr const char *POOL_VERSION = "SP9D829"; // a VT ez alapján cache-el
 constexpr std::uint16_t VT_INPUT_BASE = 9000;
-constexpr int BOOM_X0 = 6, BOOM_W = 468, SEC_Y = 310, SEC_H = 28, DROP_Y = 342;
+constexpr int BOOM_X0 = 6, BOOM_W = 468, SEC_Y = 306, SEC_H = 28, DROP_Y = 338;
 constexpr int NOZ_X0 = 72, NOZ_Y0 = 136, NOZ_W = 396, NOZ_ROW_H = 20, NOZ_VMAX = 40;
 
 constexpr std::uint16_t WORKING_SET = 0;
@@ -33,7 +33,7 @@ constexpr std::uint16_t DM_PAGE_AOG = 1053;
 constexpr std::uint16_t DM_PAGE_SIM = 1054;
 constexpr std::uint16_t DM_TANK = 1060;
 constexpr std::uint16_t DM_NOZZLES = 1061;
-constexpr std::uint16_t DM_FUNCS = 1070;
+constexpr std::uint16_t DM_NOZDIAG = 1062;
 constexpr std::uint16_t DM_DIAG = 1080;
 constexpr std::uint16_t DM_GR_MACHINE = 1091;
 constexpr std::uint16_t DM_GR_NOZZLE = 1092;
@@ -108,7 +108,6 @@ constexpr std::uint16_t CONT_SECW15 = 3074;
 constexpr std::uint16_t CONT_SECW16 = 3075;
 constexpr std::uint16_t CONT_EDGE_L = 3090;
 constexpr std::uint16_t CONT_EDGE_R = 3091;
-constexpr std::uint16_t CONT_NOZ_MAIN = 3092;
 constexpr std::uint16_t CONT_DIAG_EXT = 3093;
 constexpr std::uint16_t CONT_SECX1 = 3100;
 constexpr std::uint16_t CONT_SECX2 = 3101;
@@ -126,15 +125,6 @@ constexpr std::uint16_t CONT_SECX13 = 3112;
 constexpr std::uint16_t CONT_SECX14 = 3113;
 constexpr std::uint16_t CONT_SECX15 = 3114;
 constexpr std::uint16_t CONT_SECX16 = 3115;
-constexpr std::uint16_t CONT_F_MODE = 3120;
-constexpr std::uint16_t CONT_F_PRESET = 3121;
-constexpr std::uint16_t CONT_F_RATE_RESET = 3122;
-constexpr std::uint16_t CONT_F_SECTIONS = 3123;
-constexpr std::uint16_t CONT_F_EDGE_L = 3124;
-constexpr std::uint16_t CONT_F_EDGE_R = 3125;
-constexpr std::uint16_t CONT_F_NOZZLES = 3126;
-constexpr std::uint16_t CONT_F_INFO = 3127;
-constexpr std::uint16_t CONT_F_TANK = 3128;
 constexpr std::uint16_t CONT_NOZROW1 = 3140;
 constexpr std::uint16_t CONT_NOZROW2 = 3141;
 constexpr std::uint16_t CONT_NOZROW3 = 3142;
@@ -151,36 +141,60 @@ constexpr std::uint16_t CONT_NOZROW13 = 3152;
 constexpr std::uint16_t CONT_NOZROW14 = 3153;
 constexpr std::uint16_t CONT_NOZROW15 = 3154;
 constexpr std::uint16_t CONT_NOZ_MARK = 3160;
+constexpr std::uint16_t CONT_NCHIP_ON1 = 3170;
+constexpr std::uint16_t CONT_NCHIP1 = 3171;
+constexpr std::uint16_t CONT_NCHIP_ON2 = 3172;
+constexpr std::uint16_t CONT_NCHIP2 = 3173;
+constexpr std::uint16_t CONT_NCHIP_ON3 = 3174;
+constexpr std::uint16_t CONT_NCHIP3 = 3175;
+constexpr std::uint16_t CONT_NCHIP_ON4 = 3176;
+constexpr std::uint16_t CONT_NCHIP4 = 3177;
+constexpr std::uint16_t CONT_NU_DROP1 = 3178;
+constexpr std::uint16_t CONT_NU_AUTO1 = 3179;
+constexpr std::uint16_t CONT_NU1 = 3180;
+constexpr std::uint16_t CONT_NU_DROP2 = 3181;
+constexpr std::uint16_t CONT_NU_AUTO2 = 3182;
+constexpr std::uint16_t CONT_NU2 = 3183;
+constexpr std::uint16_t CONT_NU_DROP3 = 3184;
+constexpr std::uint16_t CONT_NU_AUTO3 = 3185;
+constexpr std::uint16_t CONT_NU3 = 3186;
+constexpr std::uint16_t CONT_NU_DROP4 = 3187;
+constexpr std::uint16_t CONT_NU_AUTO4 = 3188;
+constexpr std::uint16_t CONT_NU4 = 3189;
+constexpr std::uint16_t CONT_DIAG_EXT2 = 3190;
+constexpr std::uint16_t CONT_DIAG_EXT3 = 3191;
 constexpr std::uint16_t CONT_P_NOZ_ISO_B = 3200;
 constexpr std::uint16_t CONT_P_NOZ_ISO_C = 3201;
 constexpr std::uint16_t CONT_P_NOZ_ISO_D = 3202;
-constexpr std::uint16_t CONT_P_NOZ_MODE = 3203;
-constexpr std::uint16_t CONT_P_DROPLET = 3204;
-constexpr std::uint16_t CONT_P_NOZ_MAX = 3205;
-constexpr std::uint16_t CONT_P_NOZ_OVERLAP_MS = 3206;
-constexpr std::uint16_t CONT_P_COMB1 = 3207;
-constexpr std::uint16_t CONT_P_COMB2 = 3208;
-constexpr std::uint16_t CONT_P_COMB3 = 3209;
-constexpr std::uint16_t CONT_P_COMB4 = 3210;
-constexpr std::uint16_t CONT_P_COMB5 = 3211;
-constexpr std::uint16_t CONT_P_COMB6 = 3212;
-constexpr std::uint16_t CONT_P_COMB7 = 3213;
-constexpr std::uint16_t CONT_P_COMB8 = 3214;
-constexpr std::uint16_t CONT_P_COMB9 = 3215;
-constexpr std::uint16_t CONT_P_COMB10 = 3216;
-constexpr std::uint16_t CONT_P_COMB11 = 3217;
-constexpr std::uint16_t CONT_P_COMB12 = 3218;
-constexpr std::uint16_t CONT_P_COMB13 = 3219;
-constexpr std::uint16_t CONT_P_COMB14 = 3220;
-constexpr std::uint16_t CONT_P_COMB15 = 3221;
-constexpr std::uint16_t CONT_P_NOZ_OUT_A = 3222;
-constexpr std::uint16_t CONT_P_NOZ_OUT_B = 3223;
-constexpr std::uint16_t CONT_P_NOZ_OUT_C = 3224;
-constexpr std::uint16_t CONT_P_NOZ_OUT_D = 3225;
-constexpr std::uint16_t CONT_P_EDGE_L_SEC = 3226;
-constexpr std::uint16_t CONT_P_EDGE_L_OUT = 3227;
-constexpr std::uint16_t CONT_P_EDGE_R_SEC = 3228;
-constexpr std::uint16_t CONT_P_EDGE_R_OUT = 3229;
+constexpr std::uint16_t CONT_P_NOZ_AUTO_A = 3203;
+constexpr std::uint16_t CONT_P_NOZ_AUTO_B = 3204;
+constexpr std::uint16_t CONT_P_NOZ_AUTO_C = 3205;
+constexpr std::uint16_t CONT_P_NOZ_AUTO_D = 3206;
+constexpr std::uint16_t CONT_P_NOZ_OVERLAP_MS = 3207;
+constexpr std::uint16_t CONT_P_NOZ_MAX = 3208;
+constexpr std::uint16_t CONT_P_COMB1 = 3209;
+constexpr std::uint16_t CONT_P_COMB2 = 3210;
+constexpr std::uint16_t CONT_P_COMB3 = 3211;
+constexpr std::uint16_t CONT_P_COMB4 = 3212;
+constexpr std::uint16_t CONT_P_COMB5 = 3213;
+constexpr std::uint16_t CONT_P_COMB6 = 3214;
+constexpr std::uint16_t CONT_P_COMB7 = 3215;
+constexpr std::uint16_t CONT_P_COMB8 = 3216;
+constexpr std::uint16_t CONT_P_COMB9 = 3217;
+constexpr std::uint16_t CONT_P_COMB10 = 3218;
+constexpr std::uint16_t CONT_P_COMB11 = 3219;
+constexpr std::uint16_t CONT_P_COMB12 = 3220;
+constexpr std::uint16_t CONT_P_COMB13 = 3221;
+constexpr std::uint16_t CONT_P_COMB14 = 3222;
+constexpr std::uint16_t CONT_P_COMB15 = 3223;
+constexpr std::uint16_t CONT_P_NOZ_OUT_A = 3224;
+constexpr std::uint16_t CONT_P_NOZ_OUT_B = 3225;
+constexpr std::uint16_t CONT_P_NOZ_OUT_C = 3226;
+constexpr std::uint16_t CONT_P_NOZ_OUT_D = 3227;
+constexpr std::uint16_t CONT_P_EDGE_L_SEC = 3228;
+constexpr std::uint16_t CONT_P_EDGE_L_OUT = 3229;
+constexpr std::uint16_t CONT_P_EDGE_R_SEC = 3230;
+constexpr std::uint16_t CONT_P_EDGE_R_OUT = 3231;
 constexpr std::uint16_t SK_MAIN = 4000;
 constexpr std::uint16_t SK_BACK = 4001;
 constexpr std::uint16_t SK_INFO = 4002;
@@ -206,9 +220,11 @@ constexpr std::uint16_t SK_SECTIONS_13 = 4023;
 constexpr std::uint16_t SK_SECTIONS_14 = 4024;
 constexpr std::uint16_t SK_SECTIONS_15 = 4025;
 constexpr std::uint16_t SK_SECTIONS_16 = 4026;
-constexpr std::uint16_t SK_FUNCS = 4030;
 constexpr std::uint16_t SK_PRESS = 4031;
 constexpr std::uint16_t SK_NOZ = 4032;
+constexpr std::uint16_t SK_MAIN2 = 4033;
+constexpr std::uint16_t SK_MAIN3 = 4034;
+constexpr std::uint16_t SK_NOZDIAG = 4035;
 constexpr std::uint16_t SK_GR_MACHINE = 4041;
 constexpr std::uint16_t SK_GR_NOZZLE = 4042;
 constexpr std::uint16_t SK_GR_CALIB = 4044;
@@ -260,41 +276,58 @@ constexpr std::uint16_t K_L_CLOSE = 5041;
 constexpr std::uint16_t K_L_OPEN = 5042;
 constexpr std::uint16_t K_R_CLOSE = 5043;
 constexpr std::uint16_t K_R_OPEN = 5044;
-constexpr std::uint16_t K_FUNCS = 5045;
-constexpr std::uint16_t K_EDGE_L = 5046;
-constexpr std::uint16_t K_EDGE_R = 5047;
-constexpr std::uint16_t K_PZERO = 5048;
-constexpr std::uint16_t K_RATE_RESET = 5049;
-constexpr std::uint16_t K_NOZZLES = 5050;
-constexpr std::uint16_t K_NOZ_A = 5051;
-constexpr std::uint16_t K_NOZ_B = 5052;
-constexpr std::uint16_t K_NOZ_C = 5053;
-constexpr std::uint16_t K_NOZ_D = 5054;
-constexpr std::uint16_t K_NOZ_AUTO = 5055;
-constexpr std::uint16_t K_GR_RATE = 5056;
-constexpr std::uint16_t K_GR_MACHINE = 5057;
-constexpr std::uint16_t K_GR_NOZZLE = 5058;
-constexpr std::uint16_t K_GR_REGULATOR = 5059;
-constexpr std::uint16_t K_GR_CALIB = 5060;
-constexpr std::uint16_t K_GR_OUTPUTS = 5061;
-constexpr std::uint16_t K_GR_TC = 5062;
-constexpr std::uint16_t K_GR_SERVICE = 5063;
-constexpr std::uint16_t K_PG_RATE = 5064;
-constexpr std::uint16_t K_PG_MACHINE = 5065;
-constexpr std::uint16_t K_PG_SECTIONS_W = 5066;
-constexpr std::uint16_t K_PG_NOZZLES = 5067;
-constexpr std::uint16_t K_PG_COMBOS = 5068;
-constexpr std::uint16_t K_PG_PRESSURE = 5069;
-constexpr std::uint16_t K_PG_REGULATOR = 5070;
-constexpr std::uint16_t K_PG_SPEED = 5071;
-constexpr std::uint16_t K_PG_FLOW_CAL = 5072;
-constexpr std::uint16_t K_PG_OUTPUTS = 5073;
-constexpr std::uint16_t K_PG_EDGE = 5074;
-constexpr std::uint16_t K_PG_GEOMETRY = 5075;
-constexpr std::uint16_t K_PG_SECTIONS_X = 5076;
-constexpr std::uint16_t K_PG_AOG = 5077;
-constexpr std::uint16_t K_PG_SIM = 5078;
-constexpr std::uint16_t K_PG_IO = 5079;
+constexpr std::uint16_t K_EDGE_L = 5045;
+constexpr std::uint16_t K_EDGE_R = 5046;
+constexpr std::uint16_t K_PZERO = 5047;
+constexpr std::uint16_t K_RATE_RESET = 5048;
+constexpr std::uint16_t K_NOZZLES = 5049;
+constexpr std::uint16_t K_DROP_PLUS = 5050;
+constexpr std::uint16_t K_DROP_MINUS = 5051;
+constexpr std::uint16_t K_LIGHT = 5052;
+constexpr std::uint16_t K_PAGE_NEXT = 5053;
+constexpr std::uint16_t K_SLOT1 = 5054;
+constexpr std::uint16_t K_SLOT2 = 5055;
+constexpr std::uint16_t K_SLOT3 = 5056;
+constexpr std::uint16_t K_SLOT4 = 5057;
+constexpr std::uint16_t K_DIAGRAM = 5058;
+constexpr std::uint16_t K_NOZ_SET = 5059;
+constexpr std::uint16_t K_COMBOS = 5060;
+constexpr std::uint16_t K_NOZ_A = 5061;
+constexpr std::uint16_t K_NOZ_B = 5062;
+constexpr std::uint16_t K_NOZ_C = 5063;
+constexpr std::uint16_t K_NOZ_D = 5064;
+constexpr std::uint16_t K_NOZ_AUTO = 5065;
+constexpr std::uint16_t K_GR_RATE = 5066;
+constexpr std::uint16_t K_GR_MACHINE = 5067;
+constexpr std::uint16_t K_GR_NOZZLE = 5068;
+constexpr std::uint16_t K_GR_REGULATOR = 5069;
+constexpr std::uint16_t K_GR_CALIB = 5070;
+constexpr std::uint16_t K_GR_OUTPUTS = 5071;
+constexpr std::uint16_t K_GR_TC = 5072;
+constexpr std::uint16_t K_GR_SERVICE = 5073;
+constexpr std::uint16_t K_PG_RATE = 5074;
+constexpr std::uint16_t K_PG_MACHINE = 5075;
+constexpr std::uint16_t K_PG_SECTIONS_W = 5076;
+constexpr std::uint16_t K_PG_NOZZLES = 5077;
+constexpr std::uint16_t K_PG_COMBOS = 5078;
+constexpr std::uint16_t K_PG_PRESSURE = 5079;
+constexpr std::uint16_t K_PG_REGULATOR = 5080;
+constexpr std::uint16_t K_PG_SPEED = 5081;
+constexpr std::uint16_t K_PG_FLOW_CAL = 5082;
+constexpr std::uint16_t K_PG_OUTPUTS = 5083;
+constexpr std::uint16_t K_PG_EDGE = 5084;
+constexpr std::uint16_t K_PG_GEOMETRY = 5085;
+constexpr std::uint16_t K_PG_SECTIONS_X = 5086;
+constexpr std::uint16_t K_PG_AOG = 5087;
+constexpr std::uint16_t K_PG_SIM = 5088;
+constexpr std::uint16_t K_PG_IO = 5089;
+constexpr std::uint16_t K_PG_NOZ_UNIT = 5090;
+constexpr std::uint16_t K_BLANK1 = 5091;
+constexpr std::uint16_t K_BLANK2 = 5092;
+constexpr std::uint16_t K_BLANK3 = 5093;
+constexpr std::uint16_t K_BLANK4 = 5094;
+constexpr std::uint16_t K_BLANK5 = 5095;
+constexpr std::uint16_t K_BLANK6 = 5096;
 constexpr std::uint16_t BTN_GR_RATE = 6000;
 constexpr std::uint16_t BTN_GR_MACHINE = 6001;
 constexpr std::uint16_t BTN_GR_NOZZLE = 6002;
@@ -303,20 +336,10 @@ constexpr std::uint16_t BTN_GR_CALIB = 6004;
 constexpr std::uint16_t BTN_GR_OUTPUTS = 6005;
 constexpr std::uint16_t BTN_GR_TC = 6006;
 constexpr std::uint16_t BTN_GR_SERVICE = 6007;
-constexpr std::uint16_t BTN_F_MODE = 6100;
-constexpr std::uint16_t BTN_F_PRESET = 6101;
-constexpr std::uint16_t BTN_F_RATE_RESET = 6102;
-constexpr std::uint16_t BTN_F_SECTIONS = 6103;
-constexpr std::uint16_t BTN_F_EDGE_L = 6104;
-constexpr std::uint16_t BTN_F_EDGE_R = 6105;
-constexpr std::uint16_t BTN_F_NOZZLES = 6106;
-constexpr std::uint16_t BTN_F_INFO = 6107;
-constexpr std::uint16_t BTN_F_TANK = 6108;
 constexpr std::uint16_t BTN_PG_MACHINE = 6204;
 constexpr std::uint16_t BTN_PG_SECTIONS_W = 6205;
-constexpr std::uint16_t BTN_PG_NOZZLES = 6208;
-constexpr std::uint16_t BTN_PG_COMBOS = 6209;
-constexpr std::uint16_t BTN_PG_PRESSURE = 6210;
+constexpr std::uint16_t BTN_PG_NOZ_UNIT = 6208;
+constexpr std::uint16_t BTN_PG_PRESSURE = 6209;
 constexpr std::uint16_t BTN_PG_SPEED = 6216;
 constexpr std::uint16_t BTN_PG_FLOW_CAL = 6217;
 constexpr std::uint16_t BTN_PG_OUTPUTS = 6220;
@@ -425,8 +448,19 @@ constexpr std::uint16_t STR_COMBOS12 = 11089;
 constexpr std::uint16_t STR_COMBOS13 = 11090;
 constexpr std::uint16_t STR_COMBOS14 = 11091;
 constexpr std::uint16_t STR_COMBOS15 = 11092;
-constexpr std::uint16_t STR_BYPASS = 11154;
-constexpr std::uint16_t STR_DYNAMIC = 11155;
+constexpr std::uint16_t STR_BYPASS = 11155;
+constexpr std::uint16_t STR_DYNAMIC = 11156;
+constexpr std::uint16_t STR_ISO0 = 11225;
+constexpr std::uint16_t STR_ISO1 = 11226;
+constexpr std::uint16_t STR_ISO2 = 11227;
+constexpr std::uint16_t STR_ISO3 = 11228;
+constexpr std::uint16_t STR_ISO4 = 11229;
+constexpr std::uint16_t STR_ISO5 = 11230;
+constexpr std::uint16_t STR_ISO6 = 11231;
+constexpr std::uint16_t STR_ISO7 = 11232;
+constexpr std::uint16_t STR_ISO8 = 11233;
+constexpr std::uint16_t STR_ISO9 = 11234;
+constexpr std::uint16_t STR_ISO10 = 11235;
 constexpr std::uint16_t OUT_ACT_RATE = 12000;
 constexpr std::uint16_t OUT_TGT_RATE = 12001;
 constexpr std::uint16_t OUT_OFFSET = 12002;
@@ -454,155 +488,186 @@ constexpr std::uint16_t OUT_SECNUM13 = 12023;
 constexpr std::uint16_t OUT_SECNUM14 = 12024;
 constexpr std::uint16_t OUT_SECNUM15 = 12025;
 constexpr std::uint16_t OUT_SECNUM16 = 12026;
-constexpr std::uint16_t OUT_ACTW = 12027;
+constexpr std::uint16_t OUT_PRESSURE = 12027;
 constexpr std::uint16_t OUT_PWM = 12028;
 constexpr std::uint16_t OUT_ERR = 12029;
-constexpr std::uint16_t OUT_PRESSURE = 12030;
-constexpr std::uint16_t OUT_SECW1 = 12031;
-constexpr std::uint16_t OUT_SECW2 = 12032;
-constexpr std::uint16_t OUT_SECW3 = 12033;
-constexpr std::uint16_t OUT_SECW4 = 12034;
-constexpr std::uint16_t OUT_SECW5 = 12035;
-constexpr std::uint16_t OUT_SECW6 = 12036;
-constexpr std::uint16_t OUT_SECW7 = 12037;
-constexpr std::uint16_t OUT_SECW8 = 12038;
-constexpr std::uint16_t OUT_SECW9 = 12039;
-constexpr std::uint16_t OUT_SECW10 = 12040;
-constexpr std::uint16_t OUT_SECW11 = 12041;
-constexpr std::uint16_t OUT_SECW12 = 12042;
-constexpr std::uint16_t OUT_SECW13 = 12043;
-constexpr std::uint16_t OUT_SECW14 = 12044;
-constexpr std::uint16_t OUT_SECW15 = 12045;
-constexpr std::uint16_t OUT_SECW16 = 12046;
-constexpr std::uint16_t OUT_ACTW2 = 12047;
-constexpr std::uint16_t OUT_DAY_AREA = 12048;
-constexpr std::uint16_t OUT_TOT_AREA = 12049;
-constexpr std::uint16_t OUT_DAY_VOL = 12050;
-constexpr std::uint16_t OUT_TOT_VOL = 12051;
-constexpr std::uint16_t OUT_DAY_DIST = 12052;
-constexpr std::uint16_t OUT_TOT_DIST = 12053;
-constexpr std::uint16_t OUT_DAY_TIME = 12054;
-constexpr std::uint16_t OUT_TOT_TIME = 12055;
-constexpr std::uint16_t OUT_TANK3 = 12056;
-constexpr std::uint16_t OUT_REMAIN_HA2 = 12057;
-constexpr std::uint16_t OUT_REMAIN_KM2 = 12058;
-constexpr std::uint16_t OUT_F_PRESET = 12059;
-constexpr std::uint16_t OUT_F_DAY_AREA = 12060;
-constexpr std::uint16_t OUT_TANK2 = 12061;
-constexpr std::uint16_t OUT_TANK_SIZE = 12062;
-constexpr std::uint16_t OUT_NOZ_PRESS = 12063;
-constexpr std::uint16_t OUT_NOZ_RATE = 12064;
-constexpr std::uint16_t OUT_NOZ_DROPLET = 12065;
-constexpr std::uint16_t OUT_DIAG_OUTNUM1 = 12066;
-constexpr std::uint16_t OUT_DIAG_OUTNUM2 = 12067;
-constexpr std::uint16_t OUT_DIAG_OUTNUM3 = 12068;
-constexpr std::uint16_t OUT_DIAG_OUTNUM4 = 12069;
-constexpr std::uint16_t OUT_DIAG_OUTNUM5 = 12070;
-constexpr std::uint16_t OUT_DIAG_OUTNUM6 = 12071;
-constexpr std::uint16_t OUT_DIAG_OUTNUM7 = 12072;
-constexpr std::uint16_t OUT_DIAG_OUTNUM8 = 12073;
-constexpr std::uint16_t OUT_DIAG_OUTNUM9 = 12074;
-constexpr std::uint16_t OUT_DIAG_OUTNUM10 = 12075;
-constexpr std::uint16_t OUT_DIAG_OUTNUM11 = 12076;
-constexpr std::uint16_t OUT_DIAG_OUTNUM12 = 12077;
-constexpr std::uint16_t OUT_DIAG_OUTNUM13 = 12078;
-constexpr std::uint16_t OUT_DIAG_OUTNUM14 = 12079;
-constexpr std::uint16_t OUT_DIAG_OUTNUM15 = 12080;
-constexpr std::uint16_t OUT_DIAG_OUTNUM16 = 12081;
-constexpr std::uint16_t OUT_D_IN1 = 12082;
-constexpr std::uint16_t OUT_D_IN2 = 12083;
-constexpr std::uint16_t OUT_D_FLOWHZ = 12084;
-constexpr std::uint16_t OUT_D_FLOWTOT = 12085;
-constexpr std::uint16_t OUT_D_WHEELHZ = 12086;
-constexpr std::uint16_t OUT_D_WHEELTOT = 12087;
-constexpr std::uint16_t OUT_D_AIN0 = 12088;
-constexpr std::uint16_t OUT_D_AIN1 = 12089;
-constexpr std::uint16_t OUT_D_AIN2 = 12090;
-constexpr std::uint16_t OUT_D_AIN3 = 12091;
-constexpr std::uint16_t OUT_D_PMEAS = 12092;
-constexpr std::uint16_t OUT_D_PTHEORY = 12093;
-constexpr std::uint16_t OUT_D_ISEC = 12094;
-constexpr std::uint16_t OUT_D_IDRV = 12095;
-constexpr std::uint16_t OUT_D_AOGSEC = 12096;
-constexpr std::uint16_t OUT_SECSUM = 12097;
-constexpr std::uint16_t OUT_PRESS2 = 12098;
-constexpr std::uint16_t OUT_PTHEORY2 = 12099;
-constexpr std::uint16_t OUT_PVOLT = 12100;
-constexpr std::uint16_t OUT_SPEED2 = 12101;
-constexpr std::uint16_t OUT_WCAL_RES = 12102;
-constexpr std::uint16_t OUT_FLOW2 = 12103;
-constexpr std::uint16_t OUT_FCAL_PULSES = 12104;
-constexpr std::uint16_t OUT_FCAL_L = 12105;
-constexpr std::uint16_t OUT_FCAL_PPL = 12106;
-constexpr std::uint16_t OUT_AOG_SECBITS = 12107;
-constexpr std::uint16_t OUT_AOG_SPEED = 12108;
-constexpr std::uint16_t OUT_DIAG_SECBITS = 12109;
-constexpr std::uint16_t OUT_DIAG_PWM = 12110;
-constexpr std::uint16_t OUT_DIAG_POS = 12111;
-constexpr std::uint16_t OUT_DIAG_FLOWHZ = 12112;
-constexpr std::uint16_t OUT_DIAG_WHEELHZ = 12113;
-constexpr std::uint16_t RECT_SEC1 = 14004;
-constexpr std::uint16_t RECT_SEC2 = 14005;
-constexpr std::uint16_t RECT_SEC3 = 14006;
-constexpr std::uint16_t RECT_SEC4 = 14007;
-constexpr std::uint16_t RECT_SEC5 = 14008;
-constexpr std::uint16_t RECT_SEC6 = 14009;
-constexpr std::uint16_t RECT_SEC7 = 14010;
-constexpr std::uint16_t RECT_SEC8 = 14011;
-constexpr std::uint16_t RECT_SEC9 = 14012;
-constexpr std::uint16_t RECT_SEC10 = 14013;
-constexpr std::uint16_t RECT_SEC11 = 14014;
-constexpr std::uint16_t RECT_SEC12 = 14015;
-constexpr std::uint16_t RECT_SEC13 = 14016;
-constexpr std::uint16_t RECT_SEC14 = 14017;
-constexpr std::uint16_t RECT_SEC15 = 14018;
-constexpr std::uint16_t RECT_SEC16 = 14019;
-constexpr std::uint16_t RECT_NOZRNG1 = 14052;
-constexpr std::uint16_t RECT_NOZACT1 = 14053;
-constexpr std::uint16_t RECT_NOZRNG2 = 14054;
-constexpr std::uint16_t RECT_NOZACT2 = 14055;
-constexpr std::uint16_t RECT_NOZRNG3 = 14056;
-constexpr std::uint16_t RECT_NOZACT3 = 14057;
-constexpr std::uint16_t RECT_NOZRNG4 = 14058;
-constexpr std::uint16_t RECT_NOZACT4 = 14059;
-constexpr std::uint16_t RECT_NOZRNG5 = 14060;
-constexpr std::uint16_t RECT_NOZACT5 = 14061;
-constexpr std::uint16_t RECT_NOZRNG6 = 14062;
-constexpr std::uint16_t RECT_NOZACT6 = 14063;
-constexpr std::uint16_t RECT_NOZRNG7 = 14064;
-constexpr std::uint16_t RECT_NOZACT7 = 14065;
-constexpr std::uint16_t RECT_NOZRNG8 = 14066;
-constexpr std::uint16_t RECT_NOZACT8 = 14067;
-constexpr std::uint16_t RECT_NOZRNG9 = 14068;
-constexpr std::uint16_t RECT_NOZACT9 = 14069;
-constexpr std::uint16_t RECT_NOZRNG10 = 14070;
-constexpr std::uint16_t RECT_NOZACT10 = 14071;
-constexpr std::uint16_t RECT_NOZRNG11 = 14072;
-constexpr std::uint16_t RECT_NOZACT11 = 14073;
-constexpr std::uint16_t RECT_NOZRNG12 = 14074;
-constexpr std::uint16_t RECT_NOZACT12 = 14075;
-constexpr std::uint16_t RECT_NOZRNG13 = 14076;
-constexpr std::uint16_t RECT_NOZACT13 = 14077;
-constexpr std::uint16_t RECT_NOZRNG14 = 14078;
-constexpr std::uint16_t RECT_NOZACT14 = 14079;
-constexpr std::uint16_t RECT_NOZRNG15 = 14080;
-constexpr std::uint16_t RECT_NOZACT15 = 14081;
-constexpr std::uint16_t RECT_OUT1 = 14090;
-constexpr std::uint16_t RECT_OUT2 = 14091;
-constexpr std::uint16_t RECT_OUT3 = 14092;
-constexpr std::uint16_t RECT_OUT4 = 14093;
-constexpr std::uint16_t RECT_OUT5 = 14094;
-constexpr std::uint16_t RECT_OUT6 = 14095;
-constexpr std::uint16_t RECT_OUT7 = 14096;
-constexpr std::uint16_t RECT_OUT8 = 14097;
-constexpr std::uint16_t RECT_OUT9 = 14098;
-constexpr std::uint16_t RECT_OUT10 = 14099;
-constexpr std::uint16_t RECT_OUT11 = 14100;
-constexpr std::uint16_t RECT_OUT12 = 14101;
-constexpr std::uint16_t RECT_OUT13 = 14102;
-constexpr std::uint16_t RECT_OUT14 = 14103;
-constexpr std::uint16_t RECT_OUT15 = 14104;
-constexpr std::uint16_t RECT_OUT16 = 14105;
+constexpr std::uint16_t OUT_SECW1 = 12030;
+constexpr std::uint16_t OUT_SECW2 = 12031;
+constexpr std::uint16_t OUT_SECW3 = 12032;
+constexpr std::uint16_t OUT_SECW4 = 12033;
+constexpr std::uint16_t OUT_SECW5 = 12034;
+constexpr std::uint16_t OUT_SECW6 = 12035;
+constexpr std::uint16_t OUT_SECW7 = 12036;
+constexpr std::uint16_t OUT_SECW8 = 12037;
+constexpr std::uint16_t OUT_SECW9 = 12038;
+constexpr std::uint16_t OUT_SECW10 = 12039;
+constexpr std::uint16_t OUT_SECW11 = 12040;
+constexpr std::uint16_t OUT_SECW12 = 12041;
+constexpr std::uint16_t OUT_SECW13 = 12042;
+constexpr std::uint16_t OUT_SECW14 = 12043;
+constexpr std::uint16_t OUT_SECW15 = 12044;
+constexpr std::uint16_t OUT_SECW16 = 12045;
+constexpr std::uint16_t OUT_ACTW2 = 12046;
+constexpr std::uint16_t OUT_DAY_AREA = 12047;
+constexpr std::uint16_t OUT_TOT_AREA = 12048;
+constexpr std::uint16_t OUT_DAY_VOL = 12049;
+constexpr std::uint16_t OUT_TOT_VOL = 12050;
+constexpr std::uint16_t OUT_DAY_DIST = 12051;
+constexpr std::uint16_t OUT_TOT_DIST = 12052;
+constexpr std::uint16_t OUT_DAY_TIME = 12053;
+constexpr std::uint16_t OUT_TOT_TIME = 12054;
+constexpr std::uint16_t OUT_TANK3 = 12055;
+constexpr std::uint16_t OUT_REMAIN_HA2 = 12056;
+constexpr std::uint16_t OUT_REMAIN_KM2 = 12057;
+constexpr std::uint16_t OUT_TANK2 = 12058;
+constexpr std::uint16_t OUT_TANK_SIZE = 12059;
+constexpr std::uint16_t OUT_NOZ_PRESS = 12060;
+constexpr std::uint16_t OUT_NOZ_RATE = 12061;
+constexpr std::uint16_t OUT_NOZ_DROPLET = 12062;
+constexpr std::uint16_t OUT_NOZ_RATE2 = 12063;
+constexpr std::uint16_t OUT_NOZ_DROPLET2 = 12064;
+constexpr std::uint16_t OUT_DIAG_OUTNUM1 = 12065;
+constexpr std::uint16_t OUT_DIAG_OUTNUM2 = 12066;
+constexpr std::uint16_t OUT_DIAG_OUTNUM3 = 12067;
+constexpr std::uint16_t OUT_DIAG_OUTNUM4 = 12068;
+constexpr std::uint16_t OUT_DIAG_OUTNUM5 = 12069;
+constexpr std::uint16_t OUT_DIAG_OUTNUM6 = 12070;
+constexpr std::uint16_t OUT_DIAG_OUTNUM7 = 12071;
+constexpr std::uint16_t OUT_DIAG_OUTNUM8 = 12072;
+constexpr std::uint16_t OUT_DIAG_OUTNUM9 = 12073;
+constexpr std::uint16_t OUT_DIAG_OUTNUM10 = 12074;
+constexpr std::uint16_t OUT_DIAG_OUTNUM11 = 12075;
+constexpr std::uint16_t OUT_DIAG_OUTNUM12 = 12076;
+constexpr std::uint16_t OUT_DIAG_OUTNUM13 = 12077;
+constexpr std::uint16_t OUT_DIAG_OUTNUM14 = 12078;
+constexpr std::uint16_t OUT_DIAG_OUTNUM15 = 12079;
+constexpr std::uint16_t OUT_DIAG_OUTNUM16 = 12080;
+constexpr std::uint16_t OUT_DIAG_OUTNUM17 = 12081;
+constexpr std::uint16_t OUT_DIAG_OUTNUM18 = 12082;
+constexpr std::uint16_t OUT_DIAG_OUTNUM19 = 12083;
+constexpr std::uint16_t OUT_DIAG_OUTNUM20 = 12084;
+constexpr std::uint16_t OUT_DIAG_OUTNUM21 = 12085;
+constexpr std::uint16_t OUT_DIAG_OUTNUM22 = 12086;
+constexpr std::uint16_t OUT_DIAG_OUTNUM23 = 12087;
+constexpr std::uint16_t OUT_DIAG_OUTNUM24 = 12088;
+constexpr std::uint16_t OUT_DIAG_OUTNUM25 = 12089;
+constexpr std::uint16_t OUT_DIAG_OUTNUM26 = 12090;
+constexpr std::uint16_t OUT_DIAG_OUTNUM27 = 12091;
+constexpr std::uint16_t OUT_DIAG_OUTNUM28 = 12092;
+constexpr std::uint16_t OUT_DIAG_OUTNUM29 = 12093;
+constexpr std::uint16_t OUT_DIAG_OUTNUM30 = 12094;
+constexpr std::uint16_t OUT_DIAG_OUTNUM31 = 12095;
+constexpr std::uint16_t OUT_DIAG_OUTNUM32 = 12096;
+constexpr std::uint16_t OUT_D_IN1 = 12097;
+constexpr std::uint16_t OUT_D_IN2 = 12098;
+constexpr std::uint16_t OUT_D_FLOWHZ = 12099;
+constexpr std::uint16_t OUT_D_FLOWTOT = 12100;
+constexpr std::uint16_t OUT_D_WHEELHZ = 12101;
+constexpr std::uint16_t OUT_D_WHEELTOT = 12102;
+constexpr std::uint16_t OUT_D_AIN0 = 12103;
+constexpr std::uint16_t OUT_D_AIN1 = 12104;
+constexpr std::uint16_t OUT_D_AIN2 = 12105;
+constexpr std::uint16_t OUT_D_AIN3 = 12106;
+constexpr std::uint16_t OUT_D_PMEAS = 12107;
+constexpr std::uint16_t OUT_D_PTHEORY = 12108;
+constexpr std::uint16_t OUT_D_ISEC = 12109;
+constexpr std::uint16_t OUT_D_IDRV = 12110;
+constexpr std::uint16_t OUT_D_AOGSEC = 12111;
+constexpr std::uint16_t OUT_SECSUM = 12112;
+constexpr std::uint16_t OUT_PRESS2 = 12113;
+constexpr std::uint16_t OUT_PTHEORY2 = 12114;
+constexpr std::uint16_t OUT_PVOLT = 12115;
+constexpr std::uint16_t OUT_SPEED2 = 12116;
+constexpr std::uint16_t OUT_WCAL_RES = 12117;
+constexpr std::uint16_t OUT_FLOW2 = 12118;
+constexpr std::uint16_t OUT_FCAL_PULSES = 12119;
+constexpr std::uint16_t OUT_FCAL_L = 12120;
+constexpr std::uint16_t OUT_FCAL_PPL = 12121;
+constexpr std::uint16_t OUT_AOG_SECBITS = 12122;
+constexpr std::uint16_t OUT_AOG_SPEED = 12123;
+constexpr std::uint16_t OUT_DIAG_SECBITS = 12124;
+constexpr std::uint16_t OUT_DIAG_PWM = 12125;
+constexpr std::uint16_t OUT_DIAG_POS = 12126;
+constexpr std::uint16_t OUT_DIAG_FLOWHZ = 12127;
+constexpr std::uint16_t OUT_DIAG_WHEELHZ = 12128;
+constexpr std::uint16_t RECT_SEC1 = 14012;
+constexpr std::uint16_t RECT_SEC2 = 14013;
+constexpr std::uint16_t RECT_SEC3 = 14014;
+constexpr std::uint16_t RECT_SEC4 = 14015;
+constexpr std::uint16_t RECT_SEC5 = 14016;
+constexpr std::uint16_t RECT_SEC6 = 14017;
+constexpr std::uint16_t RECT_SEC7 = 14018;
+constexpr std::uint16_t RECT_SEC8 = 14019;
+constexpr std::uint16_t RECT_SEC9 = 14020;
+constexpr std::uint16_t RECT_SEC10 = 14021;
+constexpr std::uint16_t RECT_SEC11 = 14022;
+constexpr std::uint16_t RECT_SEC12 = 14023;
+constexpr std::uint16_t RECT_SEC13 = 14024;
+constexpr std::uint16_t RECT_SEC14 = 14025;
+constexpr std::uint16_t RECT_SEC15 = 14026;
+constexpr std::uint16_t RECT_SEC16 = 14027;
+constexpr std::uint16_t RECT_NOZRNG1 = 14069;
+constexpr std::uint16_t RECT_NOZACT1 = 14070;
+constexpr std::uint16_t RECT_NOZRNG2 = 14071;
+constexpr std::uint16_t RECT_NOZACT2 = 14072;
+constexpr std::uint16_t RECT_NOZRNG3 = 14073;
+constexpr std::uint16_t RECT_NOZACT3 = 14074;
+constexpr std::uint16_t RECT_NOZRNG4 = 14075;
+constexpr std::uint16_t RECT_NOZACT4 = 14076;
+constexpr std::uint16_t RECT_NOZRNG5 = 14077;
+constexpr std::uint16_t RECT_NOZACT5 = 14078;
+constexpr std::uint16_t RECT_NOZRNG6 = 14079;
+constexpr std::uint16_t RECT_NOZACT6 = 14080;
+constexpr std::uint16_t RECT_NOZRNG7 = 14081;
+constexpr std::uint16_t RECT_NOZACT7 = 14082;
+constexpr std::uint16_t RECT_NOZRNG8 = 14083;
+constexpr std::uint16_t RECT_NOZACT8 = 14084;
+constexpr std::uint16_t RECT_NOZRNG9 = 14085;
+constexpr std::uint16_t RECT_NOZACT9 = 14086;
+constexpr std::uint16_t RECT_NOZRNG10 = 14087;
+constexpr std::uint16_t RECT_NOZACT10 = 14088;
+constexpr std::uint16_t RECT_NOZRNG11 = 14089;
+constexpr std::uint16_t RECT_NOZACT11 = 14090;
+constexpr std::uint16_t RECT_NOZRNG12 = 14091;
+constexpr std::uint16_t RECT_NOZACT12 = 14092;
+constexpr std::uint16_t RECT_NOZRNG13 = 14093;
+constexpr std::uint16_t RECT_NOZACT13 = 14094;
+constexpr std::uint16_t RECT_NOZRNG14 = 14095;
+constexpr std::uint16_t RECT_NOZACT14 = 14096;
+constexpr std::uint16_t RECT_NOZRNG15 = 14097;
+constexpr std::uint16_t RECT_NOZACT15 = 14098;
+constexpr std::uint16_t RECT_OUT1 = 14107;
+constexpr std::uint16_t RECT_OUT2 = 14108;
+constexpr std::uint16_t RECT_OUT3 = 14109;
+constexpr std::uint16_t RECT_OUT4 = 14110;
+constexpr std::uint16_t RECT_OUT5 = 14111;
+constexpr std::uint16_t RECT_OUT6 = 14112;
+constexpr std::uint16_t RECT_OUT7 = 14113;
+constexpr std::uint16_t RECT_OUT8 = 14114;
+constexpr std::uint16_t RECT_OUT9 = 14115;
+constexpr std::uint16_t RECT_OUT10 = 14116;
+constexpr std::uint16_t RECT_OUT11 = 14117;
+constexpr std::uint16_t RECT_OUT12 = 14118;
+constexpr std::uint16_t RECT_OUT13 = 14119;
+constexpr std::uint16_t RECT_OUT14 = 14120;
+constexpr std::uint16_t RECT_OUT15 = 14121;
+constexpr std::uint16_t RECT_OUT16 = 14122;
+constexpr std::uint16_t RECT_OUT17 = 14123;
+constexpr std::uint16_t RECT_OUT18 = 14124;
+constexpr std::uint16_t RECT_OUT19 = 14125;
+constexpr std::uint16_t RECT_OUT20 = 14126;
+constexpr std::uint16_t RECT_OUT21 = 14127;
+constexpr std::uint16_t RECT_OUT22 = 14128;
+constexpr std::uint16_t RECT_OUT23 = 14129;
+constexpr std::uint16_t RECT_OUT24 = 14130;
+constexpr std::uint16_t RECT_OUT25 = 14131;
+constexpr std::uint16_t RECT_OUT26 = 14132;
+constexpr std::uint16_t RECT_OUT27 = 14133;
+constexpr std::uint16_t RECT_OUT28 = 14134;
+constexpr std::uint16_t RECT_OUT29 = 14135;
+constexpr std::uint16_t RECT_OUT30 = 14136;
+constexpr std::uint16_t RECT_OUT31 = 14137;
+constexpr std::uint16_t RECT_OUT32 = 14138;
 constexpr std::uint16_t BAR_TANK = 18000;
 constexpr std::uint16_t BAR_TANK2 = 18001;
 constexpr std::uint16_t F_SMALL = 23000;
@@ -619,10 +684,12 @@ constexpr std::uint16_t F_VALUE_N = 23010;
 constexpr std::uint16_t L_BLACK = 24000;
 constexpr std::uint16_t L_NAVY2 = 24001;
 constexpr std::uint16_t L_BLACK2 = 24002;
+constexpr std::uint16_t L_THICK = 24003;
 constexpr std::uint16_t FL_WHITE = 25000;
 constexpr std::uint16_t FL_NAVY = 25001;
 constexpr std::uint16_t FL_SILVER = 25002;
 constexpr std::uint16_t FL_BLACK = 25003;
+constexpr std::uint16_t FL_NONE = 25004;
 constexpr std::uint16_t FL_SEC1 = 25010;
 constexpr std::uint16_t FL_SEC2 = 25011;
 constexpr std::uint16_t FL_SEC3 = 25012;
@@ -639,22 +706,6 @@ constexpr std::uint16_t FL_SEC13 = 25022;
 constexpr std::uint16_t FL_SEC14 = 25023;
 constexpr std::uint16_t FL_SEC15 = 25024;
 constexpr std::uint16_t FL_SEC16 = 25025;
-constexpr std::uint16_t FL_OUT1 = 25030;
-constexpr std::uint16_t FL_OUT2 = 25031;
-constexpr std::uint16_t FL_OUT3 = 25032;
-constexpr std::uint16_t FL_OUT4 = 25033;
-constexpr std::uint16_t FL_OUT5 = 25034;
-constexpr std::uint16_t FL_OUT6 = 25035;
-constexpr std::uint16_t FL_OUT7 = 25036;
-constexpr std::uint16_t FL_OUT8 = 25037;
-constexpr std::uint16_t FL_OUT9 = 25038;
-constexpr std::uint16_t FL_OUT10 = 25039;
-constexpr std::uint16_t FL_OUT11 = 25040;
-constexpr std::uint16_t FL_OUT12 = 25041;
-constexpr std::uint16_t FL_OUT13 = 25042;
-constexpr std::uint16_t FL_OUT14 = 25043;
-constexpr std::uint16_t FL_OUT15 = 25044;
-constexpr std::uint16_t FL_OUT16 = 25045;
 constexpr std::uint16_t FL_NOZ1 = 25050;
 constexpr std::uint16_t FL_NOZ2 = 25051;
 constexpr std::uint16_t FL_NOZ3 = 25052;
@@ -670,7 +721,47 @@ constexpr std::uint16_t FL_NOZ12 = 25061;
 constexpr std::uint16_t FL_NOZ13 = 25062;
 constexpr std::uint16_t FL_NOZ14 = 25063;
 constexpr std::uint16_t FL_NOZ15 = 25064;
-constexpr std::uint16_t FL_NOZ_MARK = 25070;
+constexpr std::uint16_t FL_NCHIP1 = 25070;
+constexpr std::uint16_t FL_NCHIP2 = 25071;
+constexpr std::uint16_t FL_NCHIP3 = 25072;
+constexpr std::uint16_t FL_NCHIP4 = 25073;
+constexpr std::uint16_t FL_NU1 = 25074;
+constexpr std::uint16_t FL_NU2 = 25075;
+constexpr std::uint16_t FL_NU3 = 25076;
+constexpr std::uint16_t FL_NU4 = 25077;
+constexpr std::uint16_t FL_NOZ_MARK = 25078;
+constexpr std::uint16_t FL_OUT1 = 25100;
+constexpr std::uint16_t FL_OUT2 = 25101;
+constexpr std::uint16_t FL_OUT3 = 25102;
+constexpr std::uint16_t FL_OUT4 = 25103;
+constexpr std::uint16_t FL_OUT5 = 25104;
+constexpr std::uint16_t FL_OUT6 = 25105;
+constexpr std::uint16_t FL_OUT7 = 25106;
+constexpr std::uint16_t FL_OUT8 = 25107;
+constexpr std::uint16_t FL_OUT9 = 25108;
+constexpr std::uint16_t FL_OUT10 = 25109;
+constexpr std::uint16_t FL_OUT11 = 25110;
+constexpr std::uint16_t FL_OUT12 = 25111;
+constexpr std::uint16_t FL_OUT13 = 25112;
+constexpr std::uint16_t FL_OUT14 = 25113;
+constexpr std::uint16_t FL_OUT15 = 25114;
+constexpr std::uint16_t FL_OUT16 = 25115;
+constexpr std::uint16_t FL_OUT17 = 25116;
+constexpr std::uint16_t FL_OUT18 = 25117;
+constexpr std::uint16_t FL_OUT19 = 25118;
+constexpr std::uint16_t FL_OUT20 = 25119;
+constexpr std::uint16_t FL_OUT21 = 25120;
+constexpr std::uint16_t FL_OUT22 = 25121;
+constexpr std::uint16_t FL_OUT23 = 25122;
+constexpr std::uint16_t FL_OUT24 = 25123;
+constexpr std::uint16_t FL_OUT25 = 25124;
+constexpr std::uint16_t FL_OUT26 = 25125;
+constexpr std::uint16_t FL_OUT27 = 25126;
+constexpr std::uint16_t FL_OUT28 = 25127;
+constexpr std::uint16_t FL_OUT29 = 25128;
+constexpr std::uint16_t FL_OUT30 = 25129;
+constexpr std::uint16_t FL_OUT31 = 25130;
+constexpr std::uint16_t FL_OUT32 = 25131;
 constexpr std::uint16_t OP_K_MASTER = 27000;
 constexpr std::uint16_t OP_K_MODE = 27001;
 constexpr std::uint16_t OP_K_EDGE_L = 27002;
@@ -682,12 +773,10 @@ constexpr std::uint16_t OP_VALVE = 27013;
 constexpr std::uint16_t OP_SECAUTO = 27014;
 constexpr std::uint16_t OP_ALARM = 27015;
 constexpr std::uint16_t OP_SIM = 27016;
-constexpr std::uint16_t OP_MASTER = 27017;
 constexpr std::uint16_t OP_MSG = 27018;
 constexpr std::uint16_t OP_PSRC = 27019;
 constexpr std::uint16_t OP_SECMODE = 27020;
 constexpr std::uint16_t OP_SECAUTO_TXT = 27021;
-constexpr std::uint16_t OP_NOZ_MAIN = 27022;
 constexpr std::uint16_t OP_NOZ_ACTIVE = 27023;
 constexpr std::uint16_t OP_NOZ_MODE = 27024;
 constexpr std::uint16_t OP_SECSUM_OK = 27030;
@@ -698,9 +787,6 @@ constexpr std::uint16_t OP_DIAG_MAIN = 27034;
 constexpr std::uint16_t OP_DIAG_DIR = 27035;
 constexpr std::uint16_t OP_AOG_STATE = 27036;
 constexpr std::uint16_t OP_ALARM_TEXT = 27040;
-constexpr std::uint16_t OP_F_EDGE_L = 27060;
-constexpr std::uint16_t OP_F_EDGE_R = 27061;
-constexpr std::uint16_t OP_F_MODE = 27062;
 constexpr std::uint16_t OP_D_EN = 27063;
 constexpr std::uint16_t OP_D_IO = 27064;
 constexpr std::uint16_t OP_D_AOG = 27065;
@@ -719,6 +805,23 @@ constexpr std::uint16_t OP_NOZROW12 = 27081;
 constexpr std::uint16_t OP_NOZROW13 = 27082;
 constexpr std::uint16_t OP_NOZROW14 = 27083;
 constexpr std::uint16_t OP_NOZROW15 = 27084;
+constexpr std::uint16_t OP_K_NOZZLES = 27100;
+constexpr std::uint16_t OP_K_DROP_PLUS = 27101;
+constexpr std::uint16_t OP_K_DROP_MINUS = 27102;
+constexpr std::uint16_t OP_K_LIGHT = 27103;
+constexpr std::uint16_t OP_K_PAGE = 27104;
+constexpr std::uint16_t OP_K_SLOT1 = 27105;
+constexpr std::uint16_t OP_K_SLOT2 = 27106;
+constexpr std::uint16_t OP_K_SLOT3 = 27107;
+constexpr std::uint16_t OP_K_SLOT4 = 27108;
+constexpr std::uint16_t OP_MACHINE = 27109;
+constexpr std::uint16_t OP_EDGE_L = 27110;
+constexpr std::uint16_t OP_EDGE_R = 27111;
+constexpr std::uint16_t OP_NU_ISO1 = 27112;
+constexpr std::uint16_t OP_NU_ISO2 = 27113;
+constexpr std::uint16_t OP_NU_ISO3 = 27114;
+constexpr std::uint16_t OP_NU_ISO4 = 27115;
+constexpr std::uint16_t OP_NOZ_ACTIVE2 = 27116;
 constexpr std::uint16_t AUX_MASTER = 29000;
 constexpr std::uint16_t AUX_RATE_PLUS = 29001;
 constexpr std::uint16_t AUX_RATE_MINUS = 29002;
@@ -750,6 +853,9 @@ constexpr std::uint16_t AUX_SEC15 = 29027;
 constexpr std::uint16_t AUX_SEC16 = 29028;
 constexpr std::uint16_t AUX_RATE_RESET = 29029;
 constexpr std::uint16_t AUX_NOZ_AUTO = 29030;
+constexpr std::uint16_t AUX_LIGHT = 29031;
+constexpr std::uint16_t AUX_DROP_PLUS = 29032;
+constexpr std::uint16_t AUX_DROP_MINUS = 29033;
 constexpr std::uint16_t PIC_B_ALARM = 30000;
 constexpr std::uint16_t PIC_B_AUTO = 30001;
 constexpr std::uint16_t PIC_B_HOLD = 30002;
@@ -770,16 +876,11 @@ constexpr std::uint16_t PIC_B_TC = 30016;
 constexpr std::uint16_t PIC_B_VALVE_CLOSED = 30017;
 constexpr std::uint16_t PIC_B_VALVE_OPEN = 30018;
 constexpr std::uint16_t PIC_B_WARNING = 30019;
-constexpr std::uint16_t PIC_SK_MASTER_ON = 30020;
-constexpr std::uint16_t PIC_SK_MASTER_OFF = 30021;
-constexpr std::uint16_t PIC_AL_ALARM = 30022;
-constexpr std::uint16_t PIC_IC_RATE = 30023;
-constexpr std::uint16_t PIC_IC_SPEED = 30024;
-constexpr std::uint16_t PIC_IC_FLOW = 30025;
-constexpr std::uint16_t PIC_M_SPRAYER = 30026;
-constexpr std::uint16_t PIC_M_DROP = 30027;
-constexpr std::uint16_t PIC_M_EDGE_L = 30028;
-constexpr std::uint16_t PIC_M_EDGE_R = 30029;
+constexpr std::uint16_t PIC_AL_ALARM = 30020;
+constexpr std::uint16_t PIC_IC_RATE = 30021;
+constexpr std::uint16_t PIC_IC_SPEED = 30022;
+constexpr std::uint16_t PIC_IC_FLOW = 30023;
+constexpr std::uint16_t PIC_M_DROP = 30024;
 constexpr std::uint16_t PIC_B_MENU_RATE_64 = 30600;
 constexpr std::uint16_t PIC_B_MENU_MACHINE_64 = 30601;
 constexpr std::uint16_t PIC_B_MENU_NOZZLES_64 = 30602;
@@ -789,24 +890,22 @@ constexpr std::uint16_t PIC_B_SOFTKEY_SWITCH_64 = 30605;
 constexpr std::uint16_t PIC_B_SOFTKEY_TC_64 = 30606;
 constexpr std::uint16_t PIC_B_MENU_DIAGNOSE_64 = 30607;
 constexpr std::uint16_t PIC_B_MENU_WIDTHS_64 = 30608;
-constexpr std::uint16_t PIC_B_MENU_COMBOS_64 = 30609;
-constexpr std::uint16_t PIC_B_MAIN_PRESSURE_64 = 30610;
-constexpr std::uint16_t PIC_B_MAIN_SPEED_64 = 30611;
-constexpr std::uint16_t PIC_B_MENU_FLOW_64 = 30612;
-constexpr std::uint16_t PIC_B_MENU_EDGE_64 = 30613;
-constexpr std::uint16_t PIC_B_SOFTKEY_GEOM_64 = 30614;
-constexpr std::uint16_t PIC_B_MENU_OFFSETS_64 = 30615;
-constexpr std::uint16_t PIC_B_MENU_AOG_64 = 30616;
-constexpr std::uint16_t PIC_B_MENU_DIAG_64 = 30617;
-constexpr std::uint16_t PIC_B_SOFTKEY_MODE_AUTO = 30618;
-constexpr std::uint16_t PIC_B_SOFTKEY_PRESET = 30619;
-constexpr std::uint16_t PIC_B_SOFTKEY_RATE_RESET = 30620;
-constexpr std::uint16_t PIC_B_SOFTKEY_SECTIONS = 30621;
-constexpr std::uint16_t PIC_B_SOFTKEY_EDGE_L_ON = 30622;
-constexpr std::uint16_t PIC_B_SOFTKEY_EDGE_R_ON = 30623;
-constexpr std::uint16_t PIC_B_SOFTKEY_NOZZLES = 30624;
-constexpr std::uint16_t PIC_B_MENU_COUNTERS = 30625;
-constexpr std::uint16_t PIC_B_MENU_TANK = 30626;
+constexpr std::uint16_t PIC_B_MAIN_PRESSURE_64 = 30609;
+constexpr std::uint16_t PIC_B_MAIN_SPEED_64 = 30610;
+constexpr std::uint16_t PIC_B_MENU_FLOW_64 = 30611;
+constexpr std::uint16_t PIC_B_MENU_EDGE_64 = 30612;
+constexpr std::uint16_t PIC_B_SOFTKEY_GEOM_64 = 30613;
+constexpr std::uint16_t PIC_B_MENU_OFFSETS_64 = 30614;
+constexpr std::uint16_t PIC_B_MENU_AOG_64 = 30615;
+constexpr std::uint16_t PIC_B_MENU_DIAG_64 = 30616;
+constexpr std::uint16_t PIC_M_SP_FRONT = 30700;
+constexpr std::uint16_t PIC_M_SP_REAR = 30701;
+constexpr std::uint16_t PIC_M_MOUNTED = 30702;
+constexpr std::uint16_t PIC_M_TRAILED = 30703;
+constexpr std::uint16_t PIC_EDGE_L_ON = 30704;
+constexpr std::uint16_t PIC_EDGE_L_OFF = 30705;
+constexpr std::uint16_t PIC_EDGE_R_ON = 30706;
+constexpr std::uint16_t PIC_EDGE_R_OFF = 30707;
 constexpr std::uint16_t KPIC_SK_MASTER_ON = 31000;
 constexpr std::uint16_t KPIC_SK_MASTER_OFF = 31001;
 constexpr std::uint16_t KPIC_SK_AUTO = 31002;
@@ -854,37 +953,46 @@ constexpr std::uint16_t KPIC_SK_L_CLOSE = 31043;
 constexpr std::uint16_t KPIC_SK_L_OPEN = 31044;
 constexpr std::uint16_t KPIC_SK_R_CLOSE = 31045;
 constexpr std::uint16_t KPIC_SK_R_OPEN = 31046;
-constexpr std::uint16_t KPIC_SK_FUNCS = 31047;
-constexpr std::uint16_t KPIC_SK_ZERO = 31048;
-constexpr std::uint16_t KPIC_SK_RATE_RESET = 31049;
-constexpr std::uint16_t KPIC_SK_NOZZLES = 31050;
-constexpr std::uint16_t KPIC_SK_NOZ_1 = 31051;
-constexpr std::uint16_t KPIC_SK_NOZ_2 = 31052;
-constexpr std::uint16_t KPIC_SK_NOZ_3 = 31053;
-constexpr std::uint16_t KPIC_SK_NOZ_4 = 31054;
-constexpr std::uint16_t KPIC_SK_NOZ_AUTO = 31055;
-constexpr std::uint16_t KPIC_MENU_MENU_RATE = 31056;
-constexpr std::uint16_t KPIC_MENU_MENU_MACHINE = 31057;
-constexpr std::uint16_t KPIC_MENU_MENU_NOZZLES = 31058;
-constexpr std::uint16_t KPIC_MENU_MENU_REGULATOR = 31059;
-constexpr std::uint16_t KPIC_SOFTKEYS_SOFTKEY_CALIB = 31060;
-constexpr std::uint16_t KPIC_SOFTKEYS_SOFTKEY_SWITCH = 31061;
-constexpr std::uint16_t KPIC_SOFTKEYS_SOFTKEY_TC = 31062;
-constexpr std::uint16_t KPIC_MENU_MENU_DIAGNOSE = 31063;
-constexpr std::uint16_t KPIC_MENU_MENU_WIDTHS = 31064;
-constexpr std::uint16_t KPIC_MENU_MENU_COMBOS = 31065;
-constexpr std::uint16_t KPIC_MAIN_MAIN_PRESSURE = 31066;
-constexpr std::uint16_t KPIC_MAIN_MAIN_SPEED = 31067;
-constexpr std::uint16_t KPIC_MENU_MENU_FLOW = 31068;
-constexpr std::uint16_t KPIC_MENU_MENU_EDGE = 31069;
-constexpr std::uint16_t KPIC_SOFTKEYS_SOFTKEY_GEOM = 31070;
-constexpr std::uint16_t KPIC_MENU_MENU_OFFSETS = 31071;
-constexpr std::uint16_t KPIC_MENU_MENU_AOG = 31072;
-constexpr std::uint16_t KPIC_MENU_MENU_DIAG = 31073;
-constexpr std::uint16_t KPIC_LOGO = 31074;
+constexpr std::uint16_t KPIC_SK_ZERO = 31047;
+constexpr std::uint16_t KPIC_SK_RATE_RESET = 31048;
+constexpr std::uint16_t KPIC_SK_NOZZLES = 31049;
+constexpr std::uint16_t KPIC_SK_DROP_PLUS = 31050;
+constexpr std::uint16_t KPIC_SK_DROP_MINUS = 31051;
+constexpr std::uint16_t KPIC_SK_LIGHT_ON = 31052;
+constexpr std::uint16_t KPIC_SK_LIGHT_OFF = 31053;
+constexpr std::uint16_t KPIC_SK_PAGE_1 = 31054;
+constexpr std::uint16_t KPIC_SK_PAGE_2 = 31055;
+constexpr std::uint16_t KPIC_SK_PAGE_3 = 31056;
+constexpr std::uint16_t KPIC_SK_DIAGRAM = 31057;
+constexpr std::uint16_t KPIC_SK_NOZ_SET = 31058;
+constexpr std::uint16_t KPIC_SK_COMBOS = 31059;
+constexpr std::uint16_t KPIC_SK_NOZ_1 = 31060;
+constexpr std::uint16_t KPIC_SK_NOZ_2 = 31061;
+constexpr std::uint16_t KPIC_SK_NOZ_3 = 31062;
+constexpr std::uint16_t KPIC_SK_NOZ_4 = 31063;
+constexpr std::uint16_t KPIC_SK_NOZ_AUTO = 31064;
+constexpr std::uint16_t KPIC_MENU_MENU_RATE = 31065;
+constexpr std::uint16_t KPIC_MENU_MENU_MACHINE = 31066;
+constexpr std::uint16_t KPIC_MENU_MENU_NOZZLES = 31067;
+constexpr std::uint16_t KPIC_MENU_MENU_REGULATOR = 31068;
+constexpr std::uint16_t KPIC_SOFTKEYS_SOFTKEY_CALIB = 31069;
+constexpr std::uint16_t KPIC_SOFTKEYS_SOFTKEY_SWITCH = 31070;
+constexpr std::uint16_t KPIC_SOFTKEYS_SOFTKEY_TC = 31071;
+constexpr std::uint16_t KPIC_MENU_MENU_DIAGNOSE = 31072;
+constexpr std::uint16_t KPIC_MENU_MENU_WIDTHS = 31073;
+constexpr std::uint16_t KPIC_MENU_MENU_COMBOS = 31074;
+constexpr std::uint16_t KPIC_MAIN_MAIN_PRESSURE = 31075;
+constexpr std::uint16_t KPIC_MAIN_MAIN_SPEED = 31076;
+constexpr std::uint16_t KPIC_MENU_MENU_FLOW = 31077;
+constexpr std::uint16_t KPIC_MENU_MENU_EDGE = 31078;
+constexpr std::uint16_t KPIC_SOFTKEYS_SOFTKEY_GEOM = 31079;
+constexpr std::uint16_t KPIC_MENU_MENU_OFFSETS = 31080;
+constexpr std::uint16_t KPIC_MENU_MENU_AOG = 31081;
+constexpr std::uint16_t KPIC_MENU_MENU_DIAG = 31082;
+constexpr std::uint16_t KPIC_LOGO = 31083;
 
 constexpr std::uint16_t CONT_SEC[16] = {3000, 3001, 3002, 3003, 3004, 3005, 3006, 3007, 3008, 3009, 3010, 3011, 3012, 3013, 3014, 3015};
-constexpr std::uint16_t RECT_SEC[16] = {14004, 14005, 14006, 14007, 14008, 14009, 14010, 14011, 14012, 14013, 14014, 14015, 14016, 14017, 14018, 14019};
+constexpr std::uint16_t RECT_SEC[16] = {14012, 14013, 14014, 14015, 14016, 14017, 14018, 14019, 14020, 14021, 14022, 14023, 14024, 14025, 14026, 14027};
 constexpr std::uint16_t OUT_SECNUM[16] = {12011, 12012, 12013, 12014, 12015, 12016, 12017, 12018, 12019, 12020, 12021, 12022, 12023, 12024, 12025, 12026};
 constexpr std::uint16_t CONT_DROP[16] = {3020, 3021, 3022, 3023, 3024, 3025, 3026, 3027, 3028, 3029, 3030, 3031, 3032, 3033, 3034, 3035};
 constexpr std::uint16_t FL_SEC[16] = {25010, 25011, 25012, 25013, 25014, 25015, 25016, 25017, 25018, 25019, 25020, 25021, 25022, 25023, 25024, 25025};
@@ -893,104 +1001,112 @@ constexpr std::uint16_t CONT_SECW[16] = {3060, 3061, 3062, 3063, 3064, 3065, 306
 constexpr std::uint16_t CONT_SECX[16] = {3100, 3101, 3102, 3103, 3104, 3105, 3106, 3107, 3108, 3109, 3110, 3111, 3112, 3113, 3114, 3115};
 constexpr std::uint16_t K_SEC[16] = {5011, 5012, 5013, 5014, 5015, 5016, 5017, 5018, 5019, 5020, 5021, 5022, 5023, 5024, 5025, 5026};
 constexpr std::uint16_t SK_SECTIONS[16] = {4011, 4012, 4013, 4014, 4015, 4016, 4017, 4018, 4019, 4020, 4021, 4022, 4023, 4024, 4025, 4026};
-constexpr std::uint16_t FL_OUT[16] = {25030, 25031, 25032, 25033, 25034, 25035, 25036, 25037, 25038, 25039, 25040, 25041, 25042, 25043, 25044, 25045};
-constexpr std::uint16_t K_NOZ[4] = {5051, 5052, 5053, 5054};
+constexpr std::uint16_t FL_OUT[32] = {25100, 25101, 25102, 25103, 25104, 25105, 25106, 25107, 25108, 25109, 25110, 25111, 25112, 25113, 25114, 25115, 25116, 25117, 25118, 25119, 25120, 25121, 25122, 25123, 25124, 25125, 25126, 25127, 25128, 25129, 25130, 25131};
+constexpr std::uint16_t K_NOZ[4] = {5061, 5062, 5063, 5064};
 constexpr std::uint16_t STR_COMBO[16] = {11061, 11062, 11063, 11064, 11065, 11066, 11067, 11068, 11069, 11070, 11071, 11072, 11073, 11074, 11075, 11076};
 constexpr std::uint16_t STR_COMBOS[16] = {11077, 11078, 11079, 11080, 11081, 11082, 11083, 11084, 11085, 11086, 11087, 11088, 11089, 11090, 11091, 11092};
 constexpr std::uint16_t CONT_NOZROW[15] = {3140, 3141, 3142, 3143, 3144, 3145, 3146, 3147, 3148, 3149, 3150, 3151, 3152, 3153, 3154};
-constexpr std::uint16_t RECT_NOZRNG[15] = {14052, 14054, 14056, 14058, 14060, 14062, 14064, 14066, 14068, 14070, 14072, 14074, 14076, 14078, 14080};
-constexpr std::uint16_t RECT_NOZACT[15] = {14053, 14055, 14057, 14059, 14061, 14063, 14065, 14067, 14069, 14071, 14073, 14075, 14077, 14079, 14081};
+constexpr std::uint16_t RECT_NOZRNG[15] = {14069, 14071, 14073, 14075, 14077, 14079, 14081, 14083, 14085, 14087, 14089, 14091, 14093, 14095, 14097};
+constexpr std::uint16_t RECT_NOZACT[15] = {14070, 14072, 14074, 14076, 14078, 14080, 14082, 14084, 14086, 14088, 14090, 14092, 14094, 14096, 14098};
 constexpr std::uint16_t OP_NOZROW[15] = {27070, 27071, 27072, 27073, 27074, 27075, 27076, 27077, 27078, 27079, 27080, 27081, 27082, 27083, 27084};
 constexpr std::uint16_t FL_NOZ[15] = {25050, 25051, 25052, 25053, 25054, 25055, 25056, 25057, 25058, 25059, 25060, 25061, 25062, 25063, 25064};
+constexpr std::uint16_t SK_MAIN_PAGES[3] = {4000, 4033, 4034};
+constexpr std::uint16_t K_SLOT[4] = {5054, 5055, 5056, 5057};
+constexpr std::uint16_t OP_K_SLOT[4] = {27105, 27106, 27107, 27108};
+constexpr std::uint16_t FL_NCHIP[4] = {25070, 25071, 25072, 25073};
+constexpr std::uint16_t CONT_NCHIP[4] = {3171, 3173, 3175, 3177};
+constexpr std::uint16_t CONT_NCHIP_ON[4] = {3170, 3172, 3174, 3176};
+constexpr std::uint16_t PIC_MACHINE[4] = {30700, 30701, 30702, 30703};
+constexpr std::uint16_t STR_ISO[11] = {11225, 11226, 11227, 11228, 11229, 11230, 11231, 11232, 11233, 11234, 11235};
+constexpr std::uint16_t FL_NU[4] = {25074, 25075, 25076, 25077};
+constexpr std::uint16_t CONT_NU[4] = {3180, 3183, 3186, 3189};
+constexpr std::uint16_t CONT_NU_DROP[4] = {3178, 3181, 3184, 3187};
+constexpr std::uint16_t CONT_NU_AUTO[4] = {3179, 3182, 3185, 3188};
+constexpr std::uint16_t OP_NU_ISO[4] = {27112, 27113, 27114, 27115};
+constexpr std::uint16_t CONT_DIAG_EXTS[3] = {3093, 3190, 3191};
 constexpr std::uint16_t STR_ALARM[17] = {11008, 11009, 11010, 11011, 11012, 11013, 11014, 11015, 11016, 11017, 11018, 11019, 11020, 11021, 11022, 11023, 11024};
 constexpr std::uint16_t STR_ALARMBIG[17] = {11025, 11026, 11027, 11028, 11029, 11030, 11031, 11032, 11033, 11034, 11035, 11036, 11037, 11038, 11039, 11040, 11041};
 constexpr std::uint16_t STR_CAL[3] = {11042, 11043, 11044};
+/// ISO fúvókaméretek színe (VT 256 színű paletta index), a params ISO_SIZES sorrendjében
+constexpr std::uint8_t ISO_COLOUR[11] = {214, 2, 220, 140, 33, 131, 160, 136, 8, 1, 153};
 
-/// Beállítóoldalak: maszk, érintőgomb és softkey a csoport almenüjében (0 = egyoldalas csoport), csoport
-struct PageInfo { const char *id; std::uint16_t mask; std::uint16_t button; std::uint16_t key; std::uint8_t group; };
-constexpr PageInfo PAGES[16] = {
-    {"rate", 1040, 0, 0, 0},
-    {"machine", 1041, 6204, 5065, 1},
-    {"sections_w", 1042, 6205, 5066, 1},
-    {"nozzles", 1043, 6208, 5067, 2},
-    {"combos", 1044, 6209, 5068, 2},
-    {"pressure", 1045, 6210, 5069, 2},
-    {"regulator", 1046, 0, 0, 3},
-    {"speed", 1047, 6216, 5071, 4},
-    {"flow_cal", 1048, 6217, 5072, 4},
-    {"outputs", 1049, 6220, 5073, 5},
-    {"edge", 1050, 6221, 5074, 5},
-    {"geometry", 1051, 6224, 5075, 6},
-    {"sections_x", 1052, 6225, 5076, 6},
-    {"aog", 1053, 6226, 5077, 6},
-    {"sim", 1054, 6229, 5078, 7},
-    {"io", 1080, 6228, 5079, 7},
+/// Beállítóoldalak: maszk, érintőgomb és softkey a csoport almenüjében (0 = egyoldalas csoport / aloldal),
+/// csoport, szülő (aloldalnál: PAGE_PARENT_NOZ = a FÚVÓKÁK maszk, PAGE_PARENT_DIAG = a diagram; 255 = nincs)
+constexpr std::uint8_t PAGE_PARENT_NONE = 255, PAGE_PARENT_NOZ = 254, PAGE_PARENT_DIAG = 253;
+struct PageInfo { const char *id; std::uint16_t mask; std::uint16_t button; std::uint16_t key; std::uint8_t group; std::uint8_t parent; };
+constexpr PageInfo PAGES[17] = {
+    {"rate", 1040, 0, 0, 0, PAGE_PARENT_NONE},
+    {"machine", 1041, 6204, 5075, 1, PAGE_PARENT_NONE},
+    {"sections_w", 1042, 6205, 5076, 1, PAGE_PARENT_NONE},
+    {"nozzles", 1043, 0, 0, 2, PAGE_PARENT_NOZ},
+    {"combos", 1044, 0, 0, 2, PAGE_PARENT_DIAG},
+    {"pressure", 1045, 6209, 5079, 2, PAGE_PARENT_NONE},
+    {"regulator", 1046, 0, 0, 3, PAGE_PARENT_NONE},
+    {"speed", 1047, 6216, 5081, 4, PAGE_PARENT_NONE},
+    {"flow_cal", 1048, 6217, 5082, 4, PAGE_PARENT_NONE},
+    {"outputs", 1049, 6220, 5083, 5, PAGE_PARENT_NONE},
+    {"edge", 1050, 6221, 5084, 5, PAGE_PARENT_NONE},
+    {"geometry", 1051, 6224, 5085, 6, PAGE_PARENT_NONE},
+    {"sections_x", 1052, 6225, 5086, 6, PAGE_PARENT_NONE},
+    {"aog", 1053, 6226, 5087, 6, PAGE_PARENT_NONE},
+    {"sim", 1054, 6229, 5088, 7, PAGE_PARENT_NONE},
+    {"io", 1080, 6228, 5089, 7, PAGE_PARENT_NONE},
+    {"noz_unit", 1061, 6208, 5090, 2, PAGE_PARENT_NONE},
 };
+constexpr int PAGE_NOZZLES = 3, PAGE_COMBOS = 4, PAGE_NOZ_UNIT = 16;
 /// Beállítás-csoportok: almenü maszk (0 = egyoldalas: az első oldal nyílik), menügomb, softkey, első oldal
 struct GroupInfo { const char *id; std::uint16_t mask; std::uint16_t button; std::uint16_t key; std::uint8_t first_page; };
 constexpr GroupInfo GROUPS[8] = {
-    {"rate", 0, 6000, 5056, 0},
-    {"machine", 1091, 6001, 5057, 1},
-    {"nozzle", 1092, 6002, 5058, 3},
-    {"regulator", 0, 6003, 5059, 6},
-    {"calib", 1094, 6004, 5060, 7},
-    {"outputs", 1095, 6005, 5061, 9},
-    {"tc", 1096, 6006, 5062, 11},
-    {"service", 1097, 6007, 5063, 15},
-};
-
-/// Funkciók maszk érintőgombjai → az azonos softkey; konténer (a gép szerint rejthető)
-struct FuncButton { std::uint16_t button; std::uint16_t softkey; std::uint16_t container; };
-constexpr FuncButton FUNC_BUTTONS[9] = {
-    {6100, 5001, 3120}, // MODE
-    {6101, 5005, 3121}, // PRESET
-    {6102, 5049, 3122}, // RATE_RESET
-    {6103, 5004, 3123}, // SECTIONS
-    {6104, 5046, 3124}, // EDGE_L
-    {6105, 5047, 3125}, // EDGE_R
-    {6106, 5050, 3126}, // NOZZLES
-    {6107, 5006, 3127}, // INFO
-    {6108, 5028, 3128}, // TANK
+    {"rate", 0, 6000, 5066, 0},
+    {"machine", 1091, 6001, 5067, 1},
+    {"nozzle", 1092, 6002, 5068, 16},
+    {"regulator", 0, 6003, 5069, 6},
+    {"calib", 1094, 6004, 5070, 7},
+    {"outputs", 1095, 6005, 5071, 9},
+    {"tc", 1096, 6006, 5072, 11},
+    {"service", 1097, 6007, 5073, 15},
 };
 
 /// Gépfüggő (rejthető) paramétersorok: paraméter index → konténer
 struct HideRow { std::uint16_t param; std::uint16_t container; };
-constexpr HideRow HIDE_ROWS[30] = {
-    {85, 3200}, // noz_iso_b
-    {86, 3201}, // noz_iso_c
-    {87, 3202}, // noz_iso_d
-    {88, 3203}, // noz_mode
-    {91, 3204}, // droplet
-    {92, 3205}, // noz_max
-    {93, 3206}, // noz_overlap_ms
-    {94, 3207}, // comb1
-    {95, 3208}, // comb2
-    {96, 3209}, // comb3
-    {97, 3210}, // comb4
-    {98, 3211}, // comb5
-    {99, 3212}, // comb6
-    {100, 3213}, // comb7
-    {101, 3214}, // comb8
-    {102, 3215}, // comb9
-    {103, 3216}, // comb10
-    {104, 3217}, // comb11
-    {105, 3218}, // comb12
-    {106, 3219}, // comb13
-    {107, 3220}, // comb14
-    {108, 3221}, // comb15
-    {116, 3222}, // noz_out_a
-    {117, 3223}, // noz_out_b
-    {118, 3224}, // noz_out_c
-    {119, 3225}, // noz_out_d
-    {121, 3226}, // edge_l_sec
-    {122, 3227}, // edge_l_out
-    {124, 3228}, // edge_r_sec
-    {125, 3229}, // edge_r_out
+constexpr HideRow HIDE_ROWS[32] = {
+    {86, 3200}, // noz_iso_b
+    {87, 3201}, // noz_iso_c
+    {88, 3202}, // noz_iso_d
+    {89, 3203}, // noz_auto_a
+    {90, 3204}, // noz_auto_b
+    {91, 3205}, // noz_auto_c
+    {92, 3206}, // noz_auto_d
+    {98, 3207}, // noz_overlap_ms
+    {97, 3208}, // noz_max
+    {99, 3209}, // comb1
+    {100, 3210}, // comb2
+    {101, 3211}, // comb3
+    {102, 3212}, // comb4
+    {103, 3213}, // comb5
+    {104, 3214}, // comb6
+    {105, 3215}, // comb7
+    {106, 3216}, // comb8
+    {107, 3217}, // comb9
+    {108, 3218}, // comb10
+    {109, 3219}, // comb11
+    {110, 3220}, // comb12
+    {111, 3221}, // comb13
+    {112, 3222}, // comb14
+    {113, 3223}, // comb15
+    {121, 3224}, // noz_out_a
+    {122, 3225}, // noz_out_b
+    {123, 3226}, // noz_out_c
+    {124, 3227}, // noz_out_d
+    {126, 3228}, // edge_l_sec
+    {127, 3229}, // edge_l_out
+    {129, 3230}, // edge_r_sec
+    {130, 3231}, // edge_r_out
 };
 
 /// AUX-N funkciók: funkció objektum → az azonos műveletű softkey; hold: lenyomás/tartás/elengedés is
 struct AuxFunction { std::uint16_t id; std::uint16_t softkey; bool hold; };
-constexpr AuxFunction AUX_FUNCTIONS[31] = {
+constexpr AuxFunction AUX_FUNCTIONS[34] = {
     {29000, 5000, false}, // AUX_MASTER
     {29001, 5002, true}, // AUX_RATE_PLUS
     {29002, 5003, true}, // AUX_RATE_MINUS
@@ -1000,8 +1116,8 @@ constexpr AuxFunction AUX_FUNCTIONS[31] = {
     {29006, 5043, false}, // AUX_R_CLOSE
     {29007, 5010, false}, // AUX_SEC_AUTO
     {29008, 5009, false}, // AUX_SEC_ALL
-    {29009, 5046, false}, // AUX_EDGE_L
-    {29010, 5047, false}, // AUX_EDGE_R
+    {29009, 5045, false}, // AUX_EDGE_L
+    {29010, 5046, false}, // AUX_EDGE_R
     {29011, 5001, false}, // AUX_MODE
     {29012, 5040, false}, // AUX_ACK
     {29013, 5011, false}, // AUX_SEC1
@@ -1020,8 +1136,11 @@ constexpr AuxFunction AUX_FUNCTIONS[31] = {
     {29026, 5024, false}, // AUX_SEC14
     {29027, 5025, false}, // AUX_SEC15
     {29028, 5026, false}, // AUX_SEC16
-    {29029, 5049, false}, // AUX_RATE_RESET
-    {29030, 5055, false}, // AUX_NOZ_AUTO
+    {29029, 5048, false}, // AUX_RATE_RESET
+    {29030, 5065, false}, // AUX_NOZ_AUTO
+    {29031, 5052, false}, // AUX_LIGHT
+    {29032, 5050, false}, // AUX_DROP_PLUS
+    {29033, 5051, false}, // AUX_DROP_MINUS
 };
 
 // Egyedi (nem paraméter) beviteli mezők: id, lépés, min, max

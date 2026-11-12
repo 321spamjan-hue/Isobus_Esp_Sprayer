@@ -36,6 +36,8 @@ int usable_combos(const Settings &s, NozzleCombo out[COMBO_COUNT]) {
     const int rows = holder_rows(s);
     const std::uint8_t row_mask = static_cast<std::uint8_t>((1u << rows) - 1u);
     const std::int32_t *enabled = &s.comb1;
+    const std::uint8_t auto_rows = static_cast<std::uint8_t>((s.noz_auto_a ? 1u : 0u) | (s.noz_auto_b ? 2u : 0u) |
+                                                             (s.noz_auto_c ? 4u : 0u) | (s.noz_auto_d ? 8u : 0u));
     const float pmin = std::max(0.1f, s.p_work_min), pmax = std::max(pmin + 0.1f, s.p_work_max);
     int n = 0;
     for (int i = 0; i < COMBO_COUNT; ++i) {
@@ -43,6 +45,7 @@ int usable_combos(const Settings &s, NozzleCombo out[COMBO_COUNT]) {
         if (m & ~row_mask) continue;                       // nincs ilyen sor a tartón
         if (rows > 1 && !enabled[i]) continue;             // a kezelő tiltotta
         if (bits(m) > s.noz_max && rows > 1) continue;     // túl sok fúvóka együtt
+        if (rows > 1 && (m & ~auto_rows)) continue;        // olyan fúvóka, ami nem vesz részt az automatában
         NozzleCombo c;
         c.mask = m;
         c.number = static_cast<std::uint8_t>(i + 1);
@@ -90,7 +93,18 @@ const char *combo_name(std::uint8_t mask) {
 std::uint8_t NozzleSelector::select(const Settings &s, float q) {
     NozzleCombo list[COMBO_COUNT];
     const int n = usable_combos(s, list);
-    if (n == 0) return current_ = 0x1;
+    if (n == 0) {
+        // minden kombináció tiltva: az első automatában részt vevő fúvóka (vagy A)
+        const std::uint8_t r[4] = {static_cast<std::uint8_t>(s.noz_auto_a), static_cast<std::uint8_t>(s.noz_auto_b),
+                                   static_cast<std::uint8_t>(s.noz_auto_c), static_cast<std::uint8_t>(s.noz_auto_d)};
+        current_ = 0x1;
+        for (int k = 0; k < holder_rows(s); ++k)
+            if (r[k]) {
+                current_ = static_cast<std::uint8_t>(1u << k);
+                break;
+            }
+        return current_;
+    }
     int i = -1;
     for (int k = 0; k < n; ++k)
         if (list[k].mask == current_) i = k;

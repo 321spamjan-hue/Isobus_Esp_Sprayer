@@ -134,11 +134,11 @@ std::string hw_json() {
     std::string out = buf;
     const hw::IoDiag &io = h.io;
     std::snprintf(buf, sizeof(buf),
-                  "\"io\":{\"has\":%s,\"i2c\":%s,\"pca\":%s,\"pca2\":%s,\"ext\":%s,\"outs\":%d,\"ads\":%s,\"pcf\":%s,\"i2c_err\":%lu,"
+                  "\"io\":{\"has\":%s,\"i2c\":%s,\"pca\":%s,\"ext_found\":%u,\"ext\":%d,\"outs\":%d,\"ads\":%s,\"pcf\":%s,\"i2c_err\":%lu,"
                   "\"en\":%s,\"valves\":%u,\"used\":%u,\"main\":%d,\"secs\":%d,\"in1\":%.1f,\"in2\":%.1f,"
                   "\"drv\":%s,\"ain\":[%.3f,%.3f,%.3f,%.3f],\"ain_ok\":[%d,%d,%d,%d],\"i_sec\":%.2f,\"i_drv\":%.2f}}",
                   io.has_outputs ? "true" : "false", io.i2c_ok ? "true" : "false", io.pca_found ? "true" : "false",
-                  io.pca2_found ? "true" : "false", io.ext_enabled ? "true" : "false", io.output_count,
+                  static_cast<unsigned>(io.ext_found), io.ext_count, io.output_count,
                   io.ads_found ? "true" : "false", io.pcf_found ? "true" : "false",
                   static_cast<unsigned long>(io.i2c_errors), io.outputs_enabled ? "true" : "false",
                   static_cast<unsigned>(io.valve_on), static_cast<unsigned>(io.valve_used), io.main_index,

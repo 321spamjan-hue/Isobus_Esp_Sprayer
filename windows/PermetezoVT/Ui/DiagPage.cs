@@ -69,7 +69,7 @@ public sealed class DiagPage : UserControl
         "Főkapcsoló", "Dózis + (tartva)", "Dózis − (tartva)", "Balról zár", "Balra nyit", "Jobbra nyit", "Jobbról zár",
         "Automata szakasz", "Minden szakasz", "Bal szélszóró", "Jobb szélszóró", "Automata / kézi", "Nyugtázás",
         "Sz1", "Sz2", "Sz3", "Sz4", "Sz5", "Sz6", "Sz7", "Sz8", "Sz9", "Sz10", "Sz11", "Sz12",
-        "Sz13", "Sz14", "Sz15", "Sz16", "Dózis 100%", "Fúvóka automata",
+        "Sz13", "Sz14", "Sz15", "Sz16", "Dózis 100%", "Fúvóka automata", "Munkalámpa", "Csepp +", "Csepp −",
     };
 
     private System.Windows.Forms.Timer? _auxHeld;

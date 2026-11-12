@@ -5,6 +5,7 @@
 //                    a weben át olvassa (/api/vt), és ugyanazt a poolt rajzolja ki (/api/pool).
 // Így a terminál és a Windows-program ugyanazt a felületet, ugyanazzal a logikával mutatja.
 #include <cstdint>
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <string>
@@ -35,9 +36,13 @@ public:
 /// A vezérlőben tárolt virtuális VT képernyő (szálbiztos).
 class VirtualScreen final : public VtSink {
 public:
-    explicit VirtualScreen(std::uint16_t initial_mask) : mask_(initial_mask) {}
+    explicit VirtualScreen(std::uint16_t initial_mask) : initial_mask_(initial_mask), mask_(initial_mask) {}
 
-    bool connected() const override { return true; }
+    /// Csak akkor „kapcsolódott”, ha az utóbbi IDLE_MS-ben kérte valaki (Windows-program / web): különben
+    /// az állapot törlődik és a hozzá tartozó VtUi sem frissít – így nem foglal RAM-ot, ha senki nem nézi.
+    bool connected() const override;
+    void touch();   ///< kérés érkezett (json / esemény)
+    static constexpr std::int64_t IDLE_MS = 15000;
     bool numeric(std::uint16_t id, std::uint32_t value) override;
     bool hide_show(std::uint16_t id, bool show) override;
     bool fill_colour(std::uint16_t fill_id, std::uint8_t colour) override;
@@ -55,8 +60,12 @@ public:
     std::uint32_t version() const;
 
 private:
+    void clear_locked();
     mutable std::mutex mx_;
+    std::atomic<std::int64_t> last_touch_ms_{-1000000};
+    mutable bool was_active_ = false;
     std::uint32_t ver_ = 1;
+    std::uint16_t initial_mask_;
     std::uint16_t mask_;
     std::map<std::uint16_t, std::uint32_t> num_;
     std::map<std::uint16_t, bool> shown_;
