@@ -332,3 +332,12 @@ vezérlő hibájától függetlenül működjenek.
   lassú emelése, amíg a szög változik), max. kitöltés, felfutás, a mért sebességből a szabályzó alapértékei.
 - **Hibafigyelés:** a potenciométer jele a kalibrált tartományon kívül, vagy vezérlésre nincs mozgás (szakadás,
   beragadás) → riasztás, megállás, kézi mód.
+
+---
+
+# Következő javítások (feljegyzés: 2026-11-13 – még nincs megvalósítva)
+
+| # | Pont | Értékelés |
+|---|---|---|
+| M1 | Cirkulációs kör nélküli gépen a főelzáró zárásakor a szakaszok ne záródjanak | Most a szakaszkimenetek a főelzáróval együtt mindig zárnak (`section_mask = main_open ? on : 0`). Új beállítás a Gép oldalon: **Cirkulációs kör** = Van / Nincs. *Nincs:* a főelzáró zárásakor a szakaszszelepek a kiválasztott állapotukban maradnak (oda úgysem jut víz; kevesebb szelepmozgás, nincs nyomáslökés nyitáskor). *Van:* marad a mostani működés (a keringő víz miatt a szakaszokat is zárni kell). Ugyanez a fúvókasorokra (tandem / quattro) és a szélszórókra is. A főlapi színek (szürke = kész, de a főelzáró zárva) maradnak. |
+| M2 | Főlap: a főelzáró csap ikonja fordítva mutatja az állást | A logika jó (nyitva = zöld, zárva = piros), de a rajzon a karok fordítva állnak: a zöld (nyitott) képen a kar keresztben áll a csövön (ez a zárt golyóscsap jele), a piros (zárt) képen hosszában. Javítás: a két kép karállását felcserélni (nyitva: kar a csővel párhuzamos, zárva: keresztben); színek maradnak. |
