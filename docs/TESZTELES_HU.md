@@ -42,7 +42,8 @@ terminál képernyőfotóját. Ha a pool feltöltése sikertelen, a naplóban az
 szerepel.
 
 ## 5. RCv1.7 panel – kimenetek, nyomás, AgOpenGPS (v0.2.0)
-1. **eFuse** (új panelen, egyszer): `espefuse.py --port COMx set_flash_voltage 3.3V`, majd a
+1. **eFuse** (új panelen, egyszer): `RCV17_ELSO_FELTOLTES.zip` → `ELSO_FELTOLTES_RCV17.bat` (eFuse + feltöltés
+   egyben), vagy kézzel `espefuse.py --port COMx set_flash_voltage 3.3V`, majd a
    `PERMETEZO_RCV17_16MB_…_FULL_0x0.bin` 0x0-ra (esptool-js, natív USB).
 2. Indulás után a webes **Rendszer → Panel be- és kimenetei**: „I/O bővítők: rendben” (PCA9685 megvan).
    Napló: `I2C: OK · PCA9685: megvan · ADS1115: …`.

@@ -3,16 +3,22 @@
 Tervezők: Vági Ferenc / Gunics Balázs. Modul: ESP32-S3-WROOM-1U, 16 MB flash, **PSRAM nincs**.
 Firmware-környezet: `rcv17_16mb` → kiadási fájlok: `PERMETEZO_RCV17_16MB_vXXX_FULL_0x0.bin` / `_OTA.bin`.
 
-## Első feltöltés előtt: VDD_SPI eFuse (minden új panelen!)
+## Első feltöltés új, nyers panelre (eFuse 3,3 V)
 
-A GPIO45 (strapping láb, a flash tápfeszültségét választja) a W5500 INT-re van kötve. Hogy a W5500
-induláskor ne kapcsolja 1,8 V-ra a flash-t, a flash feszültségét eFuse-zal 3,3 V-ra kell rögzíteni:
+A GPIO45 strapping láb a W5500 INT-re kötött: az INT induláskor magas, ezért a nyers panel a 3,3 V-os
+flash-t 1,8 V-ról próbálja járatni – nem indul, és a böngészős feltöltő sem tud írni rá. A flash
+feszültségét egyszer, véglegesen eFuse-zal 3,3 V-ra kell égetni. Ehhez kész Windows-szkript van:
 
-```
-espefuse.py --port COMx set_flash_voltage 3.3V
-```
+* a GitHub kiadásban: **`RCV17_ELSO_FELTOLTES.zip`** (forrás: `tools/rcv17_elso_feltoltes/`);
+* kicsomagolás után tedd mellé a `…RCV17_16MB_vXXX_FULL_0x0.bin` fájlt, és indítsd az
+  **`ELSO_FELTOLTES_RCV17.bat`**-ot (dupla katt);
+* a szkript letölti az Espressif esptool / espefuse programot, kiválasztod a COM portot, letöltő módba
+  teszed a panelt (BOOT nyomva → RESET → BOOT elenged), kiolvassa az eFuse-t, és ha kell, kétszeri
+  megerősítés után beégeti (`set_flash_voltage 3.3V`); táp ki / be után feltölti a FULL firmware-t 0x0-ra;
+* ha az eFuse már be van égetve (pl. a másik firmware-rel), csak feltölt. A Waveshare-fájlt nem engedi.
 
-Ez egyszeri, visszafordíthatatlan, és minden új panelen el kell végezni az első feltöltés előtt.
+Kézzel: `python -m espefuse --chip esp32s3 --port COMx set_flash_voltage 3.3V`, táp ki / be, majd a
+FULL fájl 0x0-ra (esptool vagy https://espressif.github.io/esptool-js/). Részletek: `tools/rcv17_elso_feltoltes/OLVASS_EL.txt`.
 
 ## Feltöltés
 

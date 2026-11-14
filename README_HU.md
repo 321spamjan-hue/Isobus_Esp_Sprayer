@@ -143,6 +143,8 @@ A „Tehetetlenség BE/KI” (ms) a TC-SEC kapcsolási késleltetése: ha túl k
 
 RCv1.7 lábkiosztás és bekötés: [docs/HARDVER_RCV17_HU.md](docs/HARDVER_RCV17_HU.md).
 **Az RCv1.7 első feltöltése előtt a flash VDD_SPI eFuse-t 3,3 V-ra kell égetni** (GPIO45 → W5500 INT).
+Új, nyers panelhez kész Windows-szkript: a kiadásban `RCV17_ELSO_FELTOLTES.zip` (eFuse ellenőrzés / égetés +
+FULL firmware feltöltés), leírás: [docs/HARDVER_RCV17_HU.md](docs/HARDVER_RCV17_HU.md).
 
 ## Telepítés
 
