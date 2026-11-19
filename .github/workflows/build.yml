@@ -68,7 +68,7 @@ jobs:
           name: PERMETEZO-${{ matrix.env }}
           path: firmware/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 2
 
   windows:
     name: Windows-program (PermetezoVT.exe)
@@ -119,7 +119,7 @@ jobs:
           name: PERMETEZO-windows
           path: dist/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 2
 
   release:
     name: Letölthető .bin fájlok (GitHub Release)
