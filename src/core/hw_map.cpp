@@ -21,8 +21,9 @@ ValveMap map_valves(const Settings &s, const Outputs &o, int output_count) {
         m.used |= bit(k);
     }
     const int rows = holder_rows(s);
+    const bool holders = holder_sectioning(s);   // szakaszolás a tartókkal: kimenet = szakasz × sor
     const int row_out[4] = {s.noz_out_a, s.noz_out_b, s.noz_out_c, s.noz_out_d};
-    for (int r = 0; r < rows && rows > 1; ++r) {
+    for (int r = 0; r < rows && rows > 1 && !holders; ++r) {
         const int k = row_out[r] - 1;
         if (k < 0 || k >= output_count || ((m.used >> k) & 1u)) continue;
         m.row_index[r] = k;
@@ -33,12 +34,27 @@ ValveMap map_valves(const Settings &s, const Outputs &o, int output_count) {
         m.used |= bit(m.light_index);
     }
     int section = 0;
-    for (int k = 0; k < output_count; ++k) {
-        if ((m.used >> k) & 1u) continue;   // főelzáró, szélszóró, fúvókasor, lámpa
-        if (section >= s.section_count || section >= MAX_SECTIONS) break;
-        m.section_of[k] = section + 1;
-        m.used |= bit(k);
-        ++section;
+    if (holders) {
+        // szakaszonként sorban A, B (C, D) – csak teljes szakasz kerül kiosztásra
+        int free_k[MAX_BOARD_OUTPUTS], nf = 0;
+        for (int k = 0; k < output_count; ++k)
+            if (!((m.used >> k) & 1u)) free_k[nf++] = k;
+        const int nsec = std::min({static_cast<int>(s.section_count), MAX_SECTIONS, nf / rows});
+        for (int sec = 0; sec < nsec; ++sec)
+            for (int r = 0; r < rows; ++r) {
+                const int k = free_k[sec * rows + r];
+                m.holder_of[k] = static_cast<std::uint8_t>(sec * 4 + r + 1);
+                m.used |= bit(k);
+            }
+        section = nsec;
+    } else {
+        for (int k = 0; k < output_count; ++k) {
+            if ((m.used >> k) & 1u) continue;   // főelzáró, szélszóró, fúvókasor, lámpa
+            if (section >= s.section_count || section >= MAX_SECTIONS) break;
+            m.section_of[k] = section + 1;
+            m.used |= bit(k);
+            ++section;
+        }
     }
     m.sections_mapped = section;
     if (!s.out_enable) return m;
@@ -51,8 +67,29 @@ ValveMap map_valves(const Settings &s, const Outputs &o, int output_count) {
     for (int k = 0; k < output_count; ++k) {
         const int sec = m.section_of[k];
         if (sec > 0 && (o.section_mask >> (sec - 1)) & 1u) m.on |= bit(k);
+        const int h = m.holder_of[k];   // tartó: a szakasza ÉS a sora BE
+        if (h > 0 && ((o.section_mask >> ((h - 1) / 4)) & 1u) && ((o.rows >> ((h - 1) % 4)) & 1u)) m.on |= bit(k);
     }
     return m;
+}
+
+bool holder_sectioning(const Settings &s) { return s.section_ctrl == 1 && holder_rows(s) > 1; }
+
+std::string output_label(const Settings &s, const ValveMap &m, int k) {
+    if (k < 0 || k >= MAX_BOARD_OUTPUTS || !((m.used >> k) & 1u)) return "";
+    if (k == m.main_index) return "Főelzáró";
+    if (k == m.edge_index[0]) return "Szélszóró B";
+    if (k == m.edge_index[1]) return "Szélszóró J";
+    if (k == m.light_index) return "Lámpa";
+    for (int r = 0; r < 4; ++r)
+        if (k == m.row_index[r]) return std::string("Sor ") + "ABCD"[r];
+    if (m.section_of[k] > 0) return std::to_string(m.section_of[k]) + ". szakasz";
+    if (m.holder_of[k] > 0) {
+        const int h = m.holder_of[k] - 1;
+        (void)s;
+        return std::to_string(h / 4 + 1) + "ABCD"[h % 4];
+    }
+    return "";
 }
 
 void valve_channel_levels(const Settings &s, bool on, bool &first_high, bool &second_high) {

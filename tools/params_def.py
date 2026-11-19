@@ -61,6 +61,97 @@ YES_NO = ("Nem", "Igen")
 # ISO 10625 fúvókaméretek (névleges átfolyás 3 baron: src/core/sprayer.cpp nozzle_q3bar) – a sorrend kötött
 ISO_SIZES = ("01 narancs", "015 zöld", "02 sárga", "025 lila", "03 kék", "035 barna-piros", "04 piros", "05 barna",
              "06 szürke", "08 fehér", "10 világoskék")
+# TeeJet CP4916 adagolólapkák (folyékony műtrágya): méret, átfolyás 3 baron (l/perc, víz) – a gyári táblázat
+# (docs/ref/teejet_cp4916_tablazat.png) 3 bar oszlopa; más nyomáson q = q3 · √(p / 3) (a táblázat ezt követi).
+CP4916 = (
+    ("008", 0.032),
+    ("10", 0.051),
+    ("12", 0.075),
+    ("14", 0.099),
+    ("15", 0.11),
+    ("16", 0.13),
+    ("18", 0.17),
+    ("20", 0.21),
+    ("22", 0.24),
+    ("24", 0.29),
+    ("25", 0.31),
+    ("26", 0.34),
+    ("27", 0.36),
+    ("28", 0.39),
+    ("29", 0.43),
+    ("30", 0.45),
+    ("31", 0.49),
+    ("32", 0.53),
+    ("34", 0.58),
+    ("35", 0.62),
+    ("37", 0.68),
+    ("39", 0.75),
+    ("40", 0.81),
+    ("41", 0.83),
+    ("43", 0.91),
+    ("45", 0.99),
+    ("46", 1.07),
+    ("47", 1.09),
+    ("48", 1.13),
+    ("49", 1.16),
+    ("51", 1.3),
+    ("52", 1.32),
+    ("54", 1.42),
+    ("55", 1.49),
+    ("57", 1.58),
+    ("59", 1.71),
+    ("61", 1.84),
+    ("63", 1.94),
+    ("65", 2.06),
+    ("67", 2.19),
+    ("68", 2.26),
+    ("70", 2.42),
+    ("72", 2.53),
+    ("73", 2.61),
+    ("75", 2.74),
+    ("78", 3.04),
+    ("80", 3.13),
+    ("81", 3.24),
+    ("83", 3.54),
+    ("86", 3.71),
+    ("89", 3.87),
+    ("91", 4.12),
+    ("93", 4.32),
+    ("95", 4.51),
+    ("98", 4.93),
+    ("103", 5.15),
+    ("107", 5.78),
+    ("110", 6.12),
+    ("115", 6.75),
+    ("120", 7.03),
+    ("125", 7.74),
+    ("128", 8.05),
+    ("132", 8.64),
+    ("136", 9.37),
+    ("140", 9.99),
+    ("144", 10.3),
+    ("147", 10.6),
+    ("151", 11.6),
+    ("156", 12.3),
+    ("161", 12.9),
+    ("166", 13.5),
+    ("170", 14.6),
+    ("172", 15.1),
+    ("177", 15.8),
+    ("182", 16.4),
+    ("187", 17.4),
+    ("196", 19.3),
+    ("205", 20.9),
+    ("218", 23.5),
+    ("234", 27.4),
+    ("250", 31.6),
+)
+CP_SIZES = tuple(f"CP4916-{n}" for n, _ in CP4916)
+# A fúvókaválasztó egy lista: előbb az ISO laposszórók (0–10, a régi beállítások indexe változatlan), utána a
+# CP4916 lapkák (11–91) – a típus a választásból adódik.
+NOZZLE_CHOICES = ISO_SIZES + CP_SIZES
+ISO_COUNT = len(ISO_SIZES)
+
 
 P: list[Param] = []
 
@@ -98,6 +189,22 @@ add("sec_keys", "machine", "Szakaszgombok a főlapon", "Szakaszgombok", "enum", 
     options=("Automatikus (4-ig egyenként)", "Egyenként (1-4. szakasz)", "Léptető (balról / jobbról)"),
     vt_page="machine",
     help="Automatikus: 4 szakaszig 1-2-3-4 gomb, fölötte léptető (balról zár / nyit, jobbról nyit / zár).")
+add("section_ctrl", "machine", "Szakaszolás módja (tandem / quattro tartónál)", "Szakaszolás módja", "enum", 0,
+    options=("Szakaszszelepekkel", "A tartókkal (szakasz × sor)"), vt_page="machine",
+    help="Szakaszszelepekkel: szakaszonként szelep + soronként közös fúvókasor-kimenet (mátrix). A tartókkal: "
+         "nincs szakaszszelep, minden kimenet egy szakasz egy fúvókasorát kapcsolja (1A, 1B, 2A, 2B …); a "
+         "kimenetek a főelzáró / szélszóró / lámpa után sorban osztódnak ki (Diagnosztika: kimenetnevek).")
+add("circulation", "machine", "Cirkulációs kör", "Cirkulációs kör", "enum", 0,
+    options=("Van (a szakaszok is zárnak)", "Nincs"), vt_page="machine",
+    help="Van: a főelzáró zárásakor a szakaszok (és a fúvókasorok, szélszórók) is zárnak, mert a keringő víz "
+         "különben kijutna. Nincs: a szakaszok csak a saját kiválasztásuk szerint mozognak – a főelzáró és a "
+         "főkapcsoló nem zárja őket (oda úgysem jut víz; kevesebb szelepmozgás).")
+add("work_sw", "machine", "Munkakapcsoló (WORK1 bemenet)", "Munkakapcsoló", "enum", 0,
+    options=("Nincs", "Van – NO (munkában zár)", "Van – NC (munkában bont)"), vt_page="machine",
+    help="Mint a vetőgépen: ha van, a kijuttatás (főelzáró nyitás) és a számlálók feltétele. RCv1.7: WORK1 "
+         "(GPIO40, optós).")
+add("work_sw_tc", "machine", "Munkakapcsoló az automata szakaszolásnál (TC / AgOpenGPS) is feltétel",
+    "Munkakapcs. → TC", "bool", 1, options=YES_NO, vt_page="machine")
 add("section_mode", "machine", "Szakaszolás típusa", "Szakaszolás", "enum", 0,
     options=("Bypass-os", "Dinamikus"), vt_page="machine",
     help="Bypass: a lekapcsolt szakasz a folyadékot visszavezeti, a szabályzás mindig a teljes "
@@ -160,8 +267,8 @@ add("press_src", "nozzle", "Nyomás forrása", "Nyomás forrása", "enum", 0,
     options=("Elméleti (fúvókából számolva)", "Nyomásszenzor (analóg bemenet)"), vt_page="pressure",
     help="Szenzor nélkül a nyomást a kijuttatott mennyiségből és a fúvóka ISO méretéből számolja "
          "(q = q3bar × √(p / 3 bar)). Szenzorral a mért érték látszik, az elméleti mellette ellenőrzésnek.")
-add("nozzle_iso", "nozzle", "Fúvóka ISO mérete – egyes tartó / tandem, quattro: A fúvóka", "Fúvóka (A) ISO", "enum", 4,
-    options=ISO_SIZES, vt_page="nozzles",
+add("nozzle_iso", "nozzle", "Fúvóka – egyes tartó / tandem, quattro: A fúvóka (ISO vagy CP4916 lapka)", "Fúvóka (A)",
+    "enum", 4, options=NOZZLE_CHOICES, vt_page="nozzles",
     help="Névleges átfolyás 3 baron: 01 = 0,4 · 015 = 0,6 · 02 = 0,8 · 025 = 1,0 · 03 = 1,2 · 035 = 1,4 · "
          "04 = 1,6 · 05 = 2,0 · 06 = 2,4 · 08 = 3,2 · 10 = 4,0 l/perc.")
 add("nozzle_spacing", "nozzle", "Fúvókatávolság", "Fúvókatávolság", "float", 0.50, 0.10, 2.00, 0.01, 2, "m",
@@ -209,8 +316,8 @@ for i in range(MAX_SECTIONS):
 
 # --------------------------------------------------------------------------- több fúvókás tartó (tandem / quattro)
 for _row in "BCD":
-    add(f"noz_iso_{_row.lower()}", "nozzle", f"{_row} fúvóka ISO mérete", f"Fúvóka ({_row}) ISO", "enum", 4,
-        options=ISO_SIZES, vt_page="nozzles")
+    add(f"noz_iso_{_row.lower()}", "nozzle", f"{_row} fúvóka (ISO vagy CP4916 lapka)", f"Fúvóka ({_row})", "enum", 4,
+        options=NOZZLE_CHOICES, vt_page="nozzles")
 for _row in "ABCD":
     add(f"noz_auto_{_row.lower()}", "nozzle", f"{_row} fúvóka részt vesz az automata váltásban",
         f"{_row} az automatában", "bool", 1, options=YES_NO, vt_page="nozzles",
@@ -223,6 +330,14 @@ add("p_work_min", "nozzle", "Munkanyomás minimum (fúvókaváltáshoz)", "Munka
     "bar", vt_page="nozzles")
 add("p_work_max", "nozzle", "Munkanyomás maximum (fúvókaváltáshoz)", "Munkanyomás max.", "float", 5.0, 1, 30, 0.1, 1,
     "bar", vt_page="nozzles")
+add("cp_p_min", "nozzle", "CP4916 lapka munkanyomás minimum", "Lapka nyomás min.", "float", 0.5, 0.2, 20, 0.1, 1,
+    "bar", vt_page="nozzles")
+add("cp_p_max", "nozzle", "CP4916 lapka munkanyomás maximum", "Lapka nyomás max.", "float", 4.0, 0.5, 30, 0.1, 1,
+    "bar", vt_page="nozzles")
+add("liquid_density", "nozzle", "Folyadék sűrűsége (elméleti nyomás, fúvókaváltás)", "Folyadék sűrűség", "float",
+    1.00, 0.5, 2.0, 0.01, 2, "kg/l", vt_page="pressure",
+    help="A fúvóka- és lapkatáblázatok vízre vonatkoznak: sűrűbb folyadékból ugyanazon a nyomáson kevesebb folyik "
+         "(q ~ 1/√ρ). Pl. UAN oldat 1,28 kg/l → 0,88-szoros átfolyás.")
 add("droplet", "nozzle", "Váltási pont: 1 = nagy csepp (korai váltás) … 6 = nagy fedés (késői váltás)",
     "Csepp / fedés 1-6", "int", 3, 1, 6, 1, 0, "",
     help="A két szomszédos fúvóka(kombináció) közös tartományát 6 részre osztja: 1 = a nagyobb fúvóka minél "

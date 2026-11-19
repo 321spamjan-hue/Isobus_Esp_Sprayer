@@ -575,7 +575,42 @@ TEST(theoretical_pressure_from_iso_nozzle) {
     CHECK_NEAR(theoretical_pressure(0.6f, 4), 0.75, 1e-4);// fele átfolyás = negyed nyomás
     CHECK_NEAR(theoretical_pressure(1.6f, 6), 3.0, 1e-4); // 04 piros
     CHECK(theoretical_pressure(0.0f, 4) == 0.0f);
-    CHECK_NEAR(nozzle_q3bar(99), 4.0, 1e-6);              // tartományon kívül: a legnagyobb
+    CHECK_NEAR(nozzle_q3bar(10), 4.0, 1e-6);              // 10 világoskék: az utolsó ISO
+    CHECK_NEAR(nozzle_q3bar(999), 31.6, 1e-4);            // tartományon kívül: a legnagyobb lapka
+    // TeeJet CP4916 lapka a listában az ISO-k után: -47 = 11 + 27; a gyári táblázat 1 baron 0,63, 4 baron 1,26 l/perc
+    CHECK(!nozzle_is_cp(10) && nozzle_is_cp(11));
+    CHECK_NEAR(nozzle_q3bar(11 + 27), 1.09, 1e-4);
+    CHECK_NEAR(theoretical_pressure(0.63f, 11 + 27), 1.0, 0.01);
+    CHECK_NEAR(theoretical_pressure(1.26f, 11 + 27), 4.0, 0.03);
+    // sűrűség: UAN 1,28 kg/l – ugyanahhoz az átfolyáshoz 1,28-szoros nyomás kell
+    CHECK_NEAR(theoretical_pressure_q3(1.2f, 1.2f, 1.28f), 3.0 * 1.28, 1e-3);
+}
+
+TEST(nozzle_cp_disc_pressure_range_and_combos) {
+    // tandem: A = ISO 04, B = CP4916-47 lapka; a lapka a saját nyomástartományával (0,5-4 bar)
+    Settings s = default_settings();
+    s.holder_type = 1;
+    s.nozzle_iso = 6;
+    s.noz_iso_b = 11 + 27;
+    s.cp_p_min = 0.5f;
+    s.cp_p_max = 4.0f;
+    normalize(s);
+    float lo = 0, hi = 0;
+    combo_pressure_range(s, 0x2, lo, hi);
+    CHECK_NEAR(lo, 0.5, 1e-4);
+    CHECK_NEAR(hi, 4.0, 1e-4);
+    combo_pressure_range(s, 0x3, lo, hi);   // vegyes: a két tartomány metszete
+    CHECK_NEAR(lo, 1.5, 1e-4);
+    CHECK_NEAR(hi, 4.0, 1e-4);
+    NozzleCombo c[COMBO_COUNT];
+    const int n = usable_combos(s, c);
+    CHECK(n == 3);
+    CHECK(c[0].mask == 0x2);   // a lapka a kisebb (1,09 < 1,6)
+    CHECK_NEAR(c[0].q_min, 1.09 * std::sqrt(0.5 / 3.0), 1e-3);
+    // sűrűbb folyadék: ugyanazon a nyomáson kevesebb folyik
+    s.liquid_density = 1.28f;
+    usable_combos(s, c);
+    CHECK_NEAR(c[0].q_max, 1.09 * std::sqrt(4.0 / 3.0) / std::sqrt(1.28), 1e-3);
 }
 
 TEST(pressure_theory_while_spraying) {
@@ -1101,6 +1136,99 @@ TEST(hw_map_32_outputs) {
     ValveMap m = map_valves(s, o, 32);
     CHECK(m.main_index == 31 && ((m.on >> 31) & 1u));
     CHECK(m.sections_mapped == 16 && m.section_of[15] == 16);
+}
+
+TEST(no_circulation_keeps_sections_open) {
+    Sprayer s = make([](Settings &st) {
+        st.section_count = 3;
+        st.circulation = 1;   // nincs cirkulációs kör
+        st.edge_l_mode = 1;
+    });
+    s.toggle_edge(0);
+    run(s, 0.5f);
+    CHECK(!s.status().master && !s.outputs().main_valve);
+    CHECK(s.outputs().section_mask == 0b111);   // a főkapcsoló KI sem zárja a kiválasztott szakaszokat
+    CHECK(s.outputs().edge == 0x1);
+    s.toggle_section(1);
+    run(s, 0.5f);
+    CHECK(s.outputs().section_mask == 0b101);   // a saját kiválasztásuk szerint mozognak
+    // cirkulációs körrel: a főelzáróval együtt zárnak (mint eddig)
+    Sprayer c = make([](Settings &st) { st.section_count = 3; });
+    run(c, 0.5f);
+    CHECK(c.outputs().section_mask == 0);
+}
+
+TEST(work_switch_no_nc_and_tc_condition) {
+    auto mk = [](int mode, int tc) {
+        return make([mode, tc](Settings &st) {
+            st.speed_src = 3;
+            st.sim_speed = 8.0f;
+            st.sim_flow = 1;
+            st.work_sw = mode;
+            st.work_sw_tc = tc;
+        });
+    };
+    TickInputs in;
+    in.dt_s = 0.05f;
+    in.work_input = true;
+    // NO: munkában zár (szint = true)
+    Sprayer s = mk(1, 1);
+    s.set_master(true);
+    in.work_level = false;
+    for (int i = 0; i < 20; ++i) s.tick(in);
+    CHECK(s.status().work_used && !s.status().work_down);
+    CHECK(!s.status().main_open && s.status().block == BlockReason::WorkUp);
+    in.work_level = true;
+    for (int i = 0; i < 3; ++i) s.tick(in);   // 300 ms pergésszűrés: még nem
+    CHECK(!s.status().main_open);
+    for (int i = 0; i < 10; ++i) s.tick(in);
+    CHECK(s.status().work_down && s.status().main_open);
+    // NC: munkában bont
+    Sprayer nc = mk(2, 1);
+    nc.set_master(true);
+    in.work_level = false;
+    for (int i = 0; i < 20; ++i) nc.tick(in);
+    CHECK(nc.status().work_down && nc.status().main_open);
+    // nincs bemenet a panelen: nem feltétel
+    Sprayer none = mk(1, 1);
+    none.set_master(true);
+    TickInputs in2;
+    in2.dt_s = 0.05f;
+    for (int i = 0; i < 20; ++i) none.tick(in2);
+    CHECK(!none.status().work_used && none.status().main_open);
+}
+
+TEST(holder_sectioning_two_sections_tandem) {
+    // a saját gép: tandem, 2 szakasz, nincs szakaszszelep – főelzáró + 1A, 1B, 2A, 2B
+    Settings s = default_settings();
+    s.out_enable = 1;
+    s.holder_type = 1;
+    s.section_ctrl = 1;
+    s.section_count = 2;
+    s.main_out = 1;
+    s.light_out = 8;
+    normalize(s);
+    CHECK(holder_sectioning(s));
+    Outputs o;
+    o.main_valve = true;
+    o.section_mask = 0b10;   // csak a 2. szakasz
+    o.rows = 0x1;            // A sor
+    ValveMap m = map_valves(s, o, 8);
+    CHECK(m.sections_mapped == 2);
+    CHECK(m.holder_of[1] == 1 && m.holder_of[2] == 2 && m.holder_of[3] == 5 && m.holder_of[4] == 6);
+    CHECK(output_label(s, m, 0) == "Főelzáró");
+    CHECK(output_label(s, m, 4) == "2B");
+    CHECK(output_label(s, m, 7) == "Lámpa");
+    CHECK(m.on == (1u | (1u << 3)));   // főelzáró + 2A
+    o.rows = 0x3;                      // váltás közben átfedés: A és B is
+    m = map_valves(s, o, 8);
+    CHECK(m.on == (1u | (1u << 3) | (1u << 4)));
+    // szakaszszelepes (mátrix) módban a régi kiosztás
+    s.section_ctrl = 0;
+    s.noz_out_a = 2;
+    s.noz_out_b = 3;
+    m = map_valves(s, o, 8);
+    CHECK(m.row_index[0] == 1 && m.section_of[3] == 1 && m.holder_of[3] == 0);
 }
 
 TEST(parse_ipv4_and_settings) {

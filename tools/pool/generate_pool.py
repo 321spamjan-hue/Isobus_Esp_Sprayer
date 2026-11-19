@@ -506,7 +506,8 @@ MSG = {}
 for key, text in [("master_off", "FÕKAPCSOLÓ KI"), ("spraying", "KIJUTTATÁS"),
                   ("no_sections", "NINCS BEKAPCSOLT SZAKASZ"), ("speed_low", "SEBESSÉG A KÜSZÖB ALATT"),
                   ("no_speed", "NINCS SEBESSÉGJEL"), ("hold", "KIJUTTATÁS - SZABÁLYZÁS ÁLL (LASSÚ)"),
-                  ("calibrating", "ÁTFOLYÁSMÉRÕ KALIBRÁLÁS"), ("manual", "KIJUTTATÁS - KÉZI MÓD")]:
+                  ("calibrating", "ÁTFOLYÁSMÉRÕ KALIBRÁLÁS"), ("manual", "KIJUTTATÁS - KÉZI MÓD"),
+                  ("work_up", "MUNKAKAPCSOLÓ: NINCS MUNKÁBAN")]:
     MSG[key] = S(text, 460, 24, F_LABEL, name="STR_MSG_" + key.upper())
 ALARM_TEXTS = ["Nincs átfolyás", "Elõírt érték nem tartható", "Nincs sebességjel",
                "ISOBUS sebesség kiesett, kerékszenzor", "Tartály alacsony szint", "Tartály üres",
@@ -578,20 +579,27 @@ add((P.obj_ptr(27016, NULL, "OP_SIM"), 424, 108))
 # fúvókák: ISO színnel, a dolgozó (vagy amit a gép választana) alatt csepp és vastag keret
 ISO_RGB = [(255, 128, 0), (0, 170, 0), (255, 225, 0), (175, 120, 220), (0, 90, 255), (150, 40, 50), (225, 0, 0),
            (140, 80, 20), (128, 128, 128), (255, 255, 255), (130, 200, 255)]
-ISO_COLOUR = [nearest256(c) for c in ISO_RGB]          # VT 256 színű paletta index ISO méretenként
 ISO_SHORT = ["01", "015", "02", "025", "03", "035", "04", "05", "06", "08", "10"]
+# a fúvókaválasztó lista: 11 ISO, utána a TeeJet CP4916 lapkák (sötétszürke korong „CP” felirattal)
+CP_RGB = (60, 60, 60)
+ISO_COLOUR = [nearest256(c) for c in ISO_RGB] + [nearest256(CP_RGB)] * len(pd.CP4916)   # VT 256 színű index
+NOZ_SHORT = ISO_SHORT + [f"CP {n}" for n, _q in pd.CP4916]
+F_SMALL_W = P.font(P.new_id(23010), WHITE, 2, "F_SMALL_W")
 L_THICK = P.line_attr(24003, BLACK, 3, "L_THICK")
 FL_NONE = P.fill_attr(25004, WHITE, "FL_NONE", ftype=0)
 NCHIP_W, NCHIP_X0, NCHIP_Y = 30, 12, 174
-FL_NCHIP, CONT_NCHIP, CONT_NCHIP_ON = [], [], []
+FL_NCHIP, CONT_NCHIP, CONT_NCHIP_ON, CONT_NCHIP_CP = [], [], [], []
 add((S("FÚVÓKA", font=F_SMALL), 12, 160))
 for i in range(4):
     fl = P.fill_attr(P.new_id(25070), ISO_COLOUR[4], f"FL_NCHIP{i + 1}")
     on = P.container(P.new_id(3170), 36, 66, [(R(36, 46, FL_NONE, L_THICK, 0), 0, 0), (PIC["m_drop"], 8, 44)],
                      hidden=True, name=f"CONT_NCHIP_ON{i + 1}")
+    cp = P.container(P.new_id(3170), 24, 14, [(S("CP", 24, 14, F_SMALL_W, align=1), 0, 0)], hidden=True,
+                     name=f"CONT_NCHIP_CP{i + 1}")
     c = P.container(P.new_id(3170), 38, 86, [(on, 0, 18), (S("ABCD"[i], 16, 16, F_SMALL, align=1), 10, 0),
-                                              (R(NCHIP_W, 40, fl, L_BLACK, 0), 3, 21)],
+                                              (R(NCHIP_W, 40, fl, L_BLACK, 0), 3, 21), (cp, 6, 34)],
                     hidden=i > 0, name=f"CONT_NCHIP{i + 1}")
+    CONT_NCHIP_CP.append(cp)
     FL_NCHIP.append(fl)
     CONT_NCHIP.append(c)
     CONT_NCHIP_ON.append(on)
@@ -770,17 +778,21 @@ nu = title_bar("FÚVÓKÁK")
 NU_X0, NU_COL, NU_Y = 40, 104, 92
 nu += [(R(4 * NU_COL - 24, 16, FL_SILVER, L_BLACK2, 0), NU_X0 - 6, NU_Y - 30)]   # a szórótest (cső)
 FL_NU, CONT_NU, CONT_NU_DROP, CONT_NU_AUTO, OP_NU_ISO = [], [], [], [], []
-STR_ISO = [S(t, 60, 22, F_LABEL, align=1, name=f"STR_ISO{k}") for k, t in enumerate(ISO_SHORT)]
+STR_ISO = [S(t, 76, 22, F_LABEL, align=1, name=f"STR_ISO{k}") for k, t in enumerate(NOZ_SHORT)]
+CONT_NU_CP = []
 for i in range(4):
     fl = P.fill_attr(P.new_id(25070), ISO_COLOUR[4], f"FL_NU{i + 1}")
     drop = P.container(P.new_id(3170), 40, 30, [(PIC["m_drop"], 10, 2)], hidden=True, name=f"CONT_NU_DROP{i + 1}")
     auto = P.container(P.new_id(3170), 80, 20, [(S("AUTO", 80, 18, F_SMALL, align=1), 0, 0)], hidden=True,
                        name=f"CONT_NU_AUTO{i + 1}")
     iso = P.obj_ptr(P.new_id(27100), STR_ISO[4], f"OP_NU_ISO{i + 1}")
+    cpl = P.container(P.new_id(3170), 40, 20, [(S("CP", 40, 20, F_LABEL_W, align=1), 0, 0)], hidden=True,
+                      name=f"CONT_NU_CP{i + 1}")
+    CONT_NU_CP.append(cpl)
     kids = [(R(8, 16, FL_BLACK, L_BLACK, 0), 36, 0),                    # tartócsonk
             (S("ABCD"[i], 40, 26, F_VALUE, align=1), 20, 18),
-            (R(56, 64, fl, L_BLACK2, 0), 12, 46),                       # fúvóka, ISO színnel
-            (iso, 10, 114), (drop, 20, 138), (auto, 0, 170)]
+            (R(56, 64, fl, L_BLACK2, 0), 12, 46),                       # fúvóka, ISO színnel / lapka: sötét
+            (cpl, 20, 68), (iso, 2, 114), (drop, 20, 138), (auto, 0, 170)]
     c = P.container(P.new_id(3170), 80, 192, kids, hidden=i > 0, name=f"CONT_NU{i + 1}")
     FL_NU.append(fl)
     CONT_NU.append(c)
@@ -911,7 +923,10 @@ VT_OPTION_SHORT = {
     "machine_type": ("Önj. elöl", "Önj. hátul", "Függesztett", "Vontatott"),
     "sec_keys": ("Automatikus", "Egyenként", "Léptetõ"),
     "noz_iso_b": ("01 narancs", "015 zöld", "02 sárga", "025 lila", "03 kék", "035 barna", "04 piros", "05 barna",
-                  "06 szürke", "08 fehér", "10 v.kék"),
+                  "06 szürke", "08 fehér", "10 v.kék") + tuple(f"CP4916-{n}" for n, _q in pd.CP4916),
+    "section_ctrl": ("Szakaszszelep", "Tartókkal"),
+    "circulation": ("Van", "Nincs"),
+    "work_sw": ("Nincs", "NO (zár)", "NC (bont)"),
     "main_mode": ("Polaritásv.", "Kivezérlés"),
     "io_ext": ("Nincs (8)", "1 db (16)", "2 db (24)", "3 db (32)"),
     "holder_type": ("Egyes", "Tandem", "Quattro"),
@@ -925,7 +940,7 @@ VT_OPTION_SHORT = {
     "section_mode": ("Bypass", "Dinamikus"),
     "rate_preset": ("1. érték", "2. érték", "3. érték"),
 }
-VT_OPTION_SHORT["noz_iso_c"] = VT_OPTION_SHORT["noz_iso_d"] = VT_OPTION_SHORT["noz_iso_b"]
+VT_OPTION_SHORT["noz_iso_c"] = VT_OPTION_SHORT["noz_iso_d"] = VT_OPTION_SHORT["nozzle_iso"] = VT_OPTION_SHORT["noz_iso_b"]
 
 
 def raw_scale(step, vmin, vmax):
@@ -991,7 +1006,7 @@ param_index = {p.key: i for i, p in enumerate(pd.P)}
 SECW_ROWS = []
 SECX_ROWS = []
 # Gépfüggő sorok: konténerben, a VtUi elrejti, ami az adott gépen nem értelmezett (pl. tandemnél a C/D fúvóka).
-HIDE_KEYS = (["noz_iso_b", "noz_iso_c", "noz_iso_d", "noz_auto_a", "noz_auto_b", "noz_auto_c", "noz_auto_d",
+HIDE_KEYS = (["section_ctrl", "work_sw_tc", "cp_p_min", "cp_p_max", "noz_iso_b", "noz_iso_c", "noz_iso_d", "noz_auto_a", "noz_auto_b", "noz_auto_c", "noz_auto_d",
               "noz_max", "noz_overlap_ms", "noz_out_a", "noz_out_b", "noz_out_c", "noz_out_d", "edge_l_sec",
               "edge_l_out", "edge_r_sec", "edge_r_out"] + [f"comb{i}" for i in range(1, 16)])
 HIDE_ROWS = {}   # kulcs → konténer
@@ -1277,11 +1292,12 @@ def header_text(pool_bytes: bytes) -> str:
         "OP_K_SLOT": OP_K_SLOT, "FL_NCHIP": FL_NCHIP, "CONT_NCHIP": CONT_NCHIP, "CONT_NCHIP_ON": CONT_NCHIP_ON,
         "PIC_MACHINE": MACH_PIC, "STR_ISO": STR_ISO, "FL_NU": FL_NU, "CONT_NU": CONT_NU, "CONT_NU_DROP": CONT_NU_DROP,
         "CONT_NU_AUTO": CONT_NU_AUTO, "OP_NU_ISO": OP_NU_ISO, "CONT_DIAG_EXTS": CONT_DIAG_EXT,
+        "CONT_NCHIP_CP": CONT_NCHIP_CP, "CONT_NU_CP": CONT_NU_CP,
         "STR_ALARM": STR_ALARM, "STR_ALARMBIG": STR_ALARM_BIG, "STR_CAL": CAL_STATE,
     }
     for aname, ids in arrays.items():
         lines.append(f"constexpr std::uint16_t {aname}[{len(ids)}] = {{{', '.join(map(str, ids))}}};")
-    lines.append("/// ISO fúvókaméretek színe (VT 256 színű paletta index), a params ISO_SIZES sorrendjében")
+    lines.append("/// A fúvókaválasztó lista színe (VT 256 színű paletta index): ISO színkód, a CP4916 lapkák sötétszürkék")
     lines.append(f"constexpr std::uint8_t ISO_COLOUR[{len(ISO_COLOUR)}] = {{{', '.join(map(str, ISO_COLOUR))}}};")
     lines.append("")
     group_of = {pg: gi for gi, g in enumerate(pd.VT_GROUPS) for pg in g[3]}

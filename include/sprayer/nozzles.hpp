@@ -32,6 +32,8 @@ int holder_rows(const Settings &s);
 float row_q3(const Settings &s, int row);
 /// Egy sor-maszk összesített névleges átfolyása.
 float mask_q3(const Settings &s, std::uint8_t mask);
+/// A kombináció megengedett nyomástartománya (a fúvókatípusok – ISO / CP4916 lapka – tartományának metszete).
+void combo_pressure_range(const Settings &s, std::uint8_t mask, float &pmin, float &pmax);
 /// A használható kombinációk, növekvő átfolyás szerint. Visszaadja a darabszámot.
 int usable_combos(const Settings &s, NozzleCombo out[COMBO_COUNT]);
 /// Váltási pont (fúvókahelyenkénti átfolyás, l/perc) a list[i] → list[i+1] között; gap = nincs átfedés.

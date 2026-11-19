@@ -28,6 +28,7 @@ constexpr int CAN_TX_GPIO = 17;
 constexpr int CAN_RX_GPIO = 16;
 // Átfolyásmérő bemenetek (Sensor0 / Sensor1). A Sensor1 bemenet egyelőre nem használt.
 constexpr int FLOW_GPIO = 21;
+constexpr int WORK_GPIO = 40;     ///< WORK1 (optós): munkakapcsoló, zárt = alacsony szint
 constexpr int FLOW2_GPIO = 47;
 constexpr bool FLOW_RISING_EDGE = true;   // az eredeti RC firmware-hez hasonlóan felfutó él
 // Keréksebesség-bemenet: a panelen nincs kijelölve -> egyelőre nincs (ISOBUS sebesség)
@@ -59,6 +60,7 @@ constexpr PinInfo PINMAP[] = {
     {"F2: IN1 / IN2 – GPIO4 / GPIO5", "Tartalék H-híd", "alacsony szinten"},
     {"GPIO13", "Cytron engedélyezés", "a kimenetek engedélyezésekor magas"},
     {"PCA9685 (I2C 0x40), csatorna 2k / 2k+1", "Szelepkimenet k+1 (1–8)", "főelzáró, szakaszok, szélszórók, fúvókasorok – Beállítások / Kimenetek"},
+    {"WORK1 – GPIO40", "Munkakapcsoló", "optós; NO vagy NC (Beállítások → Gép)"},
     {"PCA9685 bővítők (I2C 0x41 / 0x42 / 0x43)", "Szelepkimenet 9–16 / 17–24 / 25–32", "opcionális, Beállítások / Kimenetek / Kimeneti bővítő"},
     {"ADS1115 (I2C 0x48) AIN0–AIN3", "Analóg bemenetek", "nyomásszenzor (0–5 V / 4–20 mA)"},
     {"I2C SDA8 / SCL18", "PCA9685, ADS1115, PCF8574", "400 kHz"},
@@ -78,6 +80,7 @@ constexpr int CAN_TX_GPIO = 10;   // beépített CAN transceiver
 constexpr int CAN_RX_GPIO = 11;
 // Impulzusbemenet ezen a panelen nincs kijelölve (szimulációval tesztelünk): -1 = nem használt
 constexpr int FLOW_GPIO = -1;
+constexpr int WORK_GPIO = -1;     ///< nincs munkakapcsoló-bemenet
 constexpr int WHEEL_GPIO = -1;
 constexpr bool FLOW_RISING_EDGE = false;
 constexpr PinInfo PINMAP[] = {
@@ -95,6 +98,7 @@ constexpr int CAN_RX_GPIO = 18;
 // Optocsatolt digitális bemenetek: DI1..DI8 = GPIO4..GPIO11
 constexpr int DI_GPIO[8] = {4, 5, 6, 7, 8, 9, 10, 11};
 constexpr int FLOW_GPIO = DI_GPIO[0];   // DI1: átfolyásmérő
+constexpr int WORK_GPIO = -1;     ///< nincs munkakapcsoló-bemenet
 constexpr int WHEEL_GPIO = DI_GPIO[1];  // DI2: kerékszenzor
 constexpr bool FLOW_RISING_EDGE = false; // optocsatoló: aktív alacsony
 constexpr PinInfo PINMAP[] = {

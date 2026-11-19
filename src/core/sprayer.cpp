@@ -1,4 +1,5 @@
 #include "sprayer/sprayer.hpp"
+#include "sprayer/hw_map.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -76,6 +77,7 @@ const char *block_reason_label(BlockReason r) {
     case BlockReason::NoSections: return "Nincs bekapcsolt szakasz";
     case BlockReason::SpeedLow: return "Sebesség a küszöb alatt";
     case BlockReason::NoSpeed: return "Nincs sebességjel";
+    case BlockReason::WorkUp: return "Munkakapcsoló: nincs munkában";
     }
     return "";
 }
@@ -105,9 +107,14 @@ AlarmId Alarms::top_unacked_alarm() const {
 // ------------------------------------------------------------------------- nyomás
 float nozzle_q3bar(int i) {
     static const float Q3[] = {0.4f, 0.6f, 0.8f, 1.0f, 1.2f, 1.4f, 1.6f, 2.0f, 2.4f, 3.2f, 4.0f};
-    constexpr int N = static_cast<int>(sizeof(Q3) / sizeof(Q3[0]));
-    return Q3[i < 0 ? 0 : (i >= N ? N - 1 : i)];
+    static_assert(sizeof(Q3) / sizeof(Q3[0]) == NOZZLE_ISO_COUNT, "ISO méretek");
+    if (i < 0) i = 0;
+    if (i < NOZZLE_ISO_COUNT) return Q3[i];
+    const int k = i - NOZZLE_ISO_COUNT;   // TeeJet CP4916 lapka
+    return CP4916_Q3[k < CP4916_COUNT ? k : CP4916_COUNT - 1];
 }
+
+bool nozzle_is_cp(int i) { return i >= NOZZLE_ISO_COUNT; }
 
 float theoretical_pressure(float q, int iso) {
     if (!(q > 0.0f)) return 0.0f;
@@ -115,9 +122,10 @@ float theoretical_pressure(float q, int iso) {
     return 3.0f * r * r;
 }
 
-float theoretical_pressure_q3(float q, float q3) {
+float theoretical_pressure_q3(float q, float q3, float density) {
     if (!(q > 0.0f) || !(q3 > 0.0f)) return 0.0f;
-    const float r = q / q3;
+    // a táblázat vízre szól: sűrűbb folyadéknál ugyanahhoz az átfolyáshoz nagyobb nyomás kell (q ~ √(p/ρ))
+    const float r = q / q3 * std::sqrt(density > 0.1f ? density : 1.0f);
     return 3.0f * r * r;
 }
 
@@ -546,8 +554,22 @@ void Sprayer::tick(const TickInputs &in) {
     const float total_w = S.width_m;
 
     // --- főelzáró (kalibrálás közben álló helyzetben is lehet kijuttatni)
+    // --- munkakapcsoló (mint a vetőgépen): NO = munkában zár, NC = munkában bont; TC / AgOpenGPS automatában csak
+    // akkor feltétel, ha így állították be
+    const bool work_used = S.work_sw > 0 && in.work_input;
+    const bool work_raw = !work_used || (S.work_sw == 1 ? in.work_level : !in.work_level);
+    if (!work_used || work_raw == work_down_) {   // 300 ms pergésszűrés (mint a vetőgépen)
+        if (!work_used) work_down_ = true;
+        work_timer_ = 0.0f;
+    } else if ((work_timer_ += dt) >= 0.3f) {
+        work_down_ = work_raw;
+        work_timer_ = 0.0f;
+    }
+    const bool work_down = work_down_;
+    const bool work_ok = ((tc_auto || aog_auto) && !S.work_sw_tc) ? true : work_down;
     BlockReason block = BlockReason::None;
     if (!master_) block = BlockReason::MasterOff;
+    else if (!work_ok) block = BlockReason::WorkUp;
     else if (on == 0) block = BlockReason::NoSections;
     else if (!cal_running && S.spray_min_speed > 0.0f) {
         if (!sp.valid) block = BlockReason::NoSpeed;
@@ -643,10 +665,12 @@ void Sprayer::tick(const TickInputs &in) {
     const std::uint8_t rows_out = rows > 1 ? static_cast<std::uint8_t>(noz | (noz_overlap_left_ > 0.0f ? noz_prev_ : 0))
                                            : 0;
     const float noz_q3 = rows > 1 ? mask_q3(S, noz) : nozzle_q3bar(S.nozzle_iso);
-    const float p_theory = theoretical_pressure_q3(nozzle_lpm, noz_q3);
-    const float p_target = theoretical_pressure_q3(target_nozzle, noz_q3);
+    const float p_theory = theoretical_pressure_q3(nozzle_lpm, noz_q3, S.liquid_density);
+    const float p_target = theoretical_pressure_q3(target_nozzle, noz_q3, S.liquid_density);
+    float rng_min = S.p_work_min, rng_max = S.p_work_max;
+    combo_pressure_range(S, rows > 1 ? noz : 0x1, rng_min, rng_max);
     noz_range_timer_ = (rows > 1 && main_open && !hold && target_nozzle > 0.0f &&
-                        (p_target < S.p_work_min * 0.97f || p_target > S.p_work_max * 1.03f))
+                        (p_target < rng_min * 0.97f || p_target > rng_max * 1.03f))
                            ? noz_range_timer_ + dt
                            : 0.0f;
     float pressure = p_theory;
@@ -678,7 +702,7 @@ void Sprayer::tick(const TickInputs &in) {
                             : 0.0f;
 
     // --- szélszóró fúvókák
-    std::uint8_t edge = 0, edge_armed = 0;
+    std::uint8_t edge = 0, edge_armed = 0, edge_keep = 0;   // edge_keep: cirkuláció nélküli kimeneti állapot
     const int edge_mode[2] = {S.edge_l_mode, S.edge_r_mode};
     const int edge_sec[2] = {S.edge_l_sec, S.edge_r_sec};
     for (int side = 0; side < 2; ++side) {
@@ -693,6 +717,10 @@ void Sprayer::tick(const TickInputs &in) {
                            (edge_mode[side] == 2 && edge_sec[side] >= 1 && edge_sec[side] <= n &&
                             ((section_manual_ >> (edge_sec[side] - 1)) & 1u));
         if (armed) edge_armed |= static_cast<std::uint8_t>(1u << side);
+        const bool k = (edge_mode[side] == 1 && ((edge_manual_ >> side) & 1u)) ||
+                       (edge_mode[side] == 2 && edge_sec[side] >= 1 && edge_sec[side] <= n &&
+                        ((on >> (edge_sec[side] - 1)) & 1u));
+        if (k) edge_keep |= static_cast<std::uint8_t>(1u << side);
     }
     if (S.light_out <= 0) light_ = false;
 
@@ -735,13 +763,15 @@ void Sprayer::tick(const TickInputs &in) {
 
     // --- kimenetek
     outputs_.main_valve = main_open;
-    outputs_.section_mask = main_open ? on : 0;
+    // cirkuláció nélkül a szakaszok (fúvókasorok, szélszórók) nem zárnak a főelzáróval / főkapcsolóval
+    const bool keep_open = S.circulation == 1;
+    outputs_.section_mask = (main_open || keep_open) ? on : 0;
     outputs_.reg_pwm_pct = reg.pwm_pct;
     outputs_.reg_dir_level = reg.dir_level;
     outputs_.reg_dir_more = reg.dir_more;
     outputs_.reg_active = reg.active;
-    outputs_.edge = edge;
-    outputs_.rows = main_open ? rows_out : 0;
+    outputs_.edge = main_open ? edge : (keep_open ? edge_keep : 0);
+    outputs_.rows = (main_open || keep_open) ? rows_out : 0;
     outputs_.light = light_;
 
     // --- állapot
@@ -788,6 +818,9 @@ void Sprayer::tick(const TickInputs &in) {
     st.edge_on = edge;
     st.edge_armed = edge_armed;
     st.light_on = light_;
+    st.work_used = work_used;
+    st.work_down = work_down;
+    st.work_level = in.work_level;
     st.noz_mask = rows > 1 ? noz : 0x1;
     st.noz_rows_out = outputs_.rows;
     st.noz_auto = S.noz_mode == 0;
@@ -876,6 +909,20 @@ std::string Sprayer::status_json() const {
     append_kv(o, "edge", static_cast<double>(st.edge_on), 0);
     append_kv(o, "edge_armed", static_cast<double>(st.edge_armed), 0);
     append_kv(o, "light", st.light_on);
+    append_kv(o, "work_used", st.work_used);
+    append_kv(o, "work_down", st.work_down);
+    {   // a kimenetek funkciója (diagnosztika: „Főelzáró”, „2B” …)
+        const int outs = st.hw.has_outputs ? st.hw.output_count : board_output_count(settings_, 8);
+        const ValveMap m = map_valves(settings_, outputs_, outs);
+        o += "\"out_labels\":[";
+        for (int k = 0; k < outs; ++k) {
+            if (k) o += ',';
+            o += '"';
+            o += output_label(settings_, m, k);
+            o += '"';
+        }
+        o += "],";
+    }
     append_kv(o, "noz", static_cast<double>(st.noz_mask), 0);
     append_kv(o, "noz_name", combo_name(st.noz_mask));
     append_kv(o, "noz_out", static_cast<double>(st.noz_rows_out), 0);

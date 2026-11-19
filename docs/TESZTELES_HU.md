@@ -87,3 +87,16 @@ szerepel.
 4. Szélszóró: engedélyezve (önálló BE vagy a szakasza kiválasztva) körvonal, szóráskor kitöltött.
 5. Munkalámpa: kimenet megadása után gomb a 2. lapon, a kimenet kapcsol (Diagnosztika).
 6. Kimeneti bővítő 2–3 db (0x42 / 0x43): a Diagnosztikán a 17–32. kimenet; nem válaszoló bővítő → „I/O bővítők: HIBA”.
+
+## 8. v0.5.0 – cirkuláció, munkakapcsoló, CP4916 lapkák, szakaszolás a tartókkal
+1. Gép → Cirkulációs kör = Nincs: főkapcsoló KI / főelzáró zárva mellett a kiválasztott szakaszkimenetek BE
+   maradnak (Diagnosztika); Van: a főelzáróval együtt zárnak.
+2. Főelzáró kép: nyitva (zöld) a kar a csővel párhuzamos, zárva (piros) keresztben.
+3. Munkakapcsoló a WORK1-re: NO beállítással zárt érintkezőnél munkában; nyitott érintkezőnél a főelzáró zár,
+   a főlapon „MUNKAKAPCSOLÓ: NINCS MUNKÁBAN”. NC fordítva. Munkakapcs. → TC = Nem: TC / AgOpenGPS automatában
+   nem feltétel.
+4. Fúvóka (B) = CP4916-47: a FÚVÓKÁK oldalon sötétszürke „CP”, alatta „CP 47”; 1 baron kb. 0,63 l/perc /
+   fúvókahely jön ki az elméleti nyomásra. Lapka nyomás min. / max. csak lapkánál látszik.
+5. Saját gép: Tandem, 2 szakasz, Szakaszolás módja = A tartókkal, főelzáró = 1. kimenet → web Rendszer:
+   2–5. kimenet 1A, 1B, 2A, 2B; A → B váltáskor rövid ideig mindkét sor BE az adott szakaszon.
+

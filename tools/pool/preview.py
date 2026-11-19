@@ -192,8 +192,8 @@ def render_all(pool, outdir: Path):
     ov[("hidden", G.CONT_EDGE_L)] = False
     ov[("hidden", G.CONT_EDGE_R)] = False
     ov[("hidden", G.CONT_DIAG_EXT[0])] = False
-    # fúvókák: quattro 02 sárga / 04 piros / 03 kék / 06 szürke (folyékony műtrágya, nem automata), dolgozik: B
-    isos = [2, 6, 4, 8]
+    # fúvókák: quattro 02 sárga / 04 piros / 03 kék / CP4916-47 lapka (folyékony műtrágya, nem automata), dolgozik: B
+    isos = [2, 6, 4, 11 + 27]
     for i, k in enumerate(isos):
         ov[("hidden", G.CONT_NCHIP[i])] = False
         ov[("fill", G.FL_NCHIP[i])] = G.ISO_COLOUR[k]
@@ -203,6 +203,8 @@ def render_all(pool, outdir: Path):
         ov[G.OP_NU_ISO[i]] = G.STR_ISO[k]
         ov[("hidden", G.CONT_NU_DROP[i])] = i != 1
         ov[("hidden", G.CONT_NU_AUTO[i])] = i == 3
+        ov[("hidden", G.CONT_NCHIP_CP[i])] = i != 3
+        ov[("hidden", G.CONT_NU_CP[i])] = i != 3
     # fúvókadiagram: tandem 02 + 04, 200 l/ha, 0,5 m (a firmware számítása szerint, kerekítve)
     rows = [("A", 4.1, 7.4, 4.1, 7.8), ("B", 8.1, 14.9, 7.8, 13.9), ("A+B", 12.2, 22.3, 13.9, 22.3)]
     for i, (nm, v0, v1, a0, a1) in enumerate(rows):

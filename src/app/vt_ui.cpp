@@ -1,5 +1,6 @@
 #include "vt_ui.hpp"
 
+#include "sprayer/hw_map.hpp"
 #include "sprayer/nozzles.hpp"
 #include "sprayer/vt_ids.hpp"
 
@@ -599,7 +600,9 @@ void VtUi::update_main(const Snapshot &s) {
     for (int r = 0; r < 4; ++r) {
         shown(vt::CONT_NCHIP[r], r < rows);
         if (r >= rows) continue;
-        fill(vt::FL_NCHIP[r], vt::ISO_COLOUR[std::max(0, std::min(10, static_cast<int>(iso[r])))]);
+        const int ki = std::max(0, std::min(sprayer::NOZZLE_ISO_COUNT + sprayer::CP4916_COUNT - 1, static_cast<int>(iso[r])));
+        fill(vt::FL_NCHIP[r], vt::ISO_COLOUR[ki]);
+        shown(vt::CONT_NCHIP_CP[r], sprayer::nozzle_is_cp(ki));
         shown(vt::CONT_NCHIP_ON[r], rows == 1 ? st.main_open : ((st.noz_mask >> r) & 1u) != 0);
     }
     num(vt::BAR_TANK, std::lround(std::min(100.0f, st.tank_pct)));
@@ -615,6 +618,7 @@ void VtUi::update_main(const Snapshot &s) {
     else if (st.block == sprayer::BlockReason::NoSections) msg = vt::STR_MSG_NO_SECTIONS;
     else if (st.block == sprayer::BlockReason::SpeedLow) msg = vt::STR_MSG_SPEED_LOW;
     else if (st.block == sprayer::BlockReason::NoSpeed) msg = vt::STR_MSG_NO_SPEED;
+    else if (st.block == sprayer::BlockReason::WorkUp) msg = vt::STR_MSG_WORK_UP;
     else {
         int warn = -1;
         for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(AlarmId::COUNT); ++i)
@@ -814,13 +818,20 @@ void VtUi::update_visibility(const Snapshot &s) {
     for (const auto &hr : vt::HIDE_ROWS) {
         const std::uint16_t p = hr.param;
         bool show = true;
-        if (p == sprayer::P_noz_iso_b || p == sprayer::P_noz_auto_a || p == sprayer::P_noz_auto_b ||
-            p == sprayer::P_noz_overlap_ms || p == sprayer::P_noz_out_a || p == sprayer::P_noz_out_b)
+        const bool holders = sprayer::holder_sectioning(S);
+        bool any_cp = false;
+        const std::int32_t idx[4] = {S.nozzle_iso, S.noz_iso_b, S.noz_iso_c, S.noz_iso_d};
+        for (int r = 0; r < rows; ++r) any_cp = any_cp || sprayer::nozzle_is_cp(idx[r]);
+        if (p == sprayer::P_noz_out_a || p == sprayer::P_noz_out_b) show = rows > 1 && !holders;
+        else if (p == sprayer::P_noz_out_c || p == sprayer::P_noz_out_d) show = rows > 3 && !holders;
+        else if (p == sprayer::P_noz_iso_b || p == sprayer::P_noz_auto_a || p == sprayer::P_noz_auto_b ||
+                 p == sprayer::P_noz_overlap_ms || p == sprayer::P_section_ctrl)
             show = rows > 1;
         else if (p == sprayer::P_noz_iso_c || p == sprayer::P_noz_iso_d || p == sprayer::P_noz_max ||
-                 p == sprayer::P_noz_auto_c || p == sprayer::P_noz_auto_d || p == sprayer::P_noz_out_c ||
-                 p == sprayer::P_noz_out_d)
+                 p == sprayer::P_noz_auto_c || p == sprayer::P_noz_auto_d)
             show = rows > 3;
+        else if (p == sprayer::P_cp_p_min || p == sprayer::P_cp_p_max) show = any_cp;
+        else if (p == sprayer::P_work_sw_tc) show = S.work_sw > 0;
         else if (p == sprayer::P_edge_l_sec) show = S.edge_l_mode == 2;
         else if (p == sprayer::P_edge_l_out) show = S.edge_l_mode != 0;
         else if (p == sprayer::P_edge_r_sec) show = S.edge_r_mode == 2;
@@ -854,9 +865,10 @@ void VtUi::update_nozzles(const Snapshot &s) {
     for (int r = 0; r < 4; ++r) {
         shown(vt::CONT_NU[r], r < rows);
         if (r >= rows) continue;
-        const int k = std::max(0, std::min(10, static_cast<int>(iso[r])));
+        const int k = std::max(0, std::min(sprayer::NOZZLE_ISO_COUNT + sprayer::CP4916_COUNT - 1, static_cast<int>(iso[r])));
         fill(vt::FL_NU[r], vt::ISO_COLOUR[k]);
         num(vt::OP_NU_ISO[r], vt::STR_ISO[k]);
+        shown(vt::CONT_NU_CP[r], sprayer::nozzle_is_cp(k));
         shown(vt::CONT_NU_DROP[r], rows == 1 ? st.main_open : ((st.noz_mask >> r) & 1u) != 0);
         shown(vt::CONT_NU_AUTO[r], rows > 1 && part[r] != 0);
     }

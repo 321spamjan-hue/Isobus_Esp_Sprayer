@@ -217,6 +217,8 @@ void SprayerApp::update(float dt_s, const HwInputs &hw) {
     in.pressure_valid = hw.pressure_valid;
     in.pressure_v = hw.pressure_v;
     in.hw = hw.hw;
+    in.work_input = hw.work_input;
+    in.work_level = hw.work_level;
     in.tc_connected = tc_ && tc_->connected();
     Snapshot snap;
     {

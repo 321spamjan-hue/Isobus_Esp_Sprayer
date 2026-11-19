@@ -335,7 +335,27 @@ vezérlő hibájától függetlenül működjenek.
 
 ---
 
-# Következő javítások (feljegyzés: 2026-11-13 – még nincs megvalósítva)
+# Következő javítások (feljegyzés: 2026-11-13) – megvalósítva a v0.5.0-ban (2026-11-19)
+
+Állapot: M1, M2, M3, M4, M6 kész (PC-s tesztek és ISOBUS szimuláció zöld), terepi teszt hátra. M5 (a saját
+gép, tandem, 2 szakasz) = M6 beállítása: Gép → Fúvókatartó = Tandem, Szakaszok száma = 2, Szakaszolás módja =
+A tartókkal → kimenetek: főelzáró (Kimenetek oldal), utána sorban 1A, 1B, 2A, 2B (Diagnosztika / web).
+
+**Megvalósítás röviden**
+- **M1:** Gép → *Cirkulációs kör* = Van / Nincs. Nincs: a szakaszok, fúvókasorok és szélszórók a főelzáró és
+  a főkapcsoló állásától függetlenül a saját kiválasztásuk szerint állnak.
+- **M2:** a főelzáró képén a kar nyitva a csővel párhuzamos, zárva keresztben (színek maradtak).
+- **M3:** Gép → *Munkakapcsoló* = Nincs / NO / NC (WORK1, GPIO40, 300 ms pergésszűrés) és *Munkakapcs. → TC*.
+  Munkán kívül a főelzáró zárva, főlap üzenet: „MUNKAKAPCSOLÓ: NINCS MUNKÁBAN”; AgOpenGPS munkakapcsoló-bit =
+  főkapcsoló ÉS munkakapcsoló; web Rendszer: állapot.
+- **M4:** a fúvókaválasztó listában az ISO méretek után a 81 TeeJet CP4916 lapka (CP4916-008 … -250, a gyári
+  táblázat 3 bar oszlopa, √p szerint); a régi beállítások indexe változatlan. Lapka nyomás min. / max. (alap
+  0,5–4 bar) – a kombinációk tartománya a típusok metszete; *Folyadék sűrűsége* (Nyomás oldal) az elméleti
+  nyomásban és a fúvókaváltásban. A rajzokon a lapka sötétszürke „CP” felirattal, méret „CP 47”.
+- **M6:** Gép → *Szakaszolás módja* = Szakaszszelepekkel / A tartókkal. Tartókkal: kimenet = szakasz ÉS sor,
+  automatikus kiosztás a főelzáró / szélszóró / lámpa után (csak teljes szakasz), átfedéses váltás; web
+  Rendszer: kimenetenként a funkció neve („Főelzáró”, „2B”, „3. szakasz”, „Lámpa”).
+
 
 | # | Pont | Értékelés |
 |---|---|---|

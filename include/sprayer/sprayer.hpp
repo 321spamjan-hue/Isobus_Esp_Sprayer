@@ -42,7 +42,9 @@ float nozzle_q3bar(int iso_index);
 /// Elméleti nyomás (bar) a fúvókánkénti átfolyásból: q = q3 × √(p / 3)  →  p = 3 × (q / q3)².
 float theoretical_pressure(float lpm_per_nozzle, int iso_index);
 /// Ugyanez tetszőleges névleges átfolyással (több fúvókás tartó: a bekapcsolt fúvókák összege).
-float theoretical_pressure_q3(float lpm_per_nozzle, float q3);
+float theoretical_pressure_q3(float lpm_per_nozzle, float q3, float density = 1.0f);
+/// A fúvókaválasztó index TeeJet CP4916 lapka (nem ISO laposszóró).
+bool nozzle_is_cp(int index);
 /// Szenzorfeszültség → nyomás (bar), a beállított jelleggörbével és nullpont-korrekcióval.
 float sensor_pressure(const Settings &s, float volts);
 
@@ -190,6 +192,8 @@ struct TickInputs {
     float pressure_v = 0.0f;       ///< nyomásszenzor feszültsége (V)
     AogInput aog;
     HwStatus hw;
+    bool work_input = false;    ///< a panelnek van munkakapcsoló-bemenete (RCv1.7: WORK1)
+    bool work_level = false;    ///< a bemenet nyers szintje (true = zárt / aktív optó)
 };
 
 struct Outputs {
@@ -204,7 +208,7 @@ struct Outputs {
     bool light = false;                 ///< munkalámpa
 };
 
-enum class BlockReason : std::uint8_t { None, MasterOff, NoSections, SpeedLow, NoSpeed };
+enum class BlockReason : std::uint8_t { None, MasterOff, NoSections, SpeedLow, NoSpeed, WorkUp };
 const char *block_reason_label(BlockReason r);
 
 enum class RateSource : std::uint8_t { Preset, TaskController };
@@ -255,6 +259,9 @@ struct Status {
     float pressure_v = 0.0f;
     // munkalámpa, szélszóró „élesítve” (engedélyezve, de nem feltétlenül szór)
     bool light_on = false;
+    bool work_used = false;             ///< munkakapcsoló beállítva
+    bool work_down = true;              ///< munkahelyzet (gép lent / munkakapcsoló aktív)
+    bool work_level = false;            ///< a bemenet nyers szintje (diagnosztika)
     std::uint8_t edge_armed = 0;        ///< bit0 bal, bit1 jobb: a szélszóró be van kapcsolva / szakaszhoz kötve
     // több fúvókás tartó
     std::uint8_t noz_mask = 0;          ///< a választott kombináció (bit0 A … bit3 D)
@@ -408,6 +415,8 @@ private:
 
     std::uint8_t edge_manual_ = 0;
     bool light_ = false;
+    bool work_down_ = true;
+    float work_timer_ = 0.0f;
     NozzleSelector noz_sel_;
     std::uint8_t noz_manual_ = 0x1;
     std::uint8_t noz_prev_ = 0;         ///< átfedéshez: az előző kombináció

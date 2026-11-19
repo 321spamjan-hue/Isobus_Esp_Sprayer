@@ -14,9 +14,32 @@ static_assert(offsetof(Settings, comb15) - offsetof(Settings, comb1) == 14 * siz
 
 int holder_rows(const Settings &s) { return s.holder_type == 2 ? 4 : (s.holder_type == 1 ? 2 : 1); }
 
+static int row_index(const Settings &s, int row) {
+    const std::int32_t idx[4] = {s.nozzle_iso, s.noz_iso_b, s.noz_iso_c, s.noz_iso_d};
+    return idx[row < 0 ? 0 : (row > 3 ? 3 : row)];
+}
+
 float row_q3(const Settings &s, int row) {
-    const std::int32_t iso[4] = {s.nozzle_iso, s.noz_iso_b, s.noz_iso_c, s.noz_iso_d};
-    return nozzle_q3bar(iso[row < 0 ? 0 : (row > 3 ? 3 : row)]);
+    return nozzle_q3bar(row_index(s, row));
+}
+
+
+void combo_pressure_range(const Settings &s, std::uint8_t mask, float &pmin, float &pmax) {
+    // a kombináció tartománya a benne lévő fúvókatípusok tartományának metszete (ISO laposszóró / CP4916 lapka)
+    pmin = 0.0f;
+    pmax = 1e9f;
+    for (int r = 0; r < 4; ++r) {
+        if (!((mask >> r) & 1u)) continue;
+        const bool cp = nozzle_is_cp(row_index(s, r));
+        pmin = std::max(pmin, cp ? s.cp_p_min : s.p_work_min);
+        pmax = std::min(pmax, cp ? s.cp_p_max : s.p_work_max);
+    }
+    if (mask == 0) {
+        pmin = s.p_work_min;
+        pmax = s.p_work_max;
+    }
+    pmin = std::max(0.1f, pmin);
+    pmax = std::max(pmin + 0.1f, pmax);
 }
 
 float mask_q3(const Settings &s, std::uint8_t mask) {
@@ -38,7 +61,7 @@ int usable_combos(const Settings &s, NozzleCombo out[COMBO_COUNT]) {
     const std::int32_t *enabled = &s.comb1;
     const std::uint8_t auto_rows = static_cast<std::uint8_t>((s.noz_auto_a ? 1u : 0u) | (s.noz_auto_b ? 2u : 0u) |
                                                              (s.noz_auto_c ? 4u : 0u) | (s.noz_auto_d ? 8u : 0u));
-    const float pmin = std::max(0.1f, s.p_work_min), pmax = std::max(pmin + 0.1f, s.p_work_max);
+    const float dens = std::sqrt(s.liquid_density > 0.1f ? s.liquid_density : 1.0f);
     int n = 0;
     for (int i = 0; i < COMBO_COUNT; ++i) {
         const std::uint8_t m = COMBO_MASKS[i];
@@ -50,8 +73,10 @@ int usable_combos(const Settings &s, NozzleCombo out[COMBO_COUNT]) {
         c.mask = m;
         c.number = static_cast<std::uint8_t>(i + 1);
         c.q3 = mask_q3(s, m);
-        c.q_min = c.q3 * std::sqrt(pmin / 3.0f);
-        c.q_max = c.q3 * std::sqrt(pmax / 3.0f);
+        float pmin, pmax;
+        combo_pressure_range(s, m, pmin, pmax);
+        c.q_min = c.q3 * std::sqrt(pmin / 3.0f) / dens;   // a táblázat vízre szól (q ~ 1/√ρ)
+        c.q_max = c.q3 * std::sqrt(pmax / 3.0f) / dens;
         out[n++] = c;
     }
     std::stable_sort(out, out + n, [](const NozzleCombo &a, const NozzleCombo &b) {

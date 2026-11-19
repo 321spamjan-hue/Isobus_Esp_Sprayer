@@ -412,8 +412,13 @@ function fillInputs(except){
   for(let i=1;i<=16;i++){show('sec_w'+i,i<=n);show('sec_x'+i,i<=n)}
   // gépfüggő mezők: ugyanaz, mint a VT-n (ami a gépen nincs, nem látszik)
   const rows=[1,2,4][Math.round(CFG.holder_type||0)]||1;
-  for(const k of ['noz_iso_b','noz_auto_a','noz_auto_b','noz_mode','droplet','noz_overlap_ms','noz_out_a','noz_out_b'])show(k,rows>1);
-  for(const k of ['noz_iso_c','noz_iso_d','noz_auto_c','noz_auto_d','noz_max','noz_out_c','noz_out_d'])show(k,rows>3);
+  const holders=rows>1&&Math.round(CFG.section_ctrl||0)===1;
+  for(const k of ['noz_iso_b','noz_auto_a','noz_auto_b','noz_mode','droplet','noz_overlap_ms','section_ctrl'])show(k,rows>1);
+  for(const k of ['noz_iso_c','noz_iso_d','noz_auto_c','noz_auto_d','noz_max'])show(k,rows>3);
+  show('noz_out_a',rows>1&&!holders);show('noz_out_b',rows>1&&!holders);show('noz_out_c',rows>3&&!holders);show('noz_out_d',rows>3&&!holders);
+  const nidx=[CFG.nozzle_iso,CFG.noz_iso_b,CFG.noz_iso_c,CFG.noz_iso_d].slice(0,rows).map(v=>Math.round(v||0));
+  const anyCp=nidx.some(v=>v>=11);show('cp_p_min',anyCp);show('cp_p_max',anyCp);
+  show('work_sw_tc',Math.round(CFG.work_sw||0)>0);
   const COMB=[1,2,4,8,3,7,15,14,6,10,12,5,9,11,13];
   for(let i=1;i<=15;i++)show('comb'+i,rows>1&&(COMB[i-1]>>rows)===0);
   const eL=Math.round(CFG.edge_l_mode||0),eR=Math.round(CFG.edge_r_mode||0);
@@ -528,11 +533,12 @@ function render(){
       ['Irány (DIR)',(st.dir_more?'több':'kevesebb')+` · szint: ${st.dir_level?'H':'L'}`],['Szabályzó állapot',esc(st.reg_state)],
       ['Becsült szelephelyzet',fmt(st.reg_pos)+' %'],['Eltérés',fmt(st.reg_err,1)+' %'],['Szimulált valós átfolyás',fmt(st.sim_flow,2)+' l/min']]);
     const H=st.hw||{},io=(S.hw||{}).io||{};
-    const ob=[];for(let k=0;k<8;k++){const u=(H.used>>k)&1,o=(H.valves>>k)&1;let lab='';if(io.main===k)lab='F';
-      ob.push(`<span class="badge ${o?'ok':''}" style="${u?'':'opacity:.35'}">${k+1}${lab?' '+lab:''}</span>`)}
+    const ob=[],labs=st.out_labels||[];for(let k=0;k<(io.outs||8);k++){const u=(H.used>>>k)&1,o=(H.valves>>>k)&1;const lab=labs[k]||'';
+      ob.push(`<span class="badge ${o?'ok':''}" style="${u?'':'opacity:.35'}" title="${esc(lab)}">${k+1}${lab?' · '+esc(lab):''}</span>`)}
     const ain=(H.ain||[]).map((v,k)=>((H.ain_ok>>k)&1)?fmt(v,2)+' V':'–').join(' · ');
     $('ioInfo').innerHTML=H.has?kv([['Kimenetek engedélyezve',yes(H.en)],['I/O bővítők (I2C)',H.io_ok?'<span class="badge ok">rendben</span>':'<span class="badge bad">HIBA</span>'],
       ['Szelepkimenetek (PCA9685)',`<span class="badges">${ob.join('')}</span>`],['Szakaszok a kimeneteken',fmt(io.secs)],
+      ['Munkakapcsoló',st.work_used?(st.work_down?'<span class="badge ok">munkában</span>':'<span class="badge warn">nincs munkában</span>'):'nincs beállítva'],
       ['H-híd IN1 / IN2',`${fmt(H.in1,1)} % / ${fmt(H.in2,1)} %`+(H.drv?' · <span class="badge ok">EN</span>':'')],
       ['Átfolyásmérő',`${fmt(st.flow_hz,1)} Hz · ${fmt(H.flow_total)} imp`],['Kerékszenzor',`${fmt(st.wheel_hz,1)} Hz · ${fmt(H.wheel_total)} imp`],
       ['Analóg bemenetek AIN0–3',ain],['Nyomás mért / elméleti',`${st.p_measured?fmt(st.pressure,2):'–'} / ${fmt(st.p_theory,2)} bar`],

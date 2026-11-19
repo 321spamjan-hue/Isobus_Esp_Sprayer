@@ -17,6 +17,7 @@
 #include "isobus/hardware_integration/twai_plugin.hpp"
 #include "isobus/isobus/can_stack_logger.hpp"
 
+#include "driver/gpio.h"
 #include "driver/twai.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -98,6 +99,15 @@ extern "C" void app_main() {
     }
 
     // --- impulzusbemenetek
+    if (board::WORK_GPIO >= 0) {   // munkakapcsoló: optó / érintkező GND-re húz, belső felhúzás
+        gpio_config_t wc{};
+        wc.pin_bit_mask = 1ULL << board::WORK_GPIO;
+        wc.mode = GPIO_MODE_INPUT;
+        wc.pull_up_en = GPIO_PULLUP_ENABLE;
+        wc.pull_down_en = GPIO_PULLDOWN_DISABLE;
+        wc.intr_type = GPIO_INTR_DISABLE;
+        if (gpio_config(&wc) != ESP_OK) web::log("ERROR", "Munkakapcsoló bemenet (GPIO%d) hiba", board::WORK_GPIO);
+    }
     if (!flow_in.begin(board::FLOW_GPIO, board::FLOW_MIN_PERIOD_US, board::FLOW_RISING_EDGE))
         web::log("ERROR", "Átfolyásmérő bemenet (GPIO%d) hiba", board::FLOW_GPIO);
     if (!wheel_in.begin(board::WHEEL_GPIO, board::WHEEL_MIN_PERIOD_US)) web::log("ERROR", "DI2 (kerék) hiba");
@@ -149,6 +159,8 @@ extern "C" void app_main() {
             }
             hw.pressure_valid = board_io.ain(s_now.press_ch, hw.pressure_v);
             const hw::IoDiag io = board_io.diag();
+            hw.work_input = board::WORK_GPIO >= 0;
+            hw.work_level = board::WORK_GPIO >= 0 && gpio_get_level(static_cast<gpio_num_t>(board::WORK_GPIO)) == 0;
             hw.hw.has_outputs = io.has_outputs;
             hw.hw.outputs_enabled = io.outputs_enabled;
             hw.hw.io_ok = io.i2c_ok && io.pca_found && io.ext_ok;
@@ -173,7 +185,8 @@ extern "C" void app_main() {
                 // kézi (sárga) a ténylegesen permetező szakaszokkal
                 sprayer::aog::PaintState paint;
                 paint.enabled = s_now.aog_paint != 0;
-                paint.work = st_now.master;   // a főkapcsoló, nem a főelzáró (lásd PaintState::work)
+                // a főkapcsoló (és a munkakapcsoló, ha van), nem a főelzáró (lásd PaintState::work)
+                paint.work = st_now.master && st_now.work_down;
                 paint.mode = st_now.aog_section_auto ? 0 : 1;
                 paint.sections = st_now.section_count;
                 paint.on_mask = st_now.section_on;

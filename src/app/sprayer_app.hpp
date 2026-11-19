@@ -47,6 +47,8 @@ struct HwInputs {
     sprayer::AogInput aog;
     sprayer::IsobusSpeedValue aog_speed;
     sprayer::HwStatus hw;
+    bool work_input = false;     ///< van munkakapcsoló-bemenet
+    bool work_level = false;     ///< zárt érintkező / aktív optó
 };
 
 struct IsobusDiag {
