@@ -58,6 +58,12 @@ A PCA9685 16 csatornája 8 kimenetet ad; minden kimenet egy H-híd (két csatorn
 * **Kétvezetékes (irányváltós)** szelep: nyitva = első csatorna magas, zárva = második magas (folyamatos
   zárási polaritás, mint az eredeti firmware-ben).
 * **Egyvezetékes** szelep: nyitva = első csatorna magas, zárva = nincs táp.
+* **Háromvezetékes** szelep (állandó táp + vezérlőjel): a szelep + és − szála közvetlenül a tápra, saját
+  biztosítékkal (a motor árama nem a panelen megy). A vezérlőszál a kimenet **1. lábára** (OUT1), a 2. láb
+  szabadon marad. Nyitva = +12 V, zárva = GND – a H-híd mindkét állapotban hajt, a jel nem lebeg.
+  Ha a szelep fordítva működik: **Szelepirány megfordítása**. Letiltott kimeneteknél / áramtalan panelnél a
+  H-híd nagy impedanciás, a vezérlőszál lebeg; ha ilyenkor biztosan zárnia kell, kb. 10 kΩ a vezérlőszál és
+  a zárójel (általában −) közé.
 * **Szelepirány megfordítása:** a két csatorna szerepe felcserélődik.
 
 Kiosztás (Beállítások → Kimenetek): a **főelzáró** a megadott kimenetre kerül (alapból a 8.), a

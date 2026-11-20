@@ -931,7 +931,7 @@ VT_OPTION_SHORT = {
     "io_ext": ("Nincs (8)", "1 db (16)", "2 db (24)", "3 db (32)"),
     "holder_type": ("Egyes", "Tandem", "Quattro"),
     "noz_mode": ("Automata", "Kézi"),
-    "valve_wiring": ("Kétvezetékes", "Egyvezetékes"),
+    "valve_wiring": ("Kétvezetékes", "Egyvezetékes", "Háromvezetékes"),
     "edge_l_mode": ("Nincs", "Önálló", "Szakasszal"),
     "edge_r_mode": ("Nincs", "Önálló", "Szakasszal"),
     "sec_src": ("TC", "AgOpenGPS"),

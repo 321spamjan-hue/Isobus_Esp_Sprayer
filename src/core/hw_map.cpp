@@ -94,8 +94,9 @@ std::string output_label(const Settings &s, const ValveMap &m, int k) {
 
 void valve_channel_levels(const Settings &s, bool on, bool &first_high, bool &second_high) {
     bool drive = false, other = false;
-    if (s.valve_wiring == 0) {
+    if (s.valve_wiring != 1) {
         // kétvezetékes: nyit = drive H / other L, zár = drive L / other H
+        // háromvezetékes: ugyanez – a vezérlőszál az 1. lábon nyitva +12 V, zárva GND (a H-híd mindig hajt, nem lebeg)
         drive = on;
         other = !on;
     } else {

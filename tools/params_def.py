@@ -369,8 +369,11 @@ add("main_out", "outputs", "Főelzáró kimenete", "Főelzáró kimenet", "enum"
     help="Melyik szelepkimenetre kötött a főelzáró. A szakaszok sorban a többi kimenetet kapják "
          "(1. szakasz = első szabad kimenet). 'Szabályzó egyben főelzáró' esetén lehet 'Nincs'.")
 add("valve_wiring", "outputs", "Szakaszszelepek bekötése", "Szelep bekötés", "enum", 0, vt_page="outputs",
-    options=("Kétvezetékes (irányváltós nyit/zár)", "Egyvezetékes (csak nyitáskor táp)"),
-    help="Kétvezetékes: a H-híd zárásnál fordított polaritást ad. Egyvezetékes: nyitva = táp, zárva = nincs táp.")
+    options=("Kétvezetékes (irányváltós nyit/zár)", "Egyvezetékes (csak nyitáskor táp)",
+             "Háromvezetékes (állandó táp + vezérlőjel)"),
+    help="Kétvezetékes: a H-híd zárásnál fordított polaritást ad. Egyvezetékes: nyitva = táp, zárva = nincs táp. "
+         "Háromvezetékes: a szelep + és − szála közvetlenül a tápra (saját biztosítékkal), a vezérlőszál a kimenet "
+         "1. lábára: nyitva = +12 V, zárva = GND (mindig határozott jel). Fordított működésnél: szelepirány megfordítása.")
 add("main_mode", "outputs", "Főelzáró működése", "Főelzáró működés", "enum", 0,
     options=("Polaritásváltós (nyit / zár)", "Csak kivezérlés (táp = nyitva)"), vt_page="outputs",
     help="Polaritásváltós: zárásnál fordított polaritást kap. Csak kivezérlés: nyitva táp, zárva nincs táp. "

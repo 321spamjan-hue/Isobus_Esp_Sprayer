@@ -5,8 +5,8 @@
 namespace vt {
 constexpr std::uint32_t DESIGN_MASK_PX = 480;
 constexpr std::uint32_t DESIGN_SOFTKEY_PX = 80;
-constexpr std::uint32_t POOL_SIZE = 241237;
-constexpr const char *POOL_VERSION = "SP07DE1"; // a VT ez alapján cache-el
+constexpr std::uint32_t POOL_SIZE = 241270;
+constexpr const char *POOL_VERSION = "SP8C84F"; // a VT ez alapján cache-el
 constexpr std::uint16_t VT_INPUT_BASE = 9000;
 constexpr int BOOM_X0 = 6, BOOM_W = 468, SEC_Y = 306, SEC_H = 28, DROP_Y = 338;
 constexpr int NOZ_X0 = 72, NOZ_Y0 = 136, NOZ_W = 396, NOZ_ROW_H = 20, NOZ_VMAX = 40;
@@ -677,13 +677,13 @@ constexpr std::uint16_t OUT_FLOW2 = 12118;
 constexpr std::uint16_t OUT_FCAL_PULSES = 12119;
 constexpr std::uint16_t OUT_FCAL_L = 12127;
 constexpr std::uint16_t OUT_FCAL_PPL = 12130;
-constexpr std::uint16_t OUT_AOG_SECBITS = 12505;
-constexpr std::uint16_t OUT_AOG_SPEED = 12508;
-constexpr std::uint16_t OUT_DIAG_SECBITS = 12522;
-constexpr std::uint16_t OUT_DIAG_PWM = 12525;
-constexpr std::uint16_t OUT_DIAG_POS = 12529;
-constexpr std::uint16_t OUT_DIAG_FLOWHZ = 12532;
-constexpr std::uint16_t OUT_DIAG_WHEELHZ = 12535;
+constexpr std::uint16_t OUT_AOG_SECBITS = 12506;
+constexpr std::uint16_t OUT_AOG_SPEED = 12509;
+constexpr std::uint16_t OUT_DIAG_SECBITS = 12523;
+constexpr std::uint16_t OUT_DIAG_PWM = 12526;
+constexpr std::uint16_t OUT_DIAG_POS = 12530;
+constexpr std::uint16_t OUT_DIAG_FLOWHZ = 12533;
+constexpr std::uint16_t OUT_DIAG_WHEELHZ = 12536;
 constexpr std::uint16_t RECT_SEC1 = 14012;
 constexpr std::uint16_t RECT_SEC2 = 14013;
 constexpr std::uint16_t RECT_SEC3 = 14014;

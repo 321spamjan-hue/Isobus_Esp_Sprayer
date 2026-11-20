@@ -540,6 +540,15 @@ TEST(hw_map_valve_levels) {
     CHECK(!a && !b);
     valve_channel_levels(s, true, a, b);
     CHECK(a && !b);
+    // háromvezetékes: a vezérlőláb zárva is határozott (GND), nem lebeg
+    s.valve_wiring = 2;
+    valve_channel_levels(s, true, a, b);
+    CHECK(a && !b);
+    valve_channel_levels(s, false, a, b);
+    CHECK(!a && b);
+    s.valve_invert = 1;
+    valve_channel_levels(s, true, a, b);
+    CHECK(!a && b);
 }
 
 TEST(hw_map_regulator_drive) {
