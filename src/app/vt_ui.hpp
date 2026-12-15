@@ -29,6 +29,10 @@ public:
     void update(const Snapshot &snap);
 
     unsigned sent() const { return sent_; }
+    /// gombesemények száma (diagnosztika): lenyomás, „még nyomva”, elengedés / megszakítás
+    unsigned key_pressed() const { return key_ev_[0]; }
+    unsigned key_held() const { return key_ev_[1]; }
+    unsigned key_released() const { return key_ev_[2]; }
     unsigned failed() const { return failed_; }
     std::size_t cache_entries() const { return cache_.size(); }
     const char *page_name() const;
@@ -112,8 +116,14 @@ private:
     struct HeldKey {
         std::uint16_t key;
         int cmd, dir;
+        bool aux;              ///< AUX-N bemenet (nem softkey)
+        std::int64_t start_ms;
         std::int64_t last_ms;
     };
+    std::atomic<unsigned> key_ev_[3] = {};
+    /// a terminál (softkey) / az AUX eszköz küld-e ismételt „még nyomva” üzenetet – csak akkor figyeljük a
+    /// kimaradását; ha nem küld, a gomb az elengedés üzenetig él (a modul max. mozgásideje így is korlátoz)
+    std::atomic<bool> held_seen_vt_{false}, held_seen_aux_{false};
     std::vector<HeldKey> held_;                 ///< nyomva tartott hidraulikagombok (mx_ alatt)
     int slot_cmd_[8] = {-1, -1, -1, -1, -1, -1, -1, -1};   ///< a Hidraulika softkey-k jelentése (aktuális lap)
     int slot_dir_[8] = {};

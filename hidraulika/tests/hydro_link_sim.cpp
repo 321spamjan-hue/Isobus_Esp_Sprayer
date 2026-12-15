@@ -227,9 +227,12 @@ int main() {
             std::lock_guard<std::mutex> g(m.lock);
             CHECK(m.ctl.outputs() == 0);
         }
-        // AUX-N: emelés le (nyomva), a terminál 1 s-ig nem jelez → magától elenged
-        ui.on_softkey(static_cast<std::uint16_t>(vt::HYD_KEY_BASE + hydro::LIFT * 2 + 1), 1);
-        run(m, ctrl, 300, &ui);
+        // AUX-N: emelés le (nyomva); az eszköz ismétli a „nyomva” állapotot, majd elhallgat → 1 s után elenged
+        const auto aux_down = static_cast<std::uint16_t>(vt::HYD_KEY_BASE + hydro::LIFT * 2 + 1);
+        ui.on_softkey(aux_down, 1);
+        run(m, ctrl, 200, &ui);
+        ui.on_softkey(aux_down, 2);
+        run(m, ctrl, 100, &ui);
         {
             std::lock_guard<std::mutex> g(m.lock);
             CHECK(m.ctl.outputs() == 0x02);
@@ -239,12 +242,38 @@ int main() {
             std::lock_guard<std::mutex> g(m.lock);
             CHECK(m.ctl.outputs() == 0);
         }
+        CHECK(ui.key_pressed() >= 2 && ui.key_held() >= 4);
         // lapozás: a 2. lapon a szabad funkció (Markerkar) és a billentés
         ui.on_softkey(vt::K_HPAGE, 0);
         ui.update(snap());
         CHECK(has(vt::OP_K_HPAGE, vt::KPIC_HYDRO_PAGE_2_2));
         CHECK(has(vt::OP_K_HY[0], vt::KPIC_HYDRO_FOLD_OUTER_OPEN));
         CHECK(has(vt::OP_K_HY[2], vt::KPIC_HYDRO_AUX1_A));
+    }
+
+    // ---------------------------------------------------------------- terminál „még nyomva” üzenet nélkül
+    {
+        app::Shared shared;
+        auto scr = std::make_unique<app::VirtualScreen>(vt::DM_MAIN);
+        app::VirtualScreen *screen = scr.get();
+        app::VtUi ui(shared, std::move(scr));
+        ui.set_hydro(&ctrl);
+        screen->touch();
+        ui.on_softkey(vt::K_HYD, 0);
+        ui.update(app::Snapshot{});
+        ui.on_softkey(vt::K_HY[2], 1);   // emelés fel: csak lenyomás, utána semmi az elengedésig
+        run(m, ctrl, 2500, &ui);
+        screen->touch();
+        {
+            std::lock_guard<std::mutex> g(m.lock);
+            CHECK(m.ctl.outputs() == 0x01);   // nem engedett el magától
+        }
+        ui.on_softkey(vt::K_HY[2], 0);
+        run(m, ctrl, 80, &ui);
+        {
+            std::lock_guard<std::mutex> g(m.lock);
+            CHECK(m.ctl.outputs() == 0);
+        }
     }
 
     isobus::CANHardwareInterface::stop();

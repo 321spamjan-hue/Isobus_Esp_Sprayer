@@ -64,6 +64,7 @@ struct IsobusDiag {
     bool tc_connected = false;
     unsigned ddop_uploads = 0;
     unsigned vt_cmd_sent = 0, vt_cmd_failed = 0;
+    unsigned vt_key_pressed = 0, vt_key_held = 0, vt_key_released = 0;
     std::string page = "-";
 };
 

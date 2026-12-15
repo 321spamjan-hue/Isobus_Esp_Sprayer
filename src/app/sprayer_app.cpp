@@ -294,6 +294,9 @@ IsobusDiag SprayerApp::diag() const {
     if (ui_) {
         d.vt_cmd_sent = ui_->sent();
         d.vt_cmd_failed = ui_->failed();
+        d.vt_key_pressed = ui_->key_pressed();
+        d.vt_key_held = ui_->key_held();
+        d.vt_key_released = ui_->key_released();
         d.page = ui_->page_name();
     }
     if (tc_) {

@@ -546,7 +546,7 @@ function render(){
       ['VT felismerve',yes(iso.vt_found)],['VT kapcsolat / pool',yes(iso.vt_connected)],
       ['VT méret',iso.vt_connected?`${iso.vt_w}×${iso.vt_h} px, softkey ${iso.sk_w}×${iso.sk_h}`:'–'],
       ['VT verzió / gombok',iso.vt_connected?`VT${iso.vt_version} · ${iso.phys_keys} fizikai, ${iso.virt_keys} virtuális`:'–'],
-      ['VT oldal',esc(iso.page)],['VT parancsok',`${fmt(iso.vt_sent)} küldve, ${fmt(iso.vt_failed)} sikertelen`],
+      ['VT oldal',esc(iso.page)],['VT gombesemények',iso.keys?`${fmt(iso.keys[0])} lenyomás, ${fmt(iso.keys[1])} „még nyomva”, ${fmt(iso.keys[2])} elengedés`:'–'],['VT parancsok',`${fmt(iso.vt_sent)} küldve, ${fmt(iso.vt_failed)} sikertelen`],
       ['TC felismerve',yes(iso.tc_found)],['TC kapcsolat',yes(iso.tc_connected)],['DDOP feltöltések',fmt(iso.ddop_uploads)]]);
     const bits=[];for(let i=0;i<st.sections;i++)bits.push(`<span class="badge ${(st.out_sections>>i)&1?'ok':''}">${i+1}</span>`);
     $('outInfo').innerHTML=kv([['Főelzáró',st.main_valve?'<span class="badge ok">kijuttatás</span>':'<span class="badge">visszakeringetés</span>'],

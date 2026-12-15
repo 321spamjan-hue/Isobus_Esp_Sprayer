@@ -26,11 +26,12 @@ std::string isobus_diag_json(const IsobusDiag &d) {
     std::snprintf(buf, sizeof(buf),
                   "{\"claimed\":%s,\"address\":%d,\"vt_found\":%s,\"vt_connected\":%s,\"vt_w\":%u,\"vt_h\":%u,"
                   "\"sk_w\":%u,\"sk_h\":%u,\"phys_keys\":%u,\"virt_keys\":%u,\"vt_version\":%d,\"tc_found\":%s,"
-                  "\"tc_connected\":%s,\"ddop_uploads\":%u,\"vt_sent\":%u,\"vt_failed\":%u,\"page\":\"%s\"}",
+                  "\"tc_connected\":%s,\"ddop_uploads\":%u,\"vt_sent\":%u,\"vt_failed\":%u,\"page\":\"%s\","
+                  "\"keys\":[%u,%u,%u]}",
                   b(d.address_claimed), d.address, b(d.vt_found), b(d.vt_connected), d.vt_width, d.vt_height,
                   d.vt_softkey_w, d.vt_softkey_h, d.vt_phys_keys, d.vt_virt_keys, d.vt_version, b(d.tc_found),
                   b(d.tc_connected), d.ddop_uploads, d.vt_cmd_sent, d.vt_cmd_failed,
-                  sprayer::json_escape(d.page.c_str()).c_str());
+                  sprayer::json_escape(d.page.c_str()).c_str(), d.vt_key_pressed, d.vt_key_held, d.vt_key_released);
     return buf;
 }
 

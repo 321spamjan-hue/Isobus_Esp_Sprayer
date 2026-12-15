@@ -202,6 +202,7 @@ void VtUi::on_softkey(std::uint16_t id, std::uint8_t activation) {
     std::lock_guard<std::mutex> g(shared_.lock);
     sprayer::Sprayer &c = shared_.core;
     last_key_ms_ = now_ms();
+    ++key_ev_[pressed ? 0 : (held ? 1 : 2)];
     const auto &S = c.settings();
     const int rows = sprayer::holder_rows(S);
 
@@ -1037,10 +1038,12 @@ bool VtUi::hydro_key(std::uint16_t id, bool pressed, bool held, bool released) {
     if (cmd < 0) return false;
     HydroLink *h = hydro_.load();
     const std::int64_t t = now_ms();
+    const bool aux = id >= vt::HYD_KEY_BASE;
+    if (held) (aux ? held_seen_aux_ : held_seen_vt_) = true;
     auto it = std::find_if(held_.begin(), held_.end(), [id](const HeldKey &k) { return k.key == id; });
     if (pressed || held) {
         if (it == held_.end()) {
-            held_.push_back({id, cmd, dir, t});
+            held_.push_back({id, cmd, dir, aux, t, t});
         } else {
             it->last_ms = t;
             cmd = it->cmd;   // lenyomáskori jelentés (lapozás / beállítás-változás közben se váltson)
@@ -1064,8 +1067,10 @@ void VtUi::hydro_tick() {
     const std::int64_t t = now_ms();
     const bool conn = sink_->connected();
     for (auto it = held_.begin(); it != held_.end();) {
-        if (!conn || t - it->last_ms > 1000) {
-            if (h) h->release(it->cmd, it->dir);   // a terminál nem jelzi tovább a nyomva tartást
+        const bool watch = it->aux ? held_seen_aux_.load() : held_seen_vt_.load();
+        if (!conn || (watch && t - it->last_ms > 1000) || t - it->start_ms > 120000) {
+            // kapcsolat megszakadt / a terminál már nem jelzi a nyomva tartást / 2 percnél hosszabb nyomás
+            if (h) h->release(it->cmd, it->dir);
             it = held_.erase(it);
             continue;
         }
