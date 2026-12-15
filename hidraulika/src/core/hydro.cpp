@@ -50,6 +50,11 @@ void Controller::hold(int cmd, int dir, std::uint32_t now_ms) {
     h.on = true;
 }
 
+void Controller::release(int cmd, int dir) {
+    if (cmd < 0 || cmd >= CMD_COUNT) return;
+    hold_[cmd][dir ? 1 : 0].on = false;
+}
+
 void Controller::hold_test(int out, std::uint32_t now_ms) {
     if (out < 1 || out > MAX_OUTPUTS) return;
     Hold &h = test_[out - 1];

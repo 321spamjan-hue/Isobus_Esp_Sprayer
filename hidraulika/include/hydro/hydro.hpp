@@ -121,6 +121,8 @@ public:
 
     /// nyomva tartott parancs (cmd: Func vagy FOLD_ALL, dir 0/1); HOLD_TIMEOUT_MS-on belül ismételni kell
     void hold(int cmd, int dir, std::uint32_t now_ms);
+    /// a gomb felengedése: azonnal megáll (nem várja ki a HOLD_TIMEOUT_MS-ot)
+    void release(int cmd, int dir);
     /// szerviz: egy kimenet (1..16) próbája nyomva tartással; csak ha egy funkció sem mozog
     void hold_test(int out, std::uint32_t now_ms);
     /// mindent leállít; újra mozogni csak az összes gomb felengedése után lehet

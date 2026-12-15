@@ -108,6 +108,21 @@ ApiResult handle_api(Shared &shared, SprayerApp *isobus, const std::string &meth
             return error("Ismeretlen esemény: " + kind);
         return ok("{\"ok\":true}");
     }
+    if (method == "GET" && path == "/api/hydro") return ok(isobus ? isobus->hydro_json() : std::string("{\"link\":false}"));
+    if (method == "POST" && path == "/api/hydro/hold") {
+        if (!isobus) return error("Nincs ISOBUS");
+        std::string key;
+        double d = 0, r = 0;
+        if (!sprayer::json_get_string(body.c_str(), "c", key)) return error("Hiányzó 'c'");
+        sprayer::json_get_number(body.c_str(), "d", d);
+        sprayer::json_get_number(body.c_str(), "r", r);
+        if (!isobus->hydro_hold(key, d > 0.5 ? 1 : 0, r > 0.5)) return error("Ismeretlen funkció: " + key);
+        return ok("{\"ok\":true}");
+    }
+    if (method == "POST" && path == "/api/hydro/stop") {
+        if (isobus) isobus->hydro_stop();
+        return ok("{\"ok\":true}");
+    }
     if (method == "POST" && path == "/api/cmd") {
         std::string cmd, err;
         if (!sprayer::json_get_string(body.c_str(), "cmd", cmd)) return error("Hiányzó 'cmd'");

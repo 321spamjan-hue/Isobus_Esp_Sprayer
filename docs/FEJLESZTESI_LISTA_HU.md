@@ -328,8 +328,11 @@ vezérlő hibájától függetlenül működjenek.
   AUX-listája rögzített, ezért a kiosztáskor az összes lehetséges hidraulikafunkció látszik.
 - **Biztonság:** nyomva tartás (300 ms-on belül ismételt parancs), STOP-retesz, hibahatár végállással,
   **őrrelé** a tekercsek közös tápjában (a TCA9554 lefagyáskor megtartaná az állapotot), feladat-őrkutya.
-- **Következik:** 2. lépés – ISOBUS-kapcsolat a permetezővezérlővel (saját cím, gyártói üzenetek, életjel,
-  parancs / állapot / funkciólista); 3. lépés – VT Hidraulika oldal + AUX-N az RCv1.7-en.
+- **2. lépés kész (modul v0.2.0, permetező v0.6.0):** saját ISOBUS-cím (Machine Control), Proprietary B
+  üzenetek (PGN 0xFF5B parancs / életjel 100 ms, 0xFF5A állapot 100 ms + funkciólista kérésre), azonnali
+  felengedés, link-vesztésnél elengedés; a permetező weboldalán Hidraulika fül. Virtuális CAN-es szimuláció
+  (hydro_link_sim) a CI-ben.
+- **Következik:** 3. lépés – VT Hidraulika oldal + AUX-N az RCv1.7-en.
 - **Nyitott:** a GPIO47 (őrrelé életjel) hozzáférhetősége a panel tüskesorán; relébővítő típusa (most:
   TCA9554 / PCA9554, 0x21).
 

@@ -10,7 +10,7 @@ keretvezérlés és az automata vonórúd (kiegészítő panellel).
 | Lépés | Tartalom | Állapot |
 |---|---|---|
 | 1. | Modul firmware: séma beállítás a weben, kezelés nyomva tartással, végállások, reteszelések, őrrelé, relépróba | **kész (v0.1.0)** |
-| 2. | Kommunikáció a permetezővezérlővel az ISOBUS-on (életjel, parancsok, állapot, funkciólista) | következik |
+| 2. | Kommunikáció a permetezővezérlővel az ISOBUS-on (életjel, parancsok, állapot, funkciólista); a permetezővezérlő webes felületén **Hidraulika** fül | **kész (v0.2.0, permetező v0.6.0)** |
 | 3. | Permetezővezérlő: VT Hidraulika oldal + AUX-N funkciók | következik |
 | később | Automata keretvezérlés, automata vonórúd, modulfrissítés a permetezővezérlőn át | terv |
 
@@ -71,11 +71,28 @@ végálláskapcsolója kell); egyszerre csak egy funkció mozoghat (alapból be)
 **Közös nyomásszelep:** ha a gépen van (pl. nyomás alá helyező / leválasztó szelep), minden mozgásnál
 bekapcsol.
 
+## Kapcsolat a permetezővezérlővel (ISOBUS)
+
+* A modul saját ISOBUS-címet foglal (NAME: mezőgazdasági, permetező, *Machine Control*; a permetezővezérlővel
+  azonos gyártókód – így ismerik fel egymást). A címet a Diagnosztika oldal mutatja.
+* Gyártói üzenetek (Proprietary B): a vezérlő 100 ms-onként küldi a nyomva tartott parancsokat (ez egyben
+  életjel), a modul 100 ms-onként az állapotát (mozgás, végállások, tiltások, hibák), és kérésre / beállítás-
+  változáskor a **funkciólistát** (mi van beállítva, nevek). A vezérlő ebből rajzolja a kezelőgombokat.
+* **Biztonság:** a gomb felengedése azonnal megy (a következő keretben); ha a vezérlő elhallgat, a modul a
+  nyomva tartott parancsait 300 ms-on belül elengedi, 1 s után „nem válaszol”. A STOP mindkét felületről működik.
+* A permetezővezérlő webes felületén megjelenik a **Hidraulika** fül, amint a modul a buszon van: ugyanazok a
+  nyomva tartós gombok, végállások, állapot. (A VT-oldal és az AUX-N a 3. lépésben.)
+
+**Próba (asztalon):** terminál + permetezővezérlő + modul egy buszon. A modul Diagnosztikáján: ISOBUS cím
+van, *Permetezővezérlő: kapcsolódva*; a permetezővezérlő weboldalán a Hidraulika fülön a modulon beállított
+funkciók látszanak; egy gombot nyomva a modul reléje behúz, felengedve azonnal elenged; a modul Wi-Fi-jét
+vagy tápját bontva a vezérlőn „nem válaszol”.
+
 ## Bekötés
 
 | Jel | Csatlakozó | Megjegyzés |
 |---|---|---|
-| ISOBUS (CAN) | CAN H / L (GPIO17 / 18) | 250 kbit/s; az 1. lépésben csak hallgat (sebesség) |
+| ISOBUS (CAN) | CAN H / L (GPIO17 / 18) | 250 kbit/s, ugyanaz a busz, mint a permetezővezérlőé (lezárás: csak a busz két végén) |
 | Végálláskapcsolók | DI1 … DI8 | optós bemenet, 5–36 V; NO vagy NC (Beállítás) |
 | Hidraulikaszelepek | Relé 1 … 8 | a kiosztás a Beállítás oldalon |
 | további szelepek | Relé 9 … 16 | TCA9554 / PCA9554 relépanel az I2C buszon, **0x21** cím (opcionális) |

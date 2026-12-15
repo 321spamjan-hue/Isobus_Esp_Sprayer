@@ -202,7 +202,7 @@ function post(url,body){return fetch(url,{method:"POST",body,headers:{"Content-T
 function holdBtn(label,body,cls){
   const b=el("button",{class:"hold"+(cls?" "+cls:"")},label);
   const start=e=>{e.preventDefault();if(b.disabled||holds.has(b))return;try{b.setPointerCapture(e.pointerId)}catch(_){}b.classList.add("act");const send=()=>post("/api/hold",body).catch(()=>{});send();holds.set(b,setInterval(send,100))};
-  const end=()=>{const t=holds.get(b);if(t){clearInterval(t);holds.delete(b)}b.classList.remove("act")};
+  const end=()=>{const t=holds.get(b);if(t){clearInterval(t);holds.delete(b);if(body.startsWith("c="))post("/api/hold",body+"&r=1").catch(()=>{})}b.classList.remove("act")};
   b.addEventListener("pointerdown",start);["pointerup","pointercancel","lostpointercapture","pointerleave"].forEach(n=>b.addEventListener(n,end));
   b.addEventListener("contextmenu",e=>e.preventDefault());
   return b;
@@ -310,7 +310,7 @@ function renderDiag(){
   for(let i=1;i<=h.nout;i++){const on=(sys.io.written>>(i-1))&1;$("#rt"+i).classList.toggle("on",!!on);$("#rs"+i).textContent=on?"behúzva":"elengedve"}
   const row=(a,b)=>el("tr",{},el("td",{},a),el("td",{},b));
   $("#dBus").replaceChildren(row("Relépanel (0x20)",sys.io.relay?"rendben":"NEM VÁLASZOL"),row("Relébővítő (0x21)",cfg.ext==="1"||h.nout>8?(sys.io.ext?"rendben":"NEM VÁLASZOL"):"nincs bekapcsolva"),row("I2C hibák",sys.io.i2c_err),
-    row("CAN",sys.can.started?sys.can.state:"nem indult"),row("CAN üzenetek",sys.can.frames+" (sebesség: "+sys.can.speed_frames+")"),row("Sebesség forrása",h.speed_ok?sys.can.src+" – "+h.speed.toFixed(1)+" km/h":"nincs (1 s-on belül nem jött sebességüzenet)"),row("Őrrelé életjel",h.guard?"aktív (mozgás)":"áll"));
+    row("CAN",sys.can.started?sys.can.state:"nem indult"),row("ISOBUS cím",sys.can.addr>=0?"0x"+sys.can.addr.toString(16).toUpperCase():"nincs (címfoglalás folyik / nincs busz)"),row("Permetezővezérlő",sys.can.ctrl?"kapcsolódva ("+sys.can.cmds+" parancs)":"nem látható"),row("Sebesség",h.speed_ok?h.speed.toFixed(1)+" km/h (ISOBUS)":"nincs (1 s-on belül nem jött sebességüzenet)"),row("Őrrelé életjel",h.guard?"aktív (mozgás)":"áll"));
 }
 $("#svc").onchange=()=>{diagSig="";if(S)renderDiag()};
 

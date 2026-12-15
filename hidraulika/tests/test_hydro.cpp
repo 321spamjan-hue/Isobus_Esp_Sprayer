@@ -1,5 +1,6 @@
 // A hidraulikamodul vezérlőmagjának unit tesztjei (PC-n futnak, hardver nélkül).
 #include "hydro/hydro.hpp"
+#include "hydro/link.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -404,6 +405,150 @@ TEST(status_json_lists_functions) {
     CHECK(j.find("\"n\":\"Bal belső tag\"") != std::string::npos);
     CHECK(j.find("\"fold\":{\"n\":4,\"c\":true,\"stage\":1") != std::string::npos);
     CHECK(j.front() == '{' && j.back() == '}');
+}
+
+// ------------------------------------------------------------------ kapcsolat (link)
+TEST(release_stops_immediately) {
+    Sim s(lift_cfg());
+    s.run(100, {{LIFT, 0}});
+    CHECK(s.c.outputs() == bit(1));
+    s.c.release(LIFT, 0);
+    s.now += 10;
+    s.c.tick(s.now, s.in);
+    CHECK(s.c.outputs() == 0);
+}
+
+TEST(link_command_roundtrip) {
+    link::Command c;
+    c.stop = true;
+    c.want_funclist = true;
+    c.seq = 77;
+    c.hold_mask = (1u << (LIFT * 2 + 1)) | (1u << (FOLD_ALL * 2));
+    const link::Frame f = link::encode_command(c);
+    link::Command d;
+    CHECK(link::decode_command(f.data(), 8, d));
+    CHECK(d.stop && d.want_funclist && d.seq == 77 && d.hold_mask == c.hold_mask);
+    link::Frame bad = f;
+    bad[0] = 0x00;
+    CHECK(!link::decode_command(bad.data(), 8, d));
+    CHECK(!link::decode_command(f.data(), 7, d));
+}
+
+TEST(link_client_periods_release_and_stop) {
+    link::Client cl;
+    link::Frame f;
+    link::Command c;
+    std::uint32_t t = 5000;
+    CHECK(cl.poll_command(t, f));          // első életjel
+    CHECK(!cl.poll_command(t + 500, f));   // modul nélkül 1 s-onként
+    CHECK(cl.poll_command(t + 1000, f));
+    t += 1000;
+    cl.hold(LIFT, 0, t + 10);
+    CHECK(cl.poll_command(t + 10, f));     // változás: azonnal
+    link::decode_command(f.data(), 8, c);
+    CHECK(c.hold_mask == 1u << (LIFT * 2));
+    CHECK(!cl.poll_command(t + 50, f));
+    CHECK(cl.poll_command(t + 110, f));    // nyomva: 100 ms-onként
+    cl.release(LIFT, 0);
+    CHECK(cl.poll_command(t + 120, f));    // felengedés: azonnal, bit nélkül
+    link::decode_command(f.data(), 8, c);
+    CHECK(c.hold_mask == 0);
+    // nyomva tartás frissítés nélkül: 300 ms után kiesik
+    cl.hold(TILT, 1, t + 200);
+    cl.poll_command(t + 200, f);
+    CHECK(cl.poll_command(t + 600, f));
+    link::decode_command(f.data(), 8, c);
+    CHECK(c.hold_mask == 0);
+    // STOP: néhány kereten át, nyomott parancs nélkül
+    cl.hold(LIFT, 1, t + 700);
+    cl.stop(t + 700);
+    CHECK(cl.poll_command(t + 700, f));
+    link::decode_command(f.data(), 8, c);
+    CHECK(c.stop && c.hold_mask == 0);
+    CHECK(cl.poll_command(t + 800, f));
+    link::decode_command(f.data(), 8, c);
+    CHECK(c.stop);
+    CHECK(cl.poll_command(t + 1900, f));
+    link::decode_command(f.data(), 8, c);
+    CHECK(!c.stop);
+}
+
+TEST(link_state_and_funclist_to_client) {
+    Config cfg = fold4_cfg();
+    cfg.f[LIFT].ctrl = static_cast<std::uint8_t>(Ctrl::Selector);
+    cfg.f[LIFT].out[0] = 9;
+    cfg.ext_relays = 1;
+    cfg.f[LIFT].end_in[0] = 1;
+    cfg.f[AUX1].ctrl = static_cast<std::uint8_t>(Ctrl::Selector);
+    cfg.f[AUX1].out[0] = 10;
+    std::snprintf(cfg.f[AUX1].name, sizeof(cfg.f[AUX1].name), "Habjelző kar");
+    CHECK(validate(cfg).empty());
+    Sim s(cfg);
+    s.in.di_raw = 0x01;   // keret fent
+    s.run(200, {{FOLD_ALL, 0}});
+    const link::ModuleState ms = link::state_of(s.c, true, true, true, 42);
+    link::Client cl;
+    std::uint32_t t = 100;
+    for (const auto &f : link::encode_state(ms, 1)) cl.on_frame(f.data(), 8, t);
+    CHECK(cl.connected(t));
+    CHECK(!cl.funclist_complete());
+    link::Frame cmd;
+    CHECK(cl.poll_command(t, cmd));
+    link::Command c;
+    link::decode_command(cmd.data(), 8, c);
+    CHECK(c.want_funclist);   // kapcsolódva, de nincs funkciólista
+    for (const auto &f : link::encode_funclist(cfg, 42)) cl.on_frame(f.data(), 8, t);
+    CHECK(cl.funclist_complete());
+    CHECK(cl.state().moving[FOLD1] == 0 && cl.state().moving[FOLD2] == 0 && cl.state().moving[FOLD3] == -1);
+    CHECK(cl.state().fold_stage == 1);
+    CHECK((cl.state().ends & 1u) == 1u);   // emelés fent
+    CHECK(cl.state().block[FOLD3] == Block::None);
+    CHECK(func_name(cl.config(), FOLD3) == "Bal külső tag");
+    CHECK(func_name(cl.config(), AUX1) == "Habjelző kar");
+    CHECK(func_configured(cl.config(), LIFT) && !func_configured(cl.config(), TILT));
+    const std::string j = cl.json(t);
+    CHECK(j.find("\"link\":true") != std::string::npos);
+    CHECK(j.find("\"n\":\"Habjelző kar\"") != std::string::npos);
+    // a modulon változott a beállítás: a lista újra kell
+    link::ModuleState ms2 = ms;
+    ms2.cfg_ver = 43;
+    for (const auto &f : link::encode_state(ms2, 2)) cl.on_frame(f.data(), 8, t + 50);
+    CHECK(!cl.funclist_complete());
+    // csend: a kapcsolat megszakad
+    CHECK(!cl.connected(t + 2000));
+    CHECK(cl.json(t + 2000).find("\"link\":false") != std::string::npos);
+}
+
+TEST(link_command_applier_hold_release_stop) {
+    Sim s(lift_cfg());
+    link::CommandApplier ap;
+    link::Command c;
+    c.hold_mask = 1u << (LIFT * 2);
+    for (int i = 0; i < 3; ++i) {
+        s.now += 100;
+        ap.apply(s.c, c, s.now);
+        s.c.tick(s.now, s.in);
+    }
+    CHECK(s.c.outputs() == bit(1));
+    c.hold_mask = 0;   // felengedés a vezérlőn: a következő keretben azonnal
+    s.now += 20;
+    ap.apply(s.c, c, s.now);
+    s.c.tick(s.now, s.in);
+    CHECK(s.c.outputs() == 0);
+    c.hold_mask = 1u << (LIFT * 2 + 1);
+    s.now += 100;
+    ap.apply(s.c, c, s.now);
+    s.c.tick(s.now, s.in);
+    CHECK(s.c.outputs() == bit(2));
+    ap.link_lost(s.c);
+    s.now += 10;
+    s.c.tick(s.now, s.in);
+    CHECK(s.c.outputs() == 0);
+    c.stop = true;
+    s.now += 100;
+    ap.apply(s.c, c, s.now);
+    s.c.tick(s.now, s.in);
+    CHECK(s.c.stopped());
 }
 
 int main() {

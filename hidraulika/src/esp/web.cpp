@@ -2,7 +2,6 @@
 
 #include "app.hpp"
 #include "board.hpp"
-#include "can_bus.hpp"
 #include "io.hpp"
 #include "storage.hpp"
 
@@ -115,19 +114,19 @@ esp_err_t api_status(httpd_req_t *req) {
         hyd = s.ctl.status_json(s.in);
     }
     const io::Diag io = io::diag();
-    const can_bus::Diag can = can_bus::diag();
+    const app::BusDiag can = app::bus_diag();
     char buf[700];
     std::snprintf(buf, sizeof(buf),
                   ",\"sys\":{\"fw\":\"%s\",\"board\":\"%s\",\"ssid\":\"%s\",\"up\":%lu,\"heap\":%lu,"
                   "\"io\":{\"i2c\":%s,\"relay\":%s,\"ext\":%s,\"i2c_err\":%lu,\"written\":%u},"
-                  "\"can\":{\"started\":%s,\"state\":\"%s\",\"frames\":%lu,\"speed_frames\":%lu,\"src\":\"%s\"},"
+                  "\"can\":{\"started\":%s,\"state\":\"%s\",\"addr\":%d,\"ctrl\":%s,\"cmds\":%u},"
                   "\"log\":%u}}",
                   HYDRO_FW_VERSION, board::NAME, ssid, static_cast<unsigned long>(app::now_ms() / 1000),
                   static_cast<unsigned long>(esp_get_free_heap_size()), io.i2c_ok ? "true" : "false",
                   io.relay_ok ? "true" : "false", io.ext_ok ? "true" : "false",
                   static_cast<unsigned long>(io.i2c_errors), static_cast<unsigned>(io.written),
-                  can.started ? "true" : "false", can.state, static_cast<unsigned long>(can.frames),
-                  static_cast<unsigned long>(can.speed_frames), can.speed_src, static_cast<unsigned>(count));
+                  can.started ? "true" : "false", can.state, can.address, can.controller ? "true" : "false",
+                  can.commands, static_cast<unsigned>(count));
     return send(req, "{\"hyd\":" + hyd + buf);
 }
 
@@ -156,6 +155,7 @@ esp_err_t api_hold(httpd_req_t *req) {
     if (!read_body(req, body, 200)) return send_error(req, "Hibás kérés");
     const std::string c = form_value(body, "c"), t = form_value(body, "t");
     const int dir = form_value(body, "d") == "1" ? 1 : 0;
+    const bool rel = form_value(body, "r") == "1";   // felengedés: azonnal megáll
     auto &s = app::shared();
     std::lock_guard<std::mutex> g(s.lock);
     const std::uint32_t now = app::now_ms();
@@ -166,7 +166,8 @@ esp_err_t api_hold(httpd_req_t *req) {
         for (int i = 0; i < hydro::CMD_COUNT; ++i)
             if (c == hydro::func_key(i)) cmd = i;
         if (cmd < 0) return send_error(req, "Ismeretlen funkció");
-        s.ctl.hold(cmd, dir, now);
+        if (rel) s.ctl.release(cmd, dir);
+        else s.ctl.hold(cmd, dir, now);
     }
     return send(req, "{\"ok\":true}");
 }

@@ -71,6 +71,7 @@ class VtUi;
 class TcLink;
 class AuxN;
 class VirtualScreen;
+class HydroLink;
 
 class SprayerApp {
 public:
@@ -91,6 +92,11 @@ public:
                          std::function<bool(const std::vector<std::uint8_t> &)> save);
     std::string aux_json() const;
 
+    /// Hidraulikamodul (ISOBUS): állapot JSON, nyomva tartás (100 ms-onként ismételni), felengedés, STOP
+    std::string hydro_json() const;
+    bool hydro_hold(const std::string &key, int dir, bool release);
+    void hydro_stop();
+
     /// Virtuális terminál (Windows-program): a képernyő állapota JSON-ban és a kezelői események.
     std::string virtual_vt_json() const;
     /// kind: "key" | "button" | "num" | "aux"; act: 0 elengedve, 1 lenyomva, 2 tartva, 3 megszakítva
@@ -109,6 +115,7 @@ private:
     VirtualScreen *vscreen_ = nullptr;
     std::unique_ptr<AuxN> aux_;
     std::unique_ptr<TcLink> tc_;
+    std::unique_ptr<HydroLink> hydro_;
     std::unique_ptr<isobus::SpeedMessagesInterface> speed_;
     std::unique_ptr<isobus::NMEA2000MessageInterface> nmea_;
     float ui_timer_ = 0.0f;

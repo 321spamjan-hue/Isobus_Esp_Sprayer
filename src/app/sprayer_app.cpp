@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "aux_n.hpp"
+#include "hydro_link.hpp"
 #include "pool_scaler.hpp"
 #include "vt_sink.hpp"
 #include "tc_link.hpp"
@@ -103,6 +104,23 @@ void SprayerApp::set_aux_storage(std::function<std::vector<std::uint8_t>()> load
 
 std::string SprayerApp::aux_json() const { return aux_->json(); }
 
+std::string SprayerApp::hydro_json() const { return hydro_ ? hydro_->json() : std::string("{\"link\":false}"); }
+
+bool SprayerApp::hydro_hold(const std::string &key, int dir, bool release) {
+    if (!hydro_) return false;
+    for (int c = 0; c < hydro::CMD_COUNT; ++c) {
+        if (key != hydro::func_key(c)) continue;
+        if (release) hydro_->release(c, dir);
+        else hydro_->hold(c, dir);
+        return true;
+    }
+    return false;
+}
+
+void SprayerApp::hydro_stop() {
+    if (hydro_) hydro_->stop();
+}
+
 std::string SprayerApp::virtual_vt_json() const {
     if (!vscreen_) return "{}";
     vscreen_->touch();   // a virtuális képernyő csak akkor él (és foglal RAM-ot), ha valaki nézi
@@ -171,6 +189,7 @@ bool SprayerApp::start(std::uint8_t can_channel, const std::uint8_t *pool, std::
     vt_->initialize(true);
 
     tc_ = std::make_unique<TcLink>(shared_, tc_partner_, ecu_);
+    hydro_ = std::make_unique<HydroLink>(ecu_, SPRAYER_MANUFACTURER_CODE);
 
     // sebesség: csak figyelünk (nem küldünk sebességüzenetet)
     speed_ = std::make_unique<isobus::SpeedMessagesInterface>(nullptr);
@@ -236,6 +255,7 @@ void SprayerApp::update(float dt_s, const HwInputs &hw) {
     }
     if (!started_) return;
     if (tc_) tc_->update(snap);
+    if (hydro_) hydro_->update(isobus::SystemTiming::get_timestamp_ms());
     ui_timer_ += dt_s;
     if (ui_timer_ >= 0.2f) {
         ui_timer_ = 0.0f;
