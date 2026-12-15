@@ -7,12 +7,16 @@
 
 #include <atomic>
 #include <cstdint>
+#include <map>
+#include <string>
 #include <memory>
 #include <mutex>
 #include <utility>
 #include <vector>
 
 namespace app {
+
+class HydroLink;
 
 /// A valódi ISOBUS terminál mint kimenet.
 std::unique_ptr<VtSink> make_real_vt_sink(std::shared_ptr<isobus::VirtualTerminalClient> client);
@@ -39,8 +43,14 @@ public:
     /// a VT esemény-diszpécsereire feliratkozik (valódi terminálnál)
     void attach(isobus::VirtualTerminalClient &client);
 
+    /// hidraulikamodul (ISOBUS): a Hidraulika oldal és az AUX-N hidraulikafunkciók ezen keresztül
+    void set_hydro(HydroLink *h) { hydro_ = h; }
+    /// a nyomva tartott hidraulikagombok frissítése (≤ 100 ms-onként hívandó); ha a terminál 1 s-ig nem
+    /// jelez „nyomva” állapotot, a gomb elenged
+    void hydro_tick();
+
 private:
-    enum class Page : std::uint8_t { Main, Sections, Info, Menu, Settings, Alarm, Group, Tank, Nozzles, NozDiag };
+    enum class Page : std::uint8_t { Main, Sections, Info, Menu, Settings, Alarm, Group, Tank, Nozzles, NozDiag, Hydro };
 
     void go(Page page, std::uint16_t mask = 0);
 
@@ -67,6 +77,10 @@ private:
     void update_tank(const Snapshot &s);
     void update_nozzles(const Snapshot &s);
     void update_visibility(const Snapshot &s);
+    void update_hydro();
+    void text(std::uint16_t id, const std::string &utf8, std::size_t max_chars);
+    /// hidraulikagomb: true, ha a kód hidraulikafunkció volt (lenyomás / tartás / elengedés kezelve)
+    bool hydro_key(std::uint16_t id, bool pressed, bool held, bool released);
     void open_page(int page_index);
     void open_group(int group_index);
 
@@ -92,6 +106,21 @@ private:
     std::atomic<std::uint8_t> page_before_alarm_{static_cast<std::uint8_t>(Page::Main)};
     std::atomic<std::uint16_t> mask_before_alarm_{0};
     std::atomic<bool> alarm_shown_{false};
+
+    // hidraulika
+    std::atomic<HydroLink *> hydro_{nullptr};
+    struct HeldKey {
+        std::uint16_t key;
+        int cmd, dir;
+        std::int64_t last_ms;
+    };
+    std::vector<HeldKey> held_;                 ///< nyomva tartott hidraulikagombok (mx_ alatt)
+    int slot_cmd_[8] = {-1, -1, -1, -1, -1, -1, -1, -1};   ///< a Hidraulika softkey-k jelentése (aktuális lap)
+    int slot_dir_[8] = {};
+    std::atomic<int> hpage_{0};
+    int hpages_ = 1;
+    bool hydro_seen_ = false;
+    std::map<std::uint16_t, std::string> str_cache_;   ///< elküldött szövegek (változó szövegű kimenetek)
 };
 
 } // namespace app

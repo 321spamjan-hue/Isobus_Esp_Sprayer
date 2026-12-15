@@ -4,6 +4,9 @@
 #include "hydro/link.hpp"
 #include "hydro_link.hpp"
 #include "module_link.hpp"
+#include "sprayer/vt_ids.hpp"
+#include "vt_sink.hpp"
+#include "vt_ui.hpp"
 
 #include "isobus/hardware_integration/can_hardware_interface.hpp"
 #include "isobus/hardware_integration/virtual_can_plugin.hpp"
@@ -41,8 +44,9 @@ struct Module {
 std::uint32_t now() { return isobus::SystemTiming::get_timestamp_ms(); }
 
 /// mindkét oldal ciklusa dt ms-onként, összesen ms ideig
-void run(Module &m, app::HydroLink &ctrl, std::uint32_t ms) {
+void run(Module &m, app::HydroLink &ctrl, std::uint32_t ms, app::VtUi *ui = nullptr) {
     for (std::uint32_t t = 0; t < ms; t += 10) {
+        if (ui) ui->hydro_tick();
         std::this_thread::sleep_for(10ms);
         const std::uint32_t n = now();
         hydro::link::ModuleState st;
@@ -172,6 +176,76 @@ int main() {
     run(m, ctrl, 1500);
     j = ctrl.json();
     CHECK(json_has(j, "\"k\":\"tilt\",\"n\":\"Keretbillentés\",\"d\":[\"Balra\",\"Jobbra\"],\"c\":true"));
+
+    // ---------------------------------------------------------------- VT: Hidraulika oldal + AUX-N
+    {
+        app::Shared shared;
+        auto scr = std::make_unique<app::VirtualScreen>(vt::DM_MAIN);
+        app::VirtualScreen *screen = scr.get();
+        app::VtUi ui(shared, std::move(scr));
+        ui.set_hydro(&ctrl);
+        auto snap = [&shared] {
+            app::Snapshot s;
+            std::lock_guard<std::mutex> g(shared.lock);
+            s.st = shared.core.status();
+            s.set = shared.core.settings();
+            s.per = shared.core.persistent();
+            s.out = shared.core.outputs();
+            return s;
+        };
+        auto has = [screen](std::uint16_t id, unsigned v) {
+            const std::string j = screen->json(vt::POOL_VERSION);
+            return j.find("\"" + std::to_string(id) + "\":" + std::to_string(v)) != std::string::npos;
+        };
+        screen->touch();
+        ui.update(snap());
+        CHECK(has(vt::OP_K_HYD, vt::KPIC_HYDRO_HYD));   // a főlap 3. lapján megjelent a Hidraulika gomb
+        ui.on_softkey(vt::K_HYD, 0);
+        ui.update(snap());
+        CHECK(std::string(ui.page_name()) == "Hidraulika");
+        // sorrend: nyitás (mind), emelés, billentés, nyitószelepek, …, szabad funkció
+        CHECK(has(vt::OP_K_HY[0], vt::KPIC_HYDRO_FOLD_ALL_OPEN));
+        CHECK(has(vt::OP_K_HY[1], vt::KPIC_HYDRO_FOLD_ALL_CLOSE));
+        CHECK(has(vt::OP_K_HY[2], vt::KPIC_HYDRO_LIFT_UP));
+        CHECK(has(vt::OP_K_HY[4], vt::KPIC_HYDRO_TILT_LEFT));
+        CHECK(has(vt::OP_K_HY[6], vt::KPIC_HYDRO_FOLD_INNER_OPEN));   // 2 szelepes: belső tagok
+        CHECK(has(vt::OP_K_HPAGE, vt::KPIC_HYDRO_PAGE_1_2));
+        // emelés fel a softkey-jel: lenyomás, „nyomva” 200 ms-onként, elengedés
+        ui.on_softkey(vt::K_HY[2], 1);
+        for (int i = 0; i < 4; ++i) {
+            run(m, ctrl, 200, &ui);
+            ui.on_softkey(vt::K_HY[2], 2);
+        }
+        {
+            std::lock_guard<std::mutex> g(m.lock);
+            CHECK(m.ctl.outputs() == 0x01);
+        }
+        ui.update(snap());
+        ui.on_softkey(vt::K_HY[2], 0);
+        run(m, ctrl, 80, &ui);
+        {
+            std::lock_guard<std::mutex> g(m.lock);
+            CHECK(m.ctl.outputs() == 0);
+        }
+        // AUX-N: emelés le (nyomva), a terminál 1 s-ig nem jelez → magától elenged
+        ui.on_softkey(static_cast<std::uint16_t>(vt::HYD_KEY_BASE + hydro::LIFT * 2 + 1), 1);
+        run(m, ctrl, 300, &ui);
+        {
+            std::lock_guard<std::mutex> g(m.lock);
+            CHECK(m.ctl.outputs() == 0x02);
+        }
+        run(m, ctrl, 1200, &ui);
+        {
+            std::lock_guard<std::mutex> g(m.lock);
+            CHECK(m.ctl.outputs() == 0);
+        }
+        // lapozás: a 2. lapon a szabad funkció (Markerkar) és a billentés
+        ui.on_softkey(vt::K_HPAGE, 0);
+        ui.update(snap());
+        CHECK(has(vt::OP_K_HPAGE, vt::KPIC_HYDRO_PAGE_2_2));
+        CHECK(has(vt::OP_K_HY[0], vt::KPIC_HYDRO_FOLD_OUTER_OPEN));
+        CHECK(has(vt::OP_K_HY[2], vt::KPIC_HYDRO_AUX1_A));
+    }
 
     isobus::CANHardwareInterface::stop();
     std::printf("%s hydro_link_sim\n", failures ? "[HIBA]" : "[ OK ]");

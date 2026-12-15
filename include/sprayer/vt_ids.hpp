@@ -5,8 +5,8 @@
 namespace vt {
 constexpr std::uint32_t DESIGN_MASK_PX = 480;
 constexpr std::uint32_t DESIGN_SOFTKEY_PX = 80;
-constexpr std::uint32_t POOL_SIZE = 241270;
-constexpr const char *POOL_VERSION = "SP8C84F"; // a VT ez alapján cache-el
+constexpr std::uint32_t POOL_SIZE = 300092;
+constexpr const char *POOL_VERSION = "SPF551D"; // a VT ez alapján cache-el
 constexpr std::uint16_t VT_INPUT_BASE = 9000;
 constexpr int BOOM_X0 = 6, BOOM_W = 468, SEC_Y = 306, SEC_H = 28, DROP_Y = 338;
 constexpr int NOZ_X0 = 72, NOZ_Y0 = 136, NOZ_W = 396, NOZ_ROW_H = 20, NOZ_VMAX = 40;
@@ -35,6 +35,7 @@ constexpr std::uint16_t DM_TANK = 1060;
 constexpr std::uint16_t DM_NOZZLES = 1061;
 constexpr std::uint16_t DM_NOZDIAG = 1062;
 constexpr std::uint16_t DM_DIAG = 1080;
+constexpr std::uint16_t DM_HYDRO = 1090;
 constexpr std::uint16_t DM_GR_MACHINE = 1091;
 constexpr std::uint16_t DM_GR_NOZZLE = 1092;
 constexpr std::uint16_t DM_GR_CALIB = 1094;
@@ -207,6 +208,23 @@ constexpr std::uint16_t CONT_P_EDGE_L_SEC = 3232;
 constexpr std::uint16_t CONT_P_EDGE_L_OUT = 3233;
 constexpr std::uint16_t CONT_P_EDGE_R_SEC = 3234;
 constexpr std::uint16_t CONT_P_EDGE_R_OUT = 3235;
+constexpr std::uint16_t CONT_HARROW_UP = 3236;
+constexpr std::uint16_t CONT_HARROW_DOWN = 3237;
+constexpr std::uint16_t CONT_HARROW_TL = 3238;
+constexpr std::uint16_t CONT_HARROW_TR = 3239;
+constexpr std::uint16_t CONT_HROW1 = 3240;
+constexpr std::uint16_t CONT_HROW2 = 3241;
+constexpr std::uint16_t CONT_HROW3 = 3242;
+constexpr std::uint16_t CONT_HROW4 = 3243;
+constexpr std::uint16_t CONT_HROW5 = 3244;
+constexpr std::uint16_t CONT_HROW6 = 3245;
+constexpr std::uint16_t CONT_HROW7 = 3246;
+constexpr std::uint16_t CONT_HROW8 = 3247;
+constexpr std::uint16_t CONT_HROW9 = 3248;
+constexpr std::uint16_t CONT_HROW10 = 3249;
+constexpr std::uint16_t CONT_HROW11 = 3250;
+constexpr std::uint16_t CONT_HROW12 = 3251;
+constexpr std::uint16_t CONT_HROW13 = 3252;
 constexpr std::uint16_t SK_MAIN = 4000;
 constexpr std::uint16_t SK_BACK = 4001;
 constexpr std::uint16_t SK_INFO = 4002;
@@ -237,6 +255,7 @@ constexpr std::uint16_t SK_NOZ = 4032;
 constexpr std::uint16_t SK_MAIN2 = 4033;
 constexpr std::uint16_t SK_MAIN3 = 4034;
 constexpr std::uint16_t SK_NOZDIAG = 4035;
+constexpr std::uint16_t SK_HYDRO = 4036;
 constexpr std::uint16_t SK_GR_MACHINE = 4041;
 constexpr std::uint16_t SK_GR_NOZZLE = 4042;
 constexpr std::uint16_t SK_GR_CALIB = 4044;
@@ -340,6 +359,16 @@ constexpr std::uint16_t K_BLANK3 = 5093;
 constexpr std::uint16_t K_BLANK4 = 5094;
 constexpr std::uint16_t K_BLANK5 = 5095;
 constexpr std::uint16_t K_BLANK6 = 5096;
+constexpr std::uint16_t K_HYD = 5900;
+constexpr std::uint16_t K_HY1 = 5901;
+constexpr std::uint16_t K_HY2 = 5902;
+constexpr std::uint16_t K_HY3 = 5903;
+constexpr std::uint16_t K_HY4 = 5904;
+constexpr std::uint16_t K_HY5 = 5905;
+constexpr std::uint16_t K_HY6 = 5906;
+constexpr std::uint16_t K_HY7 = 5907;
+constexpr std::uint16_t K_HY8 = 5908;
+constexpr std::uint16_t K_HPAGE = 5909;
 constexpr std::uint16_t BTN_GR_RATE = 6000;
 constexpr std::uint16_t BTN_GR_MACHINE = 6001;
 constexpr std::uint16_t BTN_GR_NOZZLE = 6002;
@@ -684,6 +713,33 @@ constexpr std::uint16_t OUT_DIAG_PWM = 12526;
 constexpr std::uint16_t OUT_DIAG_POS = 12530;
 constexpr std::uint16_t OUT_DIAG_FLOWHZ = 12533;
 constexpr std::uint16_t OUT_DIAG_WHEELHZ = 12536;
+constexpr std::uint16_t OS_HNAME1 = 12543;
+constexpr std::uint16_t OS_HST1 = 12544;
+constexpr std::uint16_t OS_HNAME2 = 12545;
+constexpr std::uint16_t OS_HST2 = 12546;
+constexpr std::uint16_t OS_HNAME3 = 12547;
+constexpr std::uint16_t OS_HST3 = 12548;
+constexpr std::uint16_t OS_HNAME4 = 12549;
+constexpr std::uint16_t OS_HST4 = 12550;
+constexpr std::uint16_t OS_HNAME5 = 12551;
+constexpr std::uint16_t OS_HST5 = 12552;
+constexpr std::uint16_t OS_HNAME6 = 12553;
+constexpr std::uint16_t OS_HST6 = 12554;
+constexpr std::uint16_t OS_HNAME7 = 12555;
+constexpr std::uint16_t OS_HST7 = 12556;
+constexpr std::uint16_t OS_HNAME8 = 12557;
+constexpr std::uint16_t OS_HST8 = 12558;
+constexpr std::uint16_t OS_HNAME9 = 12559;
+constexpr std::uint16_t OS_HST9 = 12560;
+constexpr std::uint16_t OS_HNAME10 = 12561;
+constexpr std::uint16_t OS_HST10 = 12562;
+constexpr std::uint16_t OS_HNAME11 = 12563;
+constexpr std::uint16_t OS_HST11 = 12564;
+constexpr std::uint16_t OS_HNAME12 = 12565;
+constexpr std::uint16_t OS_HST12 = 12566;
+constexpr std::uint16_t OS_HNAME13 = 12567;
+constexpr std::uint16_t OS_HST13 = 12568;
+constexpr std::uint16_t OS_HMSG = 12569;
 constexpr std::uint16_t RECT_SEC1 = 14012;
 constexpr std::uint16_t RECT_SEC2 = 14013;
 constexpr std::uint16_t RECT_SEC3 = 14014;
@@ -825,6 +881,16 @@ constexpr std::uint16_t FL_NU2 = 25075;
 constexpr std::uint16_t FL_NU3 = 25076;
 constexpr std::uint16_t FL_NU4 = 25077;
 constexpr std::uint16_t FL_NOZ_MARK = 25078;
+constexpr std::uint16_t FL_HTANK = 25090;
+constexpr std::uint16_t FL_HPART1 = 25091;
+constexpr std::uint16_t FL_HPART2 = 25092;
+constexpr std::uint16_t FL_HPART3 = 25093;
+constexpr std::uint16_t FL_HPART4 = 25094;
+constexpr std::uint16_t FL_HPART5 = 25095;
+constexpr std::uint16_t FL_HROW1 = 25096;
+constexpr std::uint16_t FL_HROW2 = 25097;
+constexpr std::uint16_t FL_HROW3 = 25098;
+constexpr std::uint16_t FL_HROW4 = 25099;
 constexpr std::uint16_t FL_OUT1 = 25100;
 constexpr std::uint16_t FL_OUT2 = 25101;
 constexpr std::uint16_t FL_OUT3 = 25102;
@@ -857,6 +923,15 @@ constexpr std::uint16_t FL_OUT29 = 25128;
 constexpr std::uint16_t FL_OUT30 = 25129;
 constexpr std::uint16_t FL_OUT31 = 25130;
 constexpr std::uint16_t FL_OUT32 = 25131;
+constexpr std::uint16_t FL_HROW5 = 25132;
+constexpr std::uint16_t FL_HROW6 = 25133;
+constexpr std::uint16_t FL_HROW7 = 25134;
+constexpr std::uint16_t FL_HROW8 = 25135;
+constexpr std::uint16_t FL_HROW9 = 25136;
+constexpr std::uint16_t FL_HROW10 = 25137;
+constexpr std::uint16_t FL_HROW11 = 25138;
+constexpr std::uint16_t FL_HROW12 = 25139;
+constexpr std::uint16_t FL_HROW13 = 25140;
 constexpr std::uint16_t OP_K_MASTER = 27000;
 constexpr std::uint16_t OP_K_MODE = 27001;
 constexpr std::uint16_t OP_K_EDGE_L = 27002;
@@ -917,6 +992,16 @@ constexpr std::uint16_t OP_NU_ISO2 = 27113;
 constexpr std::uint16_t OP_NU_ISO3 = 27114;
 constexpr std::uint16_t OP_NU_ISO4 = 27115;
 constexpr std::uint16_t OP_NOZ_ACTIVE2 = 27116;
+constexpr std::uint16_t OP_K_HYD = 27300;
+constexpr std::uint16_t OP_K_HY1 = 27301;
+constexpr std::uint16_t OP_K_HY2 = 27302;
+constexpr std::uint16_t OP_K_HY3 = 27303;
+constexpr std::uint16_t OP_K_HY4 = 27304;
+constexpr std::uint16_t OP_K_HY5 = 27305;
+constexpr std::uint16_t OP_K_HY6 = 27306;
+constexpr std::uint16_t OP_K_HY7 = 27307;
+constexpr std::uint16_t OP_K_HY8 = 27308;
+constexpr std::uint16_t OP_K_HPAGE = 27309;
 constexpr std::uint16_t AUX_MASTER = 29000;
 constexpr std::uint16_t AUX_RATE_PLUS = 29001;
 constexpr std::uint16_t AUX_RATE_MINUS = 29002;
@@ -951,6 +1036,32 @@ constexpr std::uint16_t AUX_NOZ_AUTO = 29030;
 constexpr std::uint16_t AUX_LIGHT = 29031;
 constexpr std::uint16_t AUX_DROP_PLUS = 29032;
 constexpr std::uint16_t AUX_DROP_MINUS = 29033;
+constexpr std::uint16_t AUX_HYD_LIFT_UP = 29034;
+constexpr std::uint16_t AUX_HYD_LIFT_DOWN = 29035;
+constexpr std::uint16_t AUX_HYD_TILT_LEFT = 29036;
+constexpr std::uint16_t AUX_HYD_TILT_RIGHT = 29037;
+constexpr std::uint16_t AUX_HYD_WINGL_UP = 29038;
+constexpr std::uint16_t AUX_HYD_WINGL_DOWN = 29039;
+constexpr std::uint16_t AUX_HYD_WINGR_UP = 29040;
+constexpr std::uint16_t AUX_HYD_WINGR_DOWN = 29041;
+constexpr std::uint16_t AUX_HYD_LOCK = 29042;
+constexpr std::uint16_t AUX_HYD_UNLOCK = 29043;
+constexpr std::uint16_t AUX_HYD_DRAWBAR_LEFT = 29044;
+constexpr std::uint16_t AUX_HYD_DRAWBAR_RIGHT = 29045;
+constexpr std::uint16_t AUX_HYD_AUX1_A = 29046;
+constexpr std::uint16_t AUX_HYD_AUX1_B = 29047;
+constexpr std::uint16_t AUX_HYD_AUX2_A = 29048;
+constexpr std::uint16_t AUX_HYD_AUX2_B = 29049;
+constexpr std::uint16_t AUX_HYD_FOLD1_OPEN = 29050;
+constexpr std::uint16_t AUX_HYD_FOLD1_CLOSE = 29051;
+constexpr std::uint16_t AUX_HYD_FOLD2_OPEN = 29052;
+constexpr std::uint16_t AUX_HYD_FOLD2_CLOSE = 29053;
+constexpr std::uint16_t AUX_HYD_FOLD3_OPEN = 29054;
+constexpr std::uint16_t AUX_HYD_FOLD3_CLOSE = 29055;
+constexpr std::uint16_t AUX_HYD_FOLD4_OPEN = 29056;
+constexpr std::uint16_t AUX_HYD_FOLD4_CLOSE = 29057;
+constexpr std::uint16_t AUX_HYD_FOLD_OPEN = 29058;
+constexpr std::uint16_t AUX_HYD_FOLD_CLOSE = 29059;
 constexpr std::uint16_t PIC_B_ALARM = 30000;
 constexpr std::uint16_t PIC_B_AUTO = 30001;
 constexpr std::uint16_t PIC_B_HOLD = 30002;
@@ -993,6 +1104,10 @@ constexpr std::uint16_t PIC_B_SOFTKEY_GEOM_64 = 30613;
 constexpr std::uint16_t PIC_B_MENU_OFFSETS_64 = 30614;
 constexpr std::uint16_t PIC_B_MENU_AOG_64 = 30615;
 constexpr std::uint16_t PIC_B_MENU_DIAG_64 = 30616;
+constexpr std::uint16_t PIC_B_M_UP_44 = 30617;
+constexpr std::uint16_t PIC_B_M_DOWN_44 = 30618;
+constexpr std::uint16_t PIC_B_M_TILT_L_44 = 30619;
+constexpr std::uint16_t PIC_B_M_TILT_R_44 = 30620;
 constexpr std::uint16_t PIC_M_SP_FRONT = 30700;
 constexpr std::uint16_t PIC_M_SP_REAR = 30701;
 constexpr std::uint16_t PIC_M_MOUNTED = 30702;
@@ -1085,6 +1200,56 @@ constexpr std::uint16_t KPIC_MENU_MENU_OFFSETS = 31080;
 constexpr std::uint16_t KPIC_MENU_MENU_AOG = 31081;
 constexpr std::uint16_t KPIC_MENU_MENU_DIAG = 31082;
 constexpr std::uint16_t KPIC_LOGO = 31083;
+constexpr std::uint16_t KPIC_HYDRO_HYD = 31600;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_ALL_OPEN = 31601;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_ALL_CLOSE = 31602;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_WHOLE_OPEN = 31603;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_WHOLE_CLOSE = 31604;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_INNER_OPEN = 31605;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_INNER_CLOSE = 31606;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_OUTER_OPEN = 31607;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_OUTER_CLOSE = 31608;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_INNER_L_OPEN = 31609;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_INNER_L_CLOSE = 31610;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_INNER_R_OPEN = 31611;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_INNER_R_CLOSE = 31612;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_OUTER_L_OPEN = 31613;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_OUTER_L_CLOSE = 31614;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_OUTER_R_OPEN = 31615;
+constexpr std::uint16_t KPIC_HYDRO_FOLD_OUTER_R_CLOSE = 31616;
+constexpr std::uint16_t KPIC_HYDRO_FOLDN_1_OPEN = 31617;
+constexpr std::uint16_t KPIC_HYDRO_FOLDN_1_CLOSE = 31618;
+constexpr std::uint16_t KPIC_HYDRO_FOLDN_2_OPEN = 31619;
+constexpr std::uint16_t KPIC_HYDRO_FOLDN_2_CLOSE = 31620;
+constexpr std::uint16_t KPIC_HYDRO_FOLDN_3_OPEN = 31621;
+constexpr std::uint16_t KPIC_HYDRO_FOLDN_3_CLOSE = 31622;
+constexpr std::uint16_t KPIC_HYDRO_FOLDN_4_OPEN = 31623;
+constexpr std::uint16_t KPIC_HYDRO_FOLDN_4_CLOSE = 31624;
+constexpr std::uint16_t KPIC_HYDRO_LIFT_UP = 31625;
+constexpr std::uint16_t KPIC_HYDRO_LIFT_DOWN = 31626;
+constexpr std::uint16_t KPIC_HYDRO_TILT_LEFT = 31627;
+constexpr std::uint16_t KPIC_HYDRO_TILT_RIGHT = 31628;
+constexpr std::uint16_t KPIC_HYDRO_WINGL_UP = 31629;
+constexpr std::uint16_t KPIC_HYDRO_WINGL_DOWN = 31630;
+constexpr std::uint16_t KPIC_HYDRO_WINGR_UP = 31631;
+constexpr std::uint16_t KPIC_HYDRO_WINGR_DOWN = 31632;
+constexpr std::uint16_t KPIC_HYDRO_LOCK_LOCK = 31633;
+constexpr std::uint16_t KPIC_HYDRO_LOCK_UNLOCK = 31634;
+constexpr std::uint16_t KPIC_HYDRO_DRAWBAR_LEFT = 31635;
+constexpr std::uint16_t KPIC_HYDRO_DRAWBAR_RIGHT = 31636;
+constexpr std::uint16_t KPIC_HYDRO_AUX1_A = 31637;
+constexpr std::uint16_t KPIC_HYDRO_AUX1_B = 31638;
+constexpr std::uint16_t KPIC_HYDRO_AUX2_A = 31639;
+constexpr std::uint16_t KPIC_HYDRO_AUX2_B = 31640;
+constexpr std::uint16_t KPIC_HYDRO_PAGE_1_2 = 31641;
+constexpr std::uint16_t KPIC_HYDRO_PAGE_2_2 = 31642;
+constexpr std::uint16_t KPIC_HYDRO_PAGE_1_3 = 31643;
+constexpr std::uint16_t KPIC_HYDRO_PAGE_2_3 = 31644;
+constexpr std::uint16_t KPIC_HYDRO_PAGE_3_3 = 31645;
+constexpr std::uint16_t KPIC_HYDRO_PAGE_1_4 = 31646;
+constexpr std::uint16_t KPIC_HYDRO_PAGE_2_4 = 31647;
+constexpr std::uint16_t KPIC_HYDRO_PAGE_3_4 = 31648;
+constexpr std::uint16_t KPIC_HYDRO_PAGE_4_4 = 31649;
 
 constexpr std::uint16_t CONT_SEC[16] = {3000, 3001, 3002, 3003, 3004, 3005, 3006, 3007, 3008, 3009, 3010, 3011, 3012, 3013, 3014, 3015};
 constexpr std::uint16_t RECT_SEC[16] = {14012, 14013, 14014, 14015, 14016, 14017, 14018, 14019, 14020, 14021, 14022, 14023, 14024, 14025, 14026, 14027};
@@ -1124,6 +1289,13 @@ constexpr std::uint16_t CONT_NU_CP[4] = {3184, 3188, 3192, 3196};
 constexpr std::uint16_t STR_ALARM[17] = {11009, 11010, 11011, 11012, 11013, 11014, 11015, 11016, 11017, 11018, 11019, 11020, 11021, 11022, 11023, 11024, 11025};
 constexpr std::uint16_t STR_ALARMBIG[17] = {11026, 11027, 11028, 11029, 11030, 11031, 11032, 11033, 11034, 11035, 11036, 11037, 11038, 11039, 11040, 11041, 11042};
 constexpr std::uint16_t STR_CAL[3] = {11043, 11044, 11045};
+constexpr std::uint16_t K_HY[8] = {5901, 5902, 5903, 5904, 5905, 5906, 5907, 5908};
+constexpr std::uint16_t OP_K_HY[8] = {27301, 27302, 27303, 27304, 27305, 27306, 27307, 27308};
+constexpr std::uint16_t FL_HPART[5] = {25091, 25092, 25093, 25094, 25095};
+constexpr std::uint16_t FL_HROW[13] = {25096, 25097, 25098, 25099, 25132, 25133, 25134, 25135, 25136, 25137, 25138, 25139, 25140};
+constexpr std::uint16_t CONT_HROW[13] = {3240, 3241, 3242, 3243, 3244, 3245, 3246, 3247, 3248, 3249, 3250, 3251, 3252};
+constexpr std::uint16_t OS_HNAME[13] = {12543, 12545, 12547, 12549, 12551, 12553, 12555, 12557, 12559, 12561, 12563, 12565, 12567};
+constexpr std::uint16_t OS_HST[13] = {12544, 12546, 12548, 12550, 12552, 12554, 12556, 12558, 12560, 12562, 12564, 12566, 12568};
 /// A fúvókaválasztó lista színe (VT 256 színű paletta index): ISO színkód, a CP4916 lapkák sötétszürkék
 constexpr std::uint8_t ISO_COLOUR[92] = {214, 2, 220, 140, 33, 131, 160, 136, 8, 1, 153, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59, 59};
 
@@ -1205,9 +1377,17 @@ constexpr HideRow HIDE_ROWS[36] = {
     {137, 3235}, // edge_r_out
 };
 
+/// Hidraulika: softkey-ikonok parancsonként (Func / FOLD_ALL) és irányonként; a nyitószelepeké a nyitási
+/// változat (1–4 szelep) szerint: HYD_FOLD_ICON[szelepszám][szelep][irány]; lapozó: HYD_PAGE_ICON[lapok][lap]
+constexpr std::uint16_t HYD_KEY_BASE = 61440;
+constexpr int HYD_ROWS = 13;
+constexpr std::uint16_t HYD_ICON[13][2] = {{31625, 31626}, {31627, 31628}, {31629, 31630}, {31631, 31632}, {31633, 31634}, {31635, 31636}, {31637, 31638}, {31639, 31640}, {31617, 31618}, {31619, 31620}, {31621, 31622}, {31623, 31624}, {31601, 31602}};
+constexpr std::uint16_t HYD_FOLD_ICON[5][4][2] = {{{0, 0}, {0, 0}, {0, 0}, {0, 0}}, {{31603, 31604}, {0, 0}, {0, 0}, {0, 0}}, {{31605, 31606}, {31607, 31608}, {0, 0}, {0, 0}}, {{31605, 31606}, {31613, 31614}, {31615, 31616}, {0, 0}}, {{31609, 31610}, {31611, 31612}, {31613, 31614}, {31615, 31616}}};
+constexpr std::uint16_t HYD_PAGE_ICON[5][5] = {{0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}, {0, 31641, 31642, 0, 0}, {0, 31643, 31644, 31645, 0}, {0, 31646, 31647, 31648, 31649}};
+
 /// AUX-N funkciók: funkció objektum → az azonos műveletű softkey; hold: lenyomás/tartás/elengedés is
 struct AuxFunction { std::uint16_t id; std::uint16_t softkey; bool hold; };
-constexpr AuxFunction AUX_FUNCTIONS[34] = {
+constexpr AuxFunction AUX_FUNCTIONS[60] = {
     {29000, 5000, false}, // AUX_MASTER
     {29001, 5002, true}, // AUX_RATE_PLUS
     {29002, 5003, true}, // AUX_RATE_MINUS
@@ -1242,6 +1422,32 @@ constexpr AuxFunction AUX_FUNCTIONS[34] = {
     {29031, 5052, false}, // AUX_LIGHT
     {29032, 5050, false}, // AUX_DROP_PLUS
     {29033, 5051, false}, // AUX_DROP_MINUS
+    {29034, 61440, true}, // AUX_HYD_LIFT_UP
+    {29035, 61441, true}, // AUX_HYD_LIFT_DOWN
+    {29036, 61442, true}, // AUX_HYD_TILT_LEFT
+    {29037, 61443, true}, // AUX_HYD_TILT_RIGHT
+    {29038, 61444, true}, // AUX_HYD_WINGL_UP
+    {29039, 61445, true}, // AUX_HYD_WINGL_DOWN
+    {29040, 61446, true}, // AUX_HYD_WINGR_UP
+    {29041, 61447, true}, // AUX_HYD_WINGR_DOWN
+    {29042, 61448, true}, // AUX_HYD_LOCK
+    {29043, 61449, true}, // AUX_HYD_UNLOCK
+    {29044, 61450, true}, // AUX_HYD_DRAWBAR_LEFT
+    {29045, 61451, true}, // AUX_HYD_DRAWBAR_RIGHT
+    {29046, 61452, true}, // AUX_HYD_AUX1_A
+    {29047, 61453, true}, // AUX_HYD_AUX1_B
+    {29048, 61454, true}, // AUX_HYD_AUX2_A
+    {29049, 61455, true}, // AUX_HYD_AUX2_B
+    {29050, 61456, true}, // AUX_HYD_FOLD1_OPEN
+    {29051, 61457, true}, // AUX_HYD_FOLD1_CLOSE
+    {29052, 61458, true}, // AUX_HYD_FOLD2_OPEN
+    {29053, 61459, true}, // AUX_HYD_FOLD2_CLOSE
+    {29054, 61460, true}, // AUX_HYD_FOLD3_OPEN
+    {29055, 61461, true}, // AUX_HYD_FOLD3_CLOSE
+    {29056, 61462, true}, // AUX_HYD_FOLD4_OPEN
+    {29057, 61463, true}, // AUX_HYD_FOLD4_CLOSE
+    {29058, 61464, true}, // AUX_HYD_FOLD_OPEN
+    {29059, 61465, true}, // AUX_HYD_FOLD_CLOSE
 };
 
 // Egyedi (nem paraméter) beviteli mezők: id, lépés, min, max

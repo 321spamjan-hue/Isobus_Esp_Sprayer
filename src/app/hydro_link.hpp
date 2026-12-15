@@ -16,6 +16,15 @@ class CANMessage;
 
 namespace app {
 
+/// a modul állapota egy pillanatképben (a VT kezelőfelülethez)
+struct HydroView {
+    bool link = false;   ///< 1 s-on belül jött állapot a modultól
+    bool list = false;   ///< a funkciólista teljes
+    bool seen = false;   ///< indulás óta volt már kapcsolat
+    hydro::Config cfg;   ///< a funkciólistából (nevek, vezérlés, végállás van-e, nyitási változat)
+    hydro::link::ModuleState st;
+};
+
 class HydroLink {
 public:
     explicit HydroLink(std::shared_ptr<isobus::InternalControlFunction> ecu, std::uint16_t manufacturer_code);
@@ -26,6 +35,7 @@ public:
     void stop();
     std::string json() const;
     bool connected() const;
+    HydroView view() const;
 
 private:
     static void rx(const isobus::CANMessage &m, void *self);

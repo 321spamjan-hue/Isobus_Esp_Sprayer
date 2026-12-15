@@ -80,7 +80,7 @@ class Renderer:
         elif t == G.T_OUTSTR:
             if not m["transparent"]:
                 d.rectangle([x, y, x + m["w"] - 1, y + m["h"] - 1], fill=colour(m["bg"]))
-            self.text(d, x, y, m["w"], m["h"], m["text"], m["font"], m["align"] & 3)
+            self.text(d, x, y, m["w"], m["h"], self.ov.get(("text", ident), m["text"]), m["font"], m["align"] & 3)
         elif t == G.T_OUTNUM:
             v = (self.val(ident, m["value"]) + m["offset"]) * m["scale"]
             self.text(d, x, y, m["w"], m["h"], f"{v:.{m['decimals']}f}", m["font"], m["align"] & 3)
@@ -248,5 +248,27 @@ def render_all(pool, outdir: Path):
             r.render_mask(G.GROUP_MASK[gid], outdir / f"09_{k}_csoport_{gid}.png")
     for k, (pid, _) in enumerate(G.pd.VT_PAGES):
         r.render_mask(G.PAGE_MASK[pid], outdir / f"{10 + k:02d}_beallitas_{pid}.png")
+    # hidraulika: 4 szelepes nyitás folyamatban (belső tagok mozognak), keret fent
+    hrows = [("Keret nyitás / csukás", "belsõ tagok"), ("Keretemelés", "fent"), ("Keretbillentés", "-"),
+             ("Bal belsõ tag", "Nyit - mozog"), ("Jobb belsõ tag", "Nyit - mozog"), ("Bal külsõ tag", "csukva"),
+             ("Jobb külsõ tag", "csukva"), ("Markerkar", "-")]
+    for i, (nm, st) in enumerate(hrows):
+        r.ov[("hidden", G.CONT_HROW[i])] = False
+        r.ov[("text", G.OS_HNAME[i])] = nm
+        r.ov[("text", G.OS_HST[i])] = st
+        r.ov[("fill", G.FL_HROW[i])] = 2 if "mozog" in st else 7
+    r.ov[("text", G.OS_HMSG)] = "Nyitás: a belsõ tagok mozognak"
+    for i, c in enumerate([GREY, 2, 8, 2, GREY]):
+        r.ov[("fill", G.FL_HPART[i])] = c
+    r.ov[G.OP_K_HY[0]] = n["KPIC_HYDRO_FOLD_ALL_OPEN"]
+    r.ov[G.OP_K_HY[1]] = n["KPIC_HYDRO_FOLD_ALL_CLOSE"]
+    r.ov[G.OP_K_HY[2]] = n["KPIC_HYDRO_LIFT_UP"]
+    r.ov[G.OP_K_HY[3]] = n["KPIC_HYDRO_LIFT_DOWN"]
+    r.ov[G.OP_K_HY[4]] = n["KPIC_HYDRO_TILT_LEFT"]
+    r.ov[G.OP_K_HY[5]] = n["KPIC_HYDRO_TILT_RIGHT"]
+    r.ov[G.OP_K_HY[6]] = n["KPIC_HYDRO_FOLD_INNER_L_OPEN"]
+    r.ov[G.OP_K_HY[7]] = n["KPIC_HYDRO_FOLD_INNER_L_CLOSE"]
+    r.ov[G.OP_K_HPAGE] = n["KPIC_HYDRO_PAGE_1_3"]
+    r.render_mask(G.DM_HYDRO, outdir / "05_hidraulika.png")
     r.render_mask(G.DM_ALARM, outdir / "90_riasztas.png")
     print(f"Előnézetek: {outdir}")

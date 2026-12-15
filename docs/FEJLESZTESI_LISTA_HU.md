@@ -332,7 +332,11 @@ vezérlő hibájától függetlenül működjenek.
   üzenetek (PGN 0xFF5B parancs / életjel 100 ms, 0xFF5A állapot 100 ms + funkciólista kérésre), azonnali
   felengedés, link-vesztésnél elengedés; a permetező weboldalán Hidraulika fül. Virtuális CAN-es szimuláció
   (hydro_link_sim) a CI-ben.
-- **Következik:** 3. lépés – VT Hidraulika oldal + AUX-N az RCv1.7-en.
+- **3. lépés kész (permetező v0.7.0):** VT Hidraulika oldal (Müller-jelölések: hátulnézet, mozgó rész zöld,
+  funkciósorok, üzenetsor), lapozható softkey-k a beállított funkciókból (4 funkció × 2 irány / lap), 1 s-os
+  nyomva-tartás figyelés, AUX-N hidraulikafunkciók (26 db, nyomva tartós); a főlap 3. lapján belépés.
+- **Később:** automata keretvezérlés, automata vonórúd (a modulon, kiegészítő panellel), modulfrissítés a
+  permetezővezérlőn át.
 - **Nyitott:** a GPIO47 (őrrelé életjel) hozzáférhetősége a panel tüskesorán; relébővítő típusa (most:
   TCA9554 / PCA9554, 0x21).
 

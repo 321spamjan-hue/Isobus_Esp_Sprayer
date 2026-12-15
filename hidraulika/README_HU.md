@@ -11,7 +11,7 @@ keretvezérlés és az automata vonórúd (kiegészítő panellel).
 |---|---|---|
 | 1. | Modul firmware: séma beállítás a weben, kezelés nyomva tartással, végállások, reteszelések, őrrelé, relépróba | **kész (v0.1.0)** |
 | 2. | Kommunikáció a permetezővezérlővel az ISOBUS-on (életjel, parancsok, állapot, funkciólista); a permetezővezérlő webes felületén **Hidraulika** fül | **kész (v0.2.0, permetező v0.6.0)** |
-| 3. | Permetezővezérlő: VT Hidraulika oldal + AUX-N funkciók | következik |
+| 3. | Permetezővezérlő: VT Hidraulika oldal + AUX-N funkciók | **kész (permetező v0.7.0)** |
 | később | Automata keretvezérlés, automata vonórúd, modulfrissítés a permetezővezérlőn át | terv |
 
 ## Használat
@@ -81,7 +81,27 @@ bekapcsol.
 * **Biztonság:** a gomb felengedése azonnal megy (a következő keretben); ha a vezérlő elhallgat, a modul a
   nyomva tartott parancsait 300 ms-on belül elengedi, 1 s után „nem válaszol”. A STOP mindkét felületről működik.
 * A permetezővezérlő webes felületén megjelenik a **Hidraulika** fül, amint a modul a buszon van: ugyanazok a
-  nyomva tartós gombok, végállások, állapot. (A VT-oldal és az AUX-N a 3. lépésben.)
+  nyomva tartós gombok, végállások, állapot.
+
+## Kezelés a terminálon (VT) és joystickkal (AUX-N)
+
+* **Belépés:** a főlap 3. softkey-lapján a *Hidraulika* gomb (henger ikon) – csak akkor látszik, ha a modul
+  indulás óta megjelent a buszon.
+* **Hidraulika oldal** (a Müller SPRAYER-Controller jelöléseivel): fent a gép hátulnézetben – a szórókeret
+  részei zölden, ha mozognak, fehéren, ha kinyitott végálláson vannak; emelés / billentés közben nyíl. Alatta
+  funkciónként egy sor (név, állapot: *mozog*, *fent / lent*, *nyitva / csukva*, *nincs sebesség*, *HIBA* …),
+  legalul üzenetsor (miért nem mozog, STOP, a modul nem válaszol).
+* **Softkey-k:** laponként 4 funkció, egymás alatt a két irány (pl. *Nyitás* / *Csukás*, *Fel* / *Le*); csak
+  a modulon beállított funkciók jelennek meg, sorrend: keret nyitás/csukás, emelés, billentés, szárnyak,
+  nyitószelepek, ingazár, vonórúd, szabad funkciók. Több lap esetén a bal alsó gomb lapoz (1/2, 2/2 …), a jobb
+  felső vissza. A gombok **nyomva tartásig** működnek; ha a terminál 1 s-ig nem jelzi a nyomva tartást, a
+  vezérlő elengedi.
+* **AUX-N:** a terminál AUX hozzárendelés menüjében a hidraulikafunkciók is megjelennek (irányonként egy, nyomva
+  tartós): emelés fel / le, billentés, bal / jobb szárny, ingazár, vonórúd, szabad funkciók, keret nyitás /
+  csukás és az 1–4. nyitószelep. A kiosztó listában mindig az összes lehetséges funkció látszik (a pool
+  rögzített); a gépen nem létezőhöz rendelt gomb nem csinál semmit.
+* A pool ezzel kb. 300 kB lett (új ikonok): az első csatlakozáskor a terminál kicsit tovább tölti, utána a
+  terminál tárolja.
 
 **Próba (asztalon):** terminál + permetezővezérlő + modul egy buszon. A modul Diagnosztikáján: ISOBUS cím
 van, *Permetezővezérlő: kapcsolódva*; a permetezővezérlő weboldalán a Hidraulika fülön a modulon beállított

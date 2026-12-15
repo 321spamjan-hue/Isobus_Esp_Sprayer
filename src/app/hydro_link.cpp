@@ -73,6 +73,18 @@ bool HydroLink::connected() const {
     return client_.connected(now());
 }
 
+HydroView HydroLink::view() const {
+    std::lock_guard<std::mutex> g(lock_);
+    HydroView v;
+    const std::uint32_t t = now();
+    v.link = client_.connected(t);
+    v.list = client_.funclist_complete();
+    v.seen = module_address_ >= 0;
+    v.cfg = client_.config();
+    v.st = client_.state();
+    return v;
+}
+
 std::string HydroLink::json() const {
     std::lock_guard<std::mutex> g(lock_);
     std::string j = client_.json(now());

@@ -95,6 +95,8 @@ SprayerApp::SprayerApp(Shared &shared) : shared_(shared) {
 SprayerApp::~SprayerApp() {
     // a VT kliens leállításkor még menthet AUX hozzárendelést (aux_ legyen még élő)
     if (vt_) vt_->terminate();
+    if (ui_) ui_->set_hydro(nullptr);
+    if (vui_) vui_->set_hydro(nullptr);
 }
 
 void SprayerApp::set_aux_storage(std::function<std::vector<std::uint8_t>()> load,
@@ -190,6 +192,8 @@ bool SprayerApp::start(std::uint8_t can_channel, const std::uint8_t *pool, std::
 
     tc_ = std::make_unique<TcLink>(shared_, tc_partner_, ecu_);
     hydro_ = std::make_unique<HydroLink>(ecu_, SPRAYER_MANUFACTURER_CODE);
+    ui_->set_hydro(hydro_.get());
+    if (vui_) vui_->set_hydro(hydro_.get());
 
     // sebesség: csak figyelünk (nem küldünk sebességüzenetet)
     speed_ = std::make_unique<isobus::SpeedMessagesInterface>(nullptr);
@@ -255,7 +259,11 @@ void SprayerApp::update(float dt_s, const HwInputs &hw) {
     }
     if (!started_) return;
     if (tc_) tc_->update(snap);
-    if (hydro_) hydro_->update(isobus::SystemTiming::get_timestamp_ms());
+    if (hydro_) {
+        ui_->hydro_tick();   // nyomva tartott hidraulikagombok (VT softkey, AUX-N)
+        if (vui_) vui_->hydro_tick();
+        hydro_->update(isobus::SystemTiming::get_timestamp_ms());
+    }
     ui_timer_ += dt_s;
     if (ui_timer_ >= 0.2f) {
         ui_timer_ = 0.0f;

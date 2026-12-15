@@ -326,13 +326,16 @@ KEY_SVG = {
 KEY_SVG.update({f"sk_sec_{i}": f"softkeys/softkey_sec_{i}" for i in range(1, 17)})
 KEY_SVG.update({f"sk_noz_{i}": f"softkeys/softkey_noz_{i}" for i in range(1, 5)})
 KEY_ICON_PX = 64
+_kpic_n = [0, 0]   # [általános, hidraulika] softkey-képek száma
 
 
 def key_pic(icon: str) -> int:
     """Softkey / working set kép (egy ikonhoz egy objektum, csak gombokon használva).
     Az icon lehet régi PNG név (sk_…) vagy közvetlenül SVG útvonal (pl. menu/menu_rate)."""
     if icon not in KPIC:
-        ident = 31000 + len(KPIC)
+        hyd = icon.startswith("hydro/")
+        ident = (31600 + _kpic_n[1]) if hyd else (31000 + _kpic_n[0])
+        _kpic_n[1 if hyd else 0] += 1
         svg = KEY_SVG.get(icon, icon if "/" in icon else None)
         if svg:
             KPIC[icon] = P.svg_picture(ident, svg, KEY_ICON_PX, SILVER, "KPIC_" + icon.upper().replace("/", "_"))
@@ -471,6 +474,39 @@ K_PAGE = {pid: KEY("K_PG_" + pid.upper(), pd.PAGE_ICON[pid]) for pid, _ in pd.VT
 K_PAGE["io"] = KEY("K_PG_IO", pd.PAGE_ICON["io"])
 K_PAGE["noz_unit"] = KEY("K_PG_NOZ_UNIT", pd.PAGE_ICON["noz_unit"])
 
+# ------------------------------------------------------------------ hidraulika (külön modul az ISOBUS-on)
+# A funkciógombok helyén objektummutatók: a VtUi a modulon beállított funkciók szerint tölti fel őket
+# (lapozva, 4 funkció × 2 irány laponként). Az ikonok: assets/svg/hydro (tools/pool/hydro_icons.py).
+HYD_SETS = ("all", "whole", "inner", "outer", "inner_l", "inner_r", "outer_l", "outer_r")
+HYD_KEY_ICONS = (["hydro/hyd"] + [f"hydro/fold_{st}_{d}" for st in HYD_SETS for d in ("open", "close")] +
+                 [f"hydro/foldn_{n}_{d}" for n in range(1, 5) for d in ("open", "close")] +
+                 ["hydro/lift_up", "hydro/lift_down", "hydro/tilt_left", "hydro/tilt_right", "hydro/wingl_up",
+                  "hydro/wingl_down", "hydro/wingr_up", "hydro/wingr_down", "hydro/lock_lock", "hydro/lock_unlock",
+                  "hydro/drawbar_left", "hydro/drawbar_right", "hydro/aux1_a", "hydro/aux1_b", "hydro/aux2_a",
+                  "hydro/aux2_b"] +
+                 [f"hydro/page_{n}_{m}" for m in range(2, 5) for n in range(1, m + 1)])
+for _ic in HYD_KEY_ICONS:
+    key_pic(_ic)
+# saját ID-tartomány (5900-, 27300-) és gombkód (200-): a meglévő objektumok azonosítói nem tolódnak el
+_hyd_key = [5900, 200]
+
+
+def HKEY(name, child):
+    ident, code = _hyd_key
+    _hyd_key[0] += 1
+    _hyd_key[1] += 1
+    off = (SOFTKEY - KEY_ICON_PX) // 2
+    return P.key(ident, code, [(child, off, off)], name=name)
+
+
+OP_K_HYD = P.obj_ptr(27300, KPIC["hydro/hyd"], "OP_K_HYD")
+K_HYD = HKEY("K_HYD", OP_K_HYD)
+OP_K_HY = [P.obj_ptr(27301 + i, KPIC["hydro/hyd"], f"OP_K_HY{i + 1}") for i in range(8)]
+K_HY = [HKEY(f"K_HY{i + 1}", OP_K_HY[i]) for i in range(8)]
+OP_K_HPAGE = P.obj_ptr(27309, KPIC["hydro/page_1_2"], "OP_K_HPAGE")
+K_HPAGE = HKEY("K_HPAGE", OP_K_HPAGE)
+HYD_KEY_BASE = 0xF000   # AUX-N hidraulikafunkciók belső kódja: HYD_KEY_BASE + parancs * 2 + irány
+
 # Főképernyő: 10 gombos terminál (Müller BASIC: 2 × 5), 3 lap; a lapváltó mindig a bal oszlop alján, körbe lapoz.
 # Sorrend a maszkban: jobb oszlop fentről le (0–4), bal oszlop fentről le (5–9). A gépen nem létező funkció
 # helye üres marad (a VtUi az objektummutatót NULL-ra állítja).
@@ -478,14 +514,16 @@ SK_MAIN_PAGES = [
     P.softkey_mask(4000, [K_MASTER, K_PLUS, K_MINUS, K_RATE_RESET, K_MODE] + K_SLOT + [K_PAGE_NEXT], name="SK_MAIN"),
     P.softkey_mask(4033, [K_SEC_AUTO, K_DROP_PLUS, K_DROP_MINUS, K_NOZZLES, K_PRESET, K_EDGE_L, K_EDGE_R, K_LIGHT,
                           BLANK(), K_PAGE_NEXT], name="SK_MAIN2"),
-    P.softkey_mask(4034, [K_SECTIONS, K_INFO, K_TANK, K_MENU, BLANK(), BLANK(), BLANK(), BLANK(), BLANK(),
+    P.softkey_mask(4034, [K_SECTIONS, K_INFO, K_TANK, K_MENU, K_HYD, BLANK(), BLANK(), BLANK(), BLANK(),
                           K_PAGE_NEXT], name="SK_MAIN3"),
 ]
+BLANK()   # a K_HYD helyén korábban üres gomb volt – a számlálók miatt marad, így a régi ID-k nem tolódnak
 SK_MAIN = SK_MAIN_PAGES[0]
 SK_PRESS = P.softkey_mask(4031, [K_BACK, K_PZERO], name="SK_PRESS")
 SK_NOZ = P.softkey_mask(4032, [K_BACK] + K_NOZ + [K_NOZ_AUTO, K_DROP_MINUS, K_DROP_PLUS, K_DIAGRAM, K_NOZ_SET],
                         name="SK_NOZ")
 SK_NOZDIAG = P.softkey_mask(4035, [K_BACK, K_DROP_MINUS, K_DROP_PLUS, K_COMBOS], name="SK_NOZDIAG")
+SK_HYDRO = P.softkey_mask(4036, [K_BACK] + K_HY + [K_HPAGE], name="SK_HYDRO")
 SK_BACK = P.softkey_mask(4001, [K_BACK], name="SK_BACK")
 SK_INFO = P.softkey_mask(4002, [K_BACK, K_RESET_DAY], name="SK_INFO")
 SK_MENU = P.softkey_mask(4003, [K_BACK] + [K_GROUP[g] for g in GROUP_IDS], name="SK_MENU")
@@ -1128,14 +1166,59 @@ AUX_FUNCS = [  # (név, ikon, softkey, nyomva tartásos)
     ("AUX_LIGHT", "sk_light_on", "K_LIGHT", False),
     ("AUX_DROP_PLUS", "sk_drop_plus", "K_DROP_PLUS", False),
     ("AUX_DROP_MINUS", "sk_drop_minus", "K_DROP_MINUS", False),
+] + [  # hidraulika (nyomva tartás): parancs * 2 + irány; a nyitószelepek ikonja általános (1–4)
+    (f"AUX_HYD_{n}", ic, f"HYD:{cmd}:{d}", True) for (n, ic, cmd, d) in [
+        ("LIFT_UP", "hydro/lift_up", 0, 0), ("LIFT_DOWN", "hydro/lift_down", 0, 1),
+        ("TILT_LEFT", "hydro/tilt_left", 1, 0), ("TILT_RIGHT", "hydro/tilt_right", 1, 1),
+        ("WINGL_UP", "hydro/wingl_up", 2, 0), ("WINGL_DOWN", "hydro/wingl_down", 2, 1),
+        ("WINGR_UP", "hydro/wingr_up", 3, 0), ("WINGR_DOWN", "hydro/wingr_down", 3, 1),
+        ("LOCK", "hydro/lock_lock", 4, 0), ("UNLOCK", "hydro/lock_unlock", 4, 1),
+        ("DRAWBAR_LEFT", "hydro/drawbar_left", 5, 0), ("DRAWBAR_RIGHT", "hydro/drawbar_right", 5, 1),
+        ("AUX1_A", "hydro/aux1_a", 6, 0), ("AUX1_B", "hydro/aux1_b", 6, 1),
+        ("AUX2_A", "hydro/aux2_a", 7, 0), ("AUX2_B", "hydro/aux2_b", 7, 1)] +
+    [(f"FOLD{v}_{'OPEN' if d == 0 else 'CLOSE'}", f"hydro/foldn_{v}_{'open' if d == 0 else 'close'}", 7 + v, d)
+     for v in range(1, 5) for d in (0, 1)] +
+    [("FOLD_OPEN", "hydro/fold_all_open", 12, 0), ("FOLD_CLOSE", "hydro/fold_all_close", 12, 1)]
 ]
 AUX_IDS = []
 for _i, (_n, _icon, _key, _hold) in enumerate(AUX_FUNCS):
-    assert _key in P.names, _key
+    assert _key in P.names or _key.startswith("HYD:"), _key
     _pic = key_pic(_icon)
     _w = P.objs[_pic].meta["w"]
     AUX_IDS.append(P.aux_function(29000 + _i, AUX_MOMENTARY, [(_pic, (SOFTKEY - _w) // 2, (SOFTKEY - _w) // 2)],
                                   name=_n))
+
+# ================================================================== HIDRAULIKA (1090)
+# Hátulnézet: tartály + szórókeret 5 része (bal külső, bal belső, középrész, jobb belső, jobb külső); a rész
+# színe: zöld = mozog, fehér = kinyitva (végállás), szürke = egyéb. Alatta funkciónként egy sor (név, állapot).
+FL_HTANK = P.fill_attr(P.new_id(25090), GREEN, "FL_HTANK")
+FL_HPART = [P.fill_attr(P.new_id(25090), GREY, f"FL_HPART{i + 1}") for i in range(5)]
+HYD_ROWS = 13
+FL_HROW = [P.fill_attr(P.new_id(25090), SILVER, f"FL_HROW{i + 1}") for i in range(HYD_ROWS)]
+HPART_X = [(8, 92), (104, 92), (200, 80), (284, 92), (380, 92)]
+hyd_kids = title_bar("HIDRAULIKA")
+hyd_kids += [(R(472, 132), 4, 44), (R(64, 48, FL_HTANK, L_BLACK2), 208, 66)]
+for i, (x, w) in enumerate(HPART_X):
+    hyd_kids.append((R(w, 18, FL_HPART[i], L_BLACK2), x, 124))
+HYD_ARROW = {}
+for k, svg, x in (("up", "hydro/m_up", 284), ("down", "hydro/m_down", 284), ("tl", "hydro/m_tilt_l", 152),
+                  ("tr", "hydro/m_tilt_r", 332)):
+    HYD_ARROW[k] = P.container(P.new_id(3190), 44, 44, [(btn_pic(svg, 44), 0, 0)], hidden=True,
+                               name=f"CONT_HARROW_{k.upper()}")
+    hyd_kids.append((HYD_ARROW[k], x, 66))
+CONT_HROW, OS_HNAME, OS_HST = [], [], []
+for i in range(HYD_ROWS):
+    nm = S(" " * 22, 268, 20, F_LABEL, name=f"OS_HNAME{i + 1}")
+    st = S(" " * 16, 184, 20, F_LABEL, name=f"OS_HST{i + 1}")
+    c = P.container(P.new_id(3190), 472, 20, [(R(14, 14, FL_HROW[i], L_BLACK), 0, 3), (nm, 20, 0), (st, 288, 0)],
+                    hidden=True, name=f"CONT_HROW{i + 1}")
+    CONT_HROW.append(c)
+    OS_HNAME.append(nm)
+    OS_HST.append(st)
+    hyd_kids.append((c, 6, 180 + i * 19))
+OS_HMSG = S(" " * 38, 464, 22, F_LABEL, name="OS_HMSG")
+hyd_kids += [(R(472, 28), 4, 446), (OS_HMSG, 10, 449)]
+DM_HYDRO = P.data_mask(1090, SK_HYDRO, hyd_kids, name="DM_HYDRO")
 
 # ================================================================== WORKING SET
 P.working_set(0, DM_MAIN, [(key_pic("logo"), 8, 8)])
@@ -1294,6 +1377,8 @@ def header_text(pool_bytes: bytes) -> str:
         "CONT_NU_AUTO": CONT_NU_AUTO, "OP_NU_ISO": OP_NU_ISO, "CONT_DIAG_EXTS": CONT_DIAG_EXT,
         "CONT_NCHIP_CP": CONT_NCHIP_CP, "CONT_NU_CP": CONT_NU_CP,
         "STR_ALARM": STR_ALARM, "STR_ALARMBIG": STR_ALARM_BIG, "STR_CAL": CAL_STATE,
+        "K_HY": K_HY, "OP_K_HY": OP_K_HY, "FL_HPART": FL_HPART, "FL_HROW": FL_HROW, "CONT_HROW": CONT_HROW,
+        "OS_HNAME": OS_HNAME, "OS_HST": OS_HST,
     }
     for aname, ids in arrays.items():
         lines.append(f"constexpr std::uint16_t {aname}[{len(ids)}] = {{{', '.join(map(str, ids))}}};")
@@ -1336,11 +1421,39 @@ def header_text(pool_bytes: bytes) -> str:
         lines.append(f"    {{{param_index[k]}, {c}}}, // {k}")
     lines.append("};")
     lines.append("")
+    lines.append("/// Hidraulika: softkey-ikonok parancsonként (Func / FOLD_ALL) és irányonként; a nyitószelepeké a nyitási")
+    lines.append("/// változat (1–4 szelep) szerint: HYD_FOLD_ICON[szelepszám][szelep][irány]; lapozó: HYD_PAGE_ICON[lapok][lap]")
+    lines.append(f"constexpr std::uint16_t HYD_KEY_BASE = {HYD_KEY_BASE};")
+    lines.append("constexpr int HYD_ROWS = %d;" % HYD_ROWS)
+    fixed = ["lift_up", "lift_down", "tilt_left", "tilt_right", "wingl_up", "wingl_down", "wingr_up", "wingr_down",
+             "lock_lock", "lock_unlock", "drawbar_left", "drawbar_right", "aux1_a", "aux1_b", "aux2_a", "aux2_b"]
+    fixed += [f"foldn_{v}_{d}" for v in range(1, 5) for d in ("open", "close")] + ["fold_all_open", "fold_all_close"]
+    lines.append("constexpr std::uint16_t HYD_ICON[13][2] = {" + ", ".join(
+        "{%d, %d}" % (KPIC["hydro/" + fixed[2 * i]], KPIC["hydro/" + fixed[2 * i + 1]]) for i in range(13)) + "};")
+    variants = {1: ["whole"], 2: ["inner", "outer"], 3: ["inner", "outer_l", "outer_r"],
+                4: ["inner_l", "inner_r", "outer_l", "outer_r"]}
+    rows = []
+    for n in range(5):
+        sets = variants.get(n, [])
+        rows.append("{" + ", ".join("{%d, %d}" % ((KPIC[f"hydro/fold_{sets[v]}_open"], KPIC[f"hydro/fold_{sets[v]}_close"])
+                                                  if v < len(sets) else (0, 0)) for v in range(4)) + "}")
+    lines.append("constexpr std::uint16_t HYD_FOLD_ICON[5][4][2] = {" + ", ".join(rows) + "};")
+    prow = []
+    for m in range(5):
+        prow.append("{" + ", ".join(str(KPIC[f"hydro/page_{n}_{m}"]) if 2 <= m and 1 <= n <= m else "0"
+                                    for n in range(5)) + "}")
+    lines.append("constexpr std::uint16_t HYD_PAGE_ICON[5][5] = {" + ", ".join(prow) + "};")
+    lines.append("")
     lines.append("/// AUX-N funkciók: funkció objektum → az azonos műveletű softkey; hold: lenyomás/tartás/elengedés is")
     lines.append("struct AuxFunction { std::uint16_t id; std::uint16_t softkey; bool hold; };")
     lines.append(f"constexpr AuxFunction AUX_FUNCTIONS[{len(AUX_FUNCS)}] = {{")
     for (n, _icon, k, hold) in AUX_FUNCS:
-        lines.append(f"    {{{P.names[n]}, {P.names[k]}, {'true' if hold else 'false'}}}, // {n}")
+        if k.startswith("HYD:"):
+            _c, _d = (int(v) for v in k.split(":")[1:])
+            code = HYD_KEY_BASE + _c * 2 + _d
+        else:
+            code = P.names[k]
+        lines.append(f"    {{{P.names[n]}, {code}, {'true' if hold else 'false'}}}, // {n}")
     lines.append("};")
     lines.append("")
     lines.append("// Egyedi (nem paraméter) beviteli mezők: id, lépés, min, max")

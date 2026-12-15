@@ -1,5 +1,8 @@
 #include "vt_ui.hpp"
 
+#include "hydro_link.hpp"
+#include "hydro/hydro.hpp"
+
 #include "sprayer/hw_map.hpp"
 #include "sprayer/nozzles.hpp"
 #include "sprayer/vt_ids.hpp"
@@ -144,6 +147,7 @@ const char *VtUi::page_name() const {
     case Page::Tank: return "Tartály";
     case Page::Nozzles: return "Fúvókák";
     case Page::NozDiag: return "Fúvókaváltás diagram";
+    case Page::Hydro: return "Hidraulika";
     default: return "?";
     }
 }
@@ -158,6 +162,7 @@ void VtUi::go(Page page, std::uint16_t mask) {
     case Page::Tank: page_mask_ = vt::DM_TANK; break;
     case Page::Nozzles: page_mask_ = vt::DM_NOZZLES; break;
     case Page::NozDiag: page_mask_ = vt::DM_NOZDIAG; break;
+    case Page::Hydro: page_mask_ = vt::DM_HYDRO; break;
     default: page_mask_ = mask; break;
     }
 }
@@ -214,6 +219,8 @@ void VtUi::on_softkey(std::uint16_t id, std::uint8_t activation) {
         }
         return;
     }
+    // hidraulika: nyomva tartásos funkciók (Hidraulika oldal softkey-jei, AUX-N)
+    if (hydro_key(id, pressed, held, released)) return;
     if (!released || act == VT::KeyActivationCode::ButtonPressAborted) return;
 
     const int n = sprayer::section_count(S);
@@ -279,6 +286,8 @@ void VtUi::on_softkey(std::uint16_t id, std::uint8_t activation) {
         break;
     case vt::K_LIGHT: c.toggle_light(); break;
     case vt::K_TANK: go(Page::Tank); break;
+    case vt::K_HYD: go(Page::Hydro); break;
+    case vt::K_HPAGE: hpage_ = (hpage_.load() + 1) % std::max(1, hpages_); break;
     case vt::K_RATE_RESET: c.rate_offset_reset(); break;
     case vt::K_NOZ_AUTO: c.nozzle_auto(); break;
     case vt::K_L_CLOSE: c.sections_from_left(true); break;
@@ -504,6 +513,7 @@ void VtUi::update(const Snapshot &s) {
         if (was_connected_) {
             cache_.clear();   // a memória felszabadul, újrakapcsolódáskor úgyis minden újra megy
             cache_.shrink_to_fit();
+            str_cache_.clear();
         }
         was_connected_ = false;
         return;
@@ -513,6 +523,7 @@ void VtUi::update(const Snapshot &s) {
         // minden értéket újra kell küldeni
         cache_.clear();
         cache_.reserve(512);
+        str_cache_.clear();
         scale_ = sink_->scale();
         // a pool alapértékeit beírjuk a gyorsítótárba, amit a generátor ismert (pl. maszkok)
         remember(key(CMD_MASK, 0), vt::DM_MAIN);
@@ -548,6 +559,7 @@ void VtUi::update(const Snapshot &s) {
     if (pg == Page::Settings && page_mask_.load() == vt::DM_DIAG) update_diag(s);
     if (pg == Page::Tank) update_tank(s);
     if (pg == Page::Nozzles || pg == Page::NozDiag) update_nozzles(s);
+    if (pg == Page::Hydro) update_hydro();
     update_main_keys(s);
     update_visibility(s);
     update_main(s);
@@ -773,6 +785,9 @@ void VtUi::update_main_keys(const Snapshot &s) {
                                             : NONE);
     num(vt::OP_K_EDGE_R, S.edge_r_mode == 1 ? ((st.edge_on & 2u) ? vt::KPIC_SK_EDGE_R_ON : vt::KPIC_SK_EDGE_R_OFF)
                                             : NONE);
+    // 3. lap: hidraulika, ha van modul a buszon (egyszer megjelent → marad, hogy a kiesés látható legyen)
+    if (HydroLink *h = hydro_.load()) hydro_seen_ = hydro_seen_ || h->view().seen;
+    num(vt::OP_K_HYD, hydro_seen_ ? vt::KPIC_HYDRO_HYD : NONE);
 }
 
 void VtUi::update_diag(const Snapshot &s) {
@@ -900,6 +915,264 @@ void VtUi::update_nozzles(const Snapshot &s) {
     const bool mark = n > 0 && st.speed_kmh > 0.1f;
     if (mark) pos(vt::DM_NOZDIAG, vt::CONT_NOZ_MARK, sc(vt::NOZ_X0 + px(st.speed_kmh)), sc(vt::NOZ_Y0));
     shown(vt::CONT_NOZ_MARK, mark);
+}
+
+// ----------------------------------------------------------------------------- hidraulika
+namespace {
+/// UTF-8 → a VT Latin-1 fontja (ő → õ, ű → û, mint a poolban), legfeljebb max karakter
+std::string to_vt(const std::string &u, std::size_t max) {
+    std::string o;
+    for (std::size_t i = 0; i < u.size() && o.size() < max;) {
+        const unsigned char c = static_cast<unsigned char>(u[i]);
+        unsigned cp = c;
+        std::size_t n = 1;
+        if (c >= 0xF0) n = 4, cp = c & 0x07u;
+        else if (c >= 0xE0) n = 3, cp = c & 0x0Fu;
+        else if (c >= 0xC0) n = 2, cp = c & 0x1Fu;
+        for (std::size_t k = 1; k < n && i + k < u.size(); ++k) cp = (cp << 6) | (static_cast<unsigned char>(u[i + k]) & 0x3Fu);
+        i += n;
+        switch (cp) {
+        case 0x151: cp = 0xF5; break;   // ő → õ
+        case 0x150: cp = 0xD5; break;
+        case 0x171: cp = 0xFB; break;   // ű → û
+        case 0x170: cp = 0xDB; break;
+        case 0x2013: cp = '-'; break;
+        default: break;
+        }
+        o += static_cast<char>(cp <= 0xFF ? cp : '?');
+    }
+    return o;
+}
+
+/// a gombok / sorok sorrendje (csak a modulon beállított funkciók)
+int hydro_order(const hydro::Config &c, int out[hydro::CMD_COUNT]) {
+    static const int ORDER[hydro::CMD_COUNT] = {hydro::FOLD_ALL, hydro::LIFT,  hydro::TILT,  hydro::WING_L, hydro::WING_R,
+                                                hydro::FOLD1,    hydro::FOLD2, hydro::FOLD3, hydro::FOLD4,  hydro::LOCK,
+                                                hydro::DRAWBAR,  hydro::AUX1,  hydro::AUX2};
+    int n = 0;
+    for (int cmd : ORDER) {
+        if (!hydro::func_configured(c, cmd)) continue;
+        if (cmd == hydro::FOLD1 && c.fold_valves == 1) continue;   // egyszelepes nyitás = a Nyitás / Csukás gomb
+        out[n++] = cmd;
+    }
+    return n;
+}
+
+std::uint16_t hydro_icon(const hydro::Config &c, int cmd, int dir) {
+    if (cmd == hydro::FOLD_ALL) return vt::HYD_ICON[12][dir];
+    if (hydro::is_fold(cmd)) {
+        const int v = c.fold_valves >= 1 && c.fold_valves <= 4 ? c.fold_valves : 0;
+        const std::uint16_t ic = vt::HYD_FOLD_ICON[v][cmd - hydro::FOLD1][dir];
+        return ic ? ic : vt::HYD_ICON[8 + (cmd - hydro::FOLD1)][dir];
+    }
+    return cmd >= 0 && cmd < 8 ? vt::HYD_ICON[cmd][dir] : NONE;
+}
+
+const char *short_block(hydro::Block b) {
+    using hydro::Block;
+    switch (b) {
+    case Block::Fault: return "HIBA";
+    case Block::SpeedUnknown: return "nincs sebesség";
+    case Block::Speed: return "a gép mozog";
+    case Block::NoLiftSwitch: return "nincs végállás";
+    case Block::NotLifted: return "keret nincs fent";
+    case Block::TimeUp: return "idő letelt";
+    case Block::OtherMoving: return "másik mozog";
+    case Block::Stop: return "STOP";
+    case Block::BothDirs: return "két irány";
+    default: return "";
+    }
+}
+
+/// végállás-állapot röviden (irány 0 / 1)
+const char *end_text(int f, int dir) {
+    using namespace hydro;
+    if (is_fold(f)) return dir ? "csukva" : "nyitva";
+    switch (f) {
+    case LIFT:
+    case WING_L:
+    case WING_R: return dir ? "lent" : "fent";
+    case LOCK: return dir ? "oldva" : "zárva";
+    case TILT:
+    case DRAWBAR: return dir ? "jobb végállás" : "bal végállás";
+    default: return dir ? "B végállás" : "A végállás";
+    }
+}
+
+// a szórókeret részei (bal külső, bal belső, közép, jobb belső, jobb külső) → nyitószelep a változat szerint
+constexpr int PART_VALVE[5][5] = {{-1, -1, -1, -1, -1},
+                                  {0, 0, -1, 0, 0},
+                                  {1, 0, -1, 0, 1},
+                                  {1, 0, -1, 0, 2},
+                                  {2, 0, -1, 1, 3}};
+} // namespace
+
+void VtUi::text(std::uint16_t id, const std::string &utf8, std::size_t max_chars) {
+    const std::string v = to_vt(utf8, max_chars);
+    auto it = str_cache_.find(id);
+    if (it != str_cache_.end() && it->second == v) return;
+    if (!budget_ok()) return;
+    --budget_;
+    if (sink_->string_value(id, v)) {
+        ++sent_;
+        str_cache_[id] = v;
+    } else {
+        ++failed_;
+    }
+}
+
+bool VtUi::hydro_key(std::uint16_t id, bool pressed, bool held, bool released) {
+    int cmd = -1, dir = 0;
+    if (id >= vt::HYD_KEY_BASE && id < vt::HYD_KEY_BASE + hydro::CMD_COUNT * 2) {
+        cmd = (id - vt::HYD_KEY_BASE) / 2;
+        dir = (id - vt::HYD_KEY_BASE) % 2;
+    } else {
+        for (int i = 0; i < 8; ++i)
+            if (id == vt::K_HY[i]) {
+                cmd = slot_cmd_[i];
+                dir = slot_dir_[i];
+                if (cmd < 0) return true;   // üres hely
+            }
+    }
+    if (cmd < 0) return false;
+    HydroLink *h = hydro_.load();
+    const std::int64_t t = now_ms();
+    auto it = std::find_if(held_.begin(), held_.end(), [id](const HeldKey &k) { return k.key == id; });
+    if (pressed || held) {
+        if (it == held_.end()) {
+            held_.push_back({id, cmd, dir, t});
+        } else {
+            it->last_ms = t;
+            cmd = it->cmd;   // lenyomáskori jelentés (lapozás / beállítás-változás közben se váltson)
+            dir = it->dir;
+        }
+        if (h) h->hold(cmd, dir);
+    } else if (released) {
+        if (it != held_.end()) {
+            if (h) h->release(it->cmd, it->dir);
+            held_.erase(it);
+        } else if (h) {
+            h->release(cmd, dir);
+        }
+    }
+    return true;
+}
+
+void VtUi::hydro_tick() {
+    std::lock_guard<std::recursive_mutex> lk(mx_);
+    HydroLink *h = hydro_.load();
+    const std::int64_t t = now_ms();
+    const bool conn = sink_->connected();
+    for (auto it = held_.begin(); it != held_.end();) {
+        if (!conn || t - it->last_ms > 1000) {
+            if (h) h->release(it->cmd, it->dir);   // a terminál nem jelzi tovább a nyomva tartást
+            it = held_.erase(it);
+            continue;
+        }
+        if (h) h->hold(it->cmd, it->dir);
+        ++it;
+    }
+}
+
+void VtUi::update_hydro() {
+    using namespace hydro;
+    HydroLink *h = hydro_.load();
+    HydroView v;
+    if (h) v = h->view();
+    const bool ok = v.link && v.list && v.cfg.enabled;
+    const link::ModuleState &st = v.st;
+    int order[CMD_COUNT];
+    const int n = ok ? hydro_order(v.cfg, order) : 0;
+
+    // softkey-k: laponként 4 funkció × 2 irány
+    hpages_ = std::max(1, (n + 3) / 4);
+    if (hpage_.load() >= hpages_) hpage_ = 0;
+    const int first = hpage_.load() * 4;
+    for (int i = 0; i < 8; ++i) {
+        const int k = first + i / 2;
+        slot_cmd_[i] = k < n ? order[k] : -1;
+        slot_dir_[i] = i % 2;
+        num(vt::OP_K_HY[i], k < n ? hydro_icon(v.cfg, order[k], i % 2) : NONE);
+    }
+    num(vt::OP_K_HPAGE, hpages_ > 1 ? vt::HYD_PAGE_ICON[std::min(hpages_, 4)][hpage_.load() + 1] : NONE);
+
+    // szórókeret-rajz
+    const int var = ok ? std::min<int>(v.cfg.fold_valves, 4) : 0;
+    for (int p = 0; p < 5; ++p) {
+        std::uint8_t c = p == 2 ? C_GREY : 7;   // középrész szürke, nincs nyitás: ezüst
+        const int vi = PART_VALVE[var][p];
+        if (vi >= 0) {
+            const int f = FOLD1 + vi;
+            c = st.moving[f] >= 0 ? C_GREEN : (((st.ends >> (2 * f)) & 1u) ? C_WHITE : C_GREY);
+        }
+        fill(vt::FL_HPART[p], c);
+    }
+    shown(vt::CONT_HARROW_UP, ok && st.moving[LIFT] == 0);
+    shown(vt::CONT_HARROW_DOWN, ok && st.moving[LIFT] == 1);
+    shown(vt::CONT_HARROW_TL, ok && st.moving[TILT] == 0);
+    shown(vt::CONT_HARROW_TR, ok && st.moving[TILT] == 1);
+
+    // funkciósorok
+    for (int r = 0; r < vt::HYD_ROWS; ++r) {
+        if (r >= n) {
+            shown(vt::CONT_HROW[r], false);
+            continue;
+        }
+        const int f = order[r];
+        std::string state = "-";
+        std::uint8_t colour = 7;
+        if (f == FOLD_ALL) {
+            const bool mv = st.fold_stage > 0 &&
+                            (st.moving[FOLD1] >= 0 || st.moving[FOLD2] >= 0 || st.moving[FOLD3] >= 0 || st.moving[FOLD4] >= 0);
+            if (mv) {
+                state = st.fold_stage == 1 ? "belső tagok" : "külső tagok";
+                colour = C_GREEN;
+            } else if (st.fold_block == Block::AtEnd) {
+                state = "kész";
+            } else if (*short_block(st.fold_block)) {
+                state = short_block(st.fold_block);
+                colour = 14;
+            }
+        } else if (st.moving[f] >= 0) {
+            state = std::string(dir_name(f, st.moving[f])) + " - mozog";
+            colour = C_GREEN;
+        } else if ((st.faults >> f) & 1u) {
+            state = "HIBA";
+            colour = C_RED;
+        } else if (*short_block(st.block[f])) {
+            state = short_block(st.block[f]);
+            colour = 14;
+        } else if ((st.ends >> (2 * f)) & 1u) {
+            state = end_text(f, 0);
+        } else if ((st.ends >> (2 * f + 1)) & 1u) {
+            state = end_text(f, 1);
+        }
+        text(vt::OS_HNAME[r], func_name(v.cfg, f), 22);
+        text(vt::OS_HST[r], state, 16);
+        fill(vt::FL_HROW[r], colour);
+        shown(vt::CONT_HROW[r], true);
+    }
+
+    // üzenetsor
+    std::string msg;
+    if (!h || !v.link) msg = "A hidraulikamodul nem válaszol";
+    else if (!v.list) msg = "Funkciólista betöltése...";
+    else if (!v.cfg.enabled) msg = "A modulon nincs beállítva hidraulika";
+    else if (st.flags & link::S_STOP) msg = "STOP - engedj fel minden gombot";
+    else if (!(st.flags & link::S_RELAY_OK)) msg = "A modul relépanelje nem válaszol!";
+    else if (st.flags & link::S_FAULT) msg = "HIBA: nem jött végállás - engedd fel";
+    else {
+        for (const auto &k : held_) {
+            const Block b = k.cmd == FOLD_ALL ? st.fold_block : (k.cmd < FUNC_COUNT ? st.block[k.cmd] : Block::None);
+            if (b != Block::None && b != Block::AtEnd) {
+                msg = block_text(b);
+                break;
+            }
+        }
+        if (msg.empty() && st.fold_stage > 0)
+            msg = st.fold_stage == 1 ? "Keret: a belső tagok mozognak" : "Keret: a külső tagok mozognak";
+    }
+    text(vt::OS_HMSG, msg.empty() ? std::string(" ") : msg, 38);
 }
 
 } // namespace app
