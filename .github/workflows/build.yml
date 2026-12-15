@@ -39,7 +39,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [rcv17_16mb, agisoaux_8mb]
+        include:
+          - env: rcv17_16mb
+            dir: .
+          - env: agisoaux_8mb
+            dir: .
+          - env: waveshare_hidraulika   # hidraulikamodul (külön projekt)
+            dir: hidraulika
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -48,13 +54,13 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'hidraulika/platformio.ini') }}
       - name: PlatformIO telepítés
         run: python -m pip install 'platformio==6.1.18'
       - name: Fordítás
         run: |
           set -o pipefail
-          python -m platformio run -e ${{ matrix.env }} 2>&1 | tee build.log || {
+          python -m platformio run -d ${{ matrix.dir }} -e ${{ matrix.env }} 2>&1 | tee build.log || {
             # a fordítási hibák annotációként is (a napló nélkül is olvashatók)
             grep -E "error:|Error [0-9]|undefined reference|fatal" build.log | head -40 | while IFS= read -r l; do echo "::error::${l}"; done
             tail -25 build.log | while IFS= read -r l; do echo "::warning::${l}"; done
@@ -65,7 +71,7 @@ jobs:
           mv firmware/MANIFEST.json firmware/MANIFEST_${{ matrix.env }}.json
       # a fájlok egy ideiglenes (build-<sha>) előzetes kiadásba mennek – nem fogy az Actions artifact tárhely
       - name: Feltöltés az ideiglenes kiadásba
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -125,7 +131,7 @@ jobs:
           git commit -q -m "Windows-program képernyő-ellenőrzés ($env:GITHUB_SHA)"
           git push -f origin ci-preview
       - name: Feltöltés az ideiglenes kiadásba
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -144,7 +150,8 @@ jobs:
   release:
     name: Letölthető .bin fájlok (GitHub Release)
     needs: [tests, firmware, windows]
-    if: github.event_name != 'pull_request'
+    # kiadás csak a main ágról (más ágon kézi indítás = csak fordítás és tesztek)
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -164,6 +171,8 @@ jobs:
           PERMETEZO_RCV17_16MB_*    – ESP32S3 RCv1.7 (16 MB, PSRAM nélkül) – éles hardver, valódi kimenetekkel, Ethernet
           PERMETEZO_AGISOAUX_8MB_*  – AgIsoAuxInputs ESP32-S3R8N8 (8 MB) – VT/TC teszt, kimenetek nélkül
           PERMETEZO_WINDOWS_*.exe   – Windows kezelőprogram (a terminál felülete + diagnosztika), telepítés nélkül fut
+
+          HIDRAULIKA_WAVESHARE_16MB_* – hidraulikamodul (Waveshare ESP32-S3-ETH-8DI-8RO-C): saját Wi-Fi (HIDRAULIKA-xxxx), http://192.168.4.1
 
           RCv1.7: az első feltöltés előtt a flash VDD_SPI eFuse 3,3 V-ra égetése kötelező (GPIO45)!
 

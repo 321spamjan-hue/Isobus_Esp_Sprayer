@@ -311,6 +311,28 @@ vezérlő hibájától függetlenül működjenek.
   1–2 perc 250 kbit/s-on. Indításkor verzió / protokoll egyeztetés: eltérésnél a master nem engedi a hidraulikát.
   A kiadásban mindkét .bin; első feltöltés USB-n.
 
+## Hidraulikamodul – döntések (2026-12-15), 1. lépés kész (hidraulika/, v0.1.0)
+
+- **Felosztás:** az RCv1.7 a permetezést, a **Waveshare ESP32-S3-ETH-8DI-8RO-C** a hidraulikát végzi (8 relé
+  10 A, 8 optós bemenet a végállásoknak, izolált CAN). Az automata keretvezérlés és az automata vonórúd is erre
+  a modulra kerül (kiegészítő panellel: arányos szelep PWM, analóg bemenetek) – a kézi hidraulika azért van itt,
+  mert ugyanazokat a szelepeket mozgatják; egy modul, egy biztonsági lánc.
+- **Szabadon beállítható séma** (nem egy géphez): van-e hidraulika; funkciónként vezérlés (nincs / irányonként
+  tekercs / választószelep – irány a traktor karjáról), kimenetek, végállások, max. mozgásidő; közös
+  nyomásszelep; nyitás 1–4 szeleppel (egész keret / belső+külső / belső+bal+jobb külső / mind külön),
+  fokozatos sorrend; reteszelések (álló gép, emelt keret, egyszerre egy funkció).
+- **A beállítás a modul saját webes felületén** (a séma ott tárolódik, ahol végrehajtódik – nincs
+  szinkronizálás); a terminálon csak a kezelés és az állapot jelenik meg. A modul induláskor elküldi a
+  funkciólistát a permetezővezérlőnek (2. lépés).
+- **AUX-N:** minden hidraulikafunkció AUX-N funkció is lesz (irányonként nyomva tartós). Korlát: a pool
+  AUX-listája rögzített, ezért a kiosztáskor az összes lehetséges hidraulikafunkció látszik.
+- **Biztonság:** nyomva tartás (300 ms-on belül ismételt parancs), STOP-retesz, hibahatár végállással,
+  **őrrelé** a tekercsek közös tápjában (a TCA9554 lefagyáskor megtartaná az állapotot), feladat-őrkutya.
+- **Következik:** 2. lépés – ISOBUS-kapcsolat a permetezővezérlővel (saját cím, gyártói üzenetek, életjel,
+  parancs / állapot / funkciólista); 3. lépés – VT Hidraulika oldal + AUX-N az RCv1.7-en.
+- **Nyitott:** a GPIO47 (őrrelé életjel) hozzáférhetősége a panel tüskesorán; relébővítő típusa (most:
+  TCA9554 / PCA9554, 0x21).
+
 ## Elmélet – automata vonórúd, 2026-11-05
 
 - **Elfordulási sebesség forrása:** saját giroszkóp a traktoron (fő forrás) – BNO085 / BNO086 soros (RVC) módban,

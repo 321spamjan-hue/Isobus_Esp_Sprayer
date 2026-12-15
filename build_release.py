@@ -29,11 +29,22 @@ BOARDS = {
                      "AgIsoAuxInputs ESP32-S3R8N8 (8 MB, CAN GPIO10/11)"),
     "waveshare_8di8ro": ("PERMETEZO_WAVESHARE_16MB", "partitions_16mb.csv", 0x700000, 0x1000000,
                          "Waveshare ESP32-S3-ETH-8DI-8RO-C (16 MB, CAN GPIO17/18)"),
+    # külön PlatformIO projekt a hidraulika/ mappában
+    "waveshare_hidraulika": ("HIDRAULIKA_WAVESHARE_16MB", "partitions_16mb.csv", 0x700000, 0x1000000,
+                             "Hidraulikamodul – Waveshare ESP32-S3-ETH-8DI-8RO-C (16 MB)"),
 }
+# környezet → (projektmappa, verzió makró); ami nincs itt, az a fő projekt
+PROJECTS = {"waveshare_hidraulika": ("hidraulika", "HYDRO_FW_VERSION")}
 
 
-def fw_version() -> str:
-    m = re.search(r'SPRAYER_FW_VERSION=\\"([^"\\]+)\\"', (ROOT / "platformio.ini").read_text(encoding="utf-8"))
+def project_dir(env: str) -> Path:
+    return ROOT / PROJECTS[env][0] if env in PROJECTS else ROOT
+
+
+def fw_version(env: str = "") -> str:
+    macro = PROJECTS[env][1] if env in PROJECTS else "SPRAYER_FW_VERSION"
+    ini = (project_dir(env) / "platformio.ini").read_text(encoding="utf-8")
+    m = re.search(macro + r'=\\"([^"\\]+)\\"', ini)
     return m.group(1) if m else "0.0.0"
 
 
@@ -43,7 +54,7 @@ def sha256(p: Path) -> str:
 
 def validate_partition_table(env: str):
     _, table, slot, flash, _ = BOARDS[env]
-    t = (ROOT / table).read_text(encoding="utf-8")
+    t = (project_dir(env) / table).read_text(encoding="utf-8")
     assert f"ota_0,      app,  ota_0,    0x20000,   {hex(slot)}" in t, table
     assert f"ota_1,      app,  ota_1,    {hex(0x20000 + slot)},  {hex(slot)}" in t, table
     assert "otadata,    data, ota,      0x19000,   0x2000" in t, table
@@ -73,12 +84,12 @@ def merge_bin(parts, destination: Path, max_flash=0x1000000):
 def build(env: str, skip_compile=False):
     prefix, _, slot, flash, board = BOARDS[env]
     validate_partition_table(env)
-    build_dir = ROOT / ".pio" / "build" / env
+    build_dir = project_dir(env) / ".pio" / "build" / env
     if not skip_compile:
         exe = shutil.which("pio") or shutil.which("platformio")
         if not exe:
             raise RuntimeError("PlatformIO nem található (telepítsd: pip install platformio)")
-        subprocess.run([exe, "run", "-e", env], cwd=ROOT, check=True)
+        subprocess.run([exe, "run", "-e", env], cwd=project_dir(env), check=True)
     boot, parts, app = build_dir / "bootloader.bin", build_dir / "partitions.bin", build_dir / "firmware.bin"
     for p in (boot, parts, app):
         if not p.exists():
@@ -91,7 +102,7 @@ def build(env: str, skip_compile=False):
     if boot.read_bytes()[:1] != b"\xe9":
         raise RuntimeError("A bootloader nem ESP kép")
     OUT.mkdir(exist_ok=True)
-    stem = f"{prefix}_v{fw_version().replace('.', '')}"
+    stem = f"{prefix}_v{fw_version(env).replace('.', '')}"
     ota, full = OUT / f"{stem}_OTA.bin", OUT / f"{stem}_FULL_0x0.bin"
     shutil.copyfile(app, ota)
     merge_bin([(0x0, boot), (0x8000, parts), (APP_ADDRESS, app)], full, flash)
@@ -100,6 +111,7 @@ def build(env: str, skip_compile=False):
     manifest["firmware"] = fw_version()
     manifest[env] = {
         "board": board,
+        "version": fw_version(env),
         "flash_size_bytes": flash,
         "usb_full_flash_address": "0x0",
         "files": {p.name: {"bytes": p.stat().st_size, "sha256": sha256(p)} for p in (full, ota)},

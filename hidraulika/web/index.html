@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Hidraulikamodul</title>
+<style>
+:root{--bg:#f3f4f1;--card:#fff;--ink:#1d2420;--mute:#66706a;--line:#d9ddd8;--acc:#2f6f4f;--acc-ink:#fff;--warn:#b26a00;--bad:#b3261e;--bad-ink:#fff;--on:#2f8f5b;--off:#c8cdc8;--btn:#e7eae6}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121614;--card:#1b201d;--ink:#e6ebe7;--mute:#98a39c;--line:#2c3430;--acc:#5fb98a;--acc-ink:#0d1410;--warn:#e0a03a;--bad:#e5534b;--bad-ink:#fff;--on:#4cc38a;--off:#3a433e;--btn:#262d29}}
+:root[data-theme=dark]{--bg:#121614;--card:#1b201d;--ink:#e6ebe7;--mute:#98a39c;--line:#2c3430;--acc:#5fb98a;--acc-ink:#0d1410;--warn:#e0a03a;--bad:#e5534b;--bad-ink:#fff;--on:#4cc38a;--off:#3a433e;--btn:#262d29}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px 0}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.top h1{font-size:17px;margin:0;flex:1;min-width:140px}
+.pill{font-size:12px;padding:3px 8px;border-radius:99px;background:var(--btn);color:var(--mute);white-space:nowrap}
+.pill.ok{background:var(--on);color:#fff}.pill.bad{background:var(--bad);color:var(--bad-ink)}.pill.warn{background:var(--warn);color:#fff}
+nav{display:flex;gap:2px;margin-top:8px;overflow-x:auto}
+nav button{border:0;background:none;color:var(--mute);padding:9px 12px;font:inherit;font-weight:600;border-bottom:3px solid transparent;cursor:pointer;white-space:nowrap}
+nav button.on{color:var(--ink);border-bottom-color:var(--acc)}
+main{max-width:920px;margin:0 auto;padding:14px 16px 60px}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 8px}
+.muted{color:var(--mute);font-size:13px}
+.stop{width:100%;padding:16px;border:0;border-radius:12px;background:var(--bad);color:var(--bad-ink);font:700 20px system-ui;letter-spacing:.06em;margin-bottom:12px;cursor:pointer}
+.fn{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center}
+.fn .name{font-weight:600}
+.fn .st{grid-column:1/-1;font-size:13px;color:var(--mute);min-height:18px}
+.fn .st.bad{color:var(--bad)}.fn .st.mv{color:var(--on);font-weight:600}
+.dirs{display:flex;gap:8px}
+.hold{min-width:96px;padding:14px 10px;border:1px solid var(--line);border-radius:10px;background:var(--btn);color:var(--ink);font:600 15px system-ui;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+.hold.big{min-width:0;flex:1;padding:20px 10px;font-size:18px}
+.hold.act{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.hold:disabled{opacity:.45}
+.ends{display:flex;gap:6px;font-size:12px;color:var(--mute);margin-top:2px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--off);margin-right:4px;vertical-align:middle}
+.dot.on{background:var(--on)}
+.sub{margin-top:10px;border-top:1px dashed var(--line);padding-top:10px;display:grid;gap:12px}
+label.row{display:flex;align-items:center;gap:8px;padding:5px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 18px}
+select,input[type=number],input[type=text],input[type=password]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-width:100%}
+input[type=number]{width:68px}
+table{border-collapse:collapse;width:100%}
+td,th{padding:6px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;font-size:14px}
+th{font-size:12px;color:var(--mute);font-weight:600}
+.ftab{overflow-x:auto}
+.ftab table{min-width:720px}
+.ftab td:first-child{font-weight:600;min-width:150px}
+.act{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.btn{border:0;border-radius:9px;padding:10px 16px;font:600 15px system-ui;background:var(--acc);color:var(--acc-ink);cursor:pointer}
+.btn.sec{background:var(--btn);color:var(--ink);border:1px solid var(--line)}
+.msg{padding:8px 10px;border-radius:8px;font-size:14px;margin-top:8px}
+.msg.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.msg.ok{background:color-mix(in srgb,var(--on) 16%,transparent);color:var(--on)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:8px;font-size:13px;background:var(--bg)}
+.tile b{display:block;font-size:14px}
+.tile.on{border-color:var(--on);box-shadow:inset 0 0 0 1px var(--on)}
+.tile.bad{border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+.tile .hold{min-width:0;width:100%;padding:8px;margin-top:6px;font-size:13px}
+pre{white-space:pre-wrap;font:12px/1.35 ui-monospace,Consolas,monospace;margin:0;max-height:340px;overflow:auto}
+.warnbox{border-left:4px solid var(--warn);padding:8px 10px;background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:6px;font-size:14px}
+footer{text-align:center;color:var(--mute);font-size:12px;padding:20px}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>Hidraulikamodul</h1>
+    <span class="pill" id="pSpeed">sebesség: –</span>
+    <span class="pill" id="pGuard">őrrelé</span>
+    <span class="pill" id="pLink">kapcsolat…</span>
+  </div>
+  <nav>
+    <button data-p="run" class="on">Kezelés</button>
+    <button data-p="cfg">Beállítás</button>
+    <button data-p="diag">Diagnosztika</button>
+    <button data-p="sys">Rendszer</button>
+  </nav>
+</header>
+<main>
+<section id="run" class="on">
+  <button class="stop" id="stop">STOP</button>
+  <div id="runEmpty" class="card" hidden>
+    <h2>Nincs beállított hidraulika</h2>
+    <div class="muted">A gép hidraulikáját a <b>Beállítás</b> oldalon add meg (funkciók, kimenetek, végállások).</div>
+  </div>
+  <div id="runList"></div>
+  <div class="muted">Minden mozgás csak addig tart, amíg a gombot nyomod. A STOP után minden gombot fel kell engedni.</div>
+</section>
+
+<section id="cfg">
+  <div class="card">
+    <h2>Általános</h2>
+    <div class="grid2">
+      <label class="row"><input type="checkbox" id="c_en"> Van hidraulika a gépen</label>
+      <label class="row"><input type="checkbox" id="c_ext"> Relébővítő (0x21) → kimenet 9–16</label>
+      <label class="row">Közös nyomásszelep: <select id="c_press"></select></label>
+      <label class="row"><input type="checkbox" id="c_single"> Egyszerre csak egy funkció mozoghat</label>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Keretnyitás</h2>
+    <label class="row">Nyitószelepek: <select id="c_fold">
+      <option value="0">Nincs nyitás</option>
+      <option value="1">1 – az egész keret egy szeleppel</option>
+      <option value="2">2 – belső tagok + külső tagok</option>
+      <option value="3">3 – belső tagok + bal külső + jobb külső</option>
+      <option value="4">4 – minden tag külön</option>
+    </select></label>
+    <div class="muted">Nyitásnál a belső tagok mozognak előbb, csukásnál a külsők. A következő tagra akkor lép, ha az előző elérte a végállást – végálláskapcsoló nélkül a max. mozgásidő után.</div>
+    <div class="grid2" style="margin-top:6px">
+      <label class="row"><input type="checkbox" id="c_lk_spd"> Nyitás / csukás csak álló gépnél (max. <input type="number" id="c_spd_max" step="0.1" min="0.1" max="20"> km/h)</label>
+      <label class="row"><input type="checkbox" id="c_lk_lift"> Nyitás / csukás csak felemelt keretnél</label>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Funkciók</h2>
+    <div class="muted" style="margin-bottom:6px"><b>Irányonként tekercs</b>: saját irányváltó szelep, két kimenet. <b>Választószelep</b>: egy kimenet, az irányt a traktor kara adja. A végálláskapcsoló irányonként megadható; nélküle a max. idő után áll meg.</div>
+    <div class="ftab"><table>
+      <thead><tr><th>Funkció</th><th>Vezérlés</th><th>Kimenet 1</th><th>Kimenet 2</th><th>Végállás 1</th><th>Végállás 2</th><th>Max. idő (s)</th></tr></thead>
+      <tbody id="ftab"></tbody>
+    </table></div>
+  </div>
+  <div class="card">
+    <h2>Bemenetek (végálláskapcsolók)</h2>
+    <div class="muted">Bejelölve: nyitó (NC) kapcsoló – végálláson bont. Üresen: záró (NO) – végálláson feszültséget ad.</div>
+    <div class="grid2" id="ncList"></div>
+  </div>
+  <div class="card">
+    <h2>Kimenetkiosztás</h2>
+    <div class="tiles" id="outMap"></div>
+  </div>
+  <div class="act">
+    <button class="btn" id="save">Mentés</button>
+    <button class="btn sec" id="reload">Visszavonás</button>
+    <span class="muted" id="cfgDirty"></span>
+  </div>
+  <div id="cfgMsg"></div>
+</section>
+
+<section id="diag">
+  <div class="card">
+    <h2>Bemenetek</h2>
+    <div class="tiles" id="dIn"></div>
+  </div>
+  <div class="card">
+    <h2>Relék</h2>
+    <label class="row"><input type="checkbox" id="svc"> Szerviz: relépróba (a relé addig húz be, amíg a gombot nyomod – a hidraulika mozoghat!)</label>
+    <div class="tiles" id="dOut"></div>
+  </div>
+  <div class="card">
+    <h2>Busz és relépanel</h2>
+    <table id="dBus"></table>
+  </div>
+  <div class="card">
+    <h2>Lábkiosztás</h2>
+    <table id="pins"></table>
+  </div>
+</section>
+
+<section id="sys">
+  <div class="card">
+    <h2>Modul</h2>
+    <table id="sysInfo"></table>
+  </div>
+  <div class="card">
+    <h2>Firmware frissítés</h2>
+    <div class="muted">Csak az <b>…_OTA.bin</b> tölthető fel ide (a FULL_0x0.bin USB-n megy). Frissítés alatt a hidraulika áll.</div>
+    <div class="act"><input type="file" id="otaFile" accept=".bin"><button class="btn" id="otaGo">Feltöltés</button></div>
+    <div id="otaMsg"></div>
+  </div>
+  <div class="card">
+    <h2>Wi-Fi jelszó</h2>
+    <div class="act"><input type="password" id="wpass" placeholder="8–32 karakter" maxlength="32"><button class="btn sec" id="wsave">Mentés</button></div>
+    <div id="wMsg"></div>
+  </div>
+  <div class="card">
+    <h2>Napló</h2>
+    <pre id="log"></pre>
+    <div class="act"><button class="btn sec" id="logRefresh">Frissítés</button><button class="btn sec" id="restart">Újraindítás</button></div>
+  </div>
+</section>
+</main>
+<footer>Készítette: Balogh Dávid &amp; Claude</footer>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[n,v]of Object.entries(a)){if(n==="class")e.className=v;else if(n.startsWith("on"))e.addEventListener(n.slice(2),v);else if(v!==undefined&&v!==null&&v!==false)e.setAttribute(n,v===true?"":v)}for(const c of k.flat())if(c!=null)e.append(c);return e};
+const FUNCS=[["lift","Keretemelés",["Fel","Le"]],["tilt","Keretbillentés",["Balra","Jobbra"]],["wingl","Bal szárny billentés",["Fel","Le"]],["wingr","Jobb szárny billentés",["Fel","Le"]],["lock","Ingazár",["Zár","Old"]],["drawbar","Vonórúd (kézi)",["Balra","Jobbra"]],["aux1","Szabad funkció 1",["A irány","B irány"]],["aux2","Szabad funkció 2",["A irány","B irány"]],["fold1","",["Nyit","Csuk"]],["fold2","",["Nyit","Csuk"]],["fold3","",["Nyit","Csuk"]],["fold4","",["Nyit","Csuk"]]];
+const FOLDN=[[],["Keret (egyben)"],["Belső tagok","Külső tagok"],["Belső tagok","Bal külső tag","Jobb külső tag"],["Bal belső tag","Jobb belső tag","Bal külső tag","Jobb külső tag"]];
+let S=null,cfg={},cfgLoaded=false,dirty=false;
+
+// ---------------------------------------------------------------- lapok
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));document.querySelectorAll("section").forEach(s=>s.classList.toggle("on",s.id===b.dataset.p));if(b.dataset.p==="sys")loadLog();if(b.dataset.p==="cfg"&&!dirty)loadCfg()});
+
+// ---------------------------------------------------------------- nyomva tartás
+const holds=new Map();
+function post(url,body){return fetch(url,{method:"POST",body,headers:{"Content-Type":"text/plain"}})}
+function holdBtn(label,body,cls){
+  const b=el("button",{class:"hold"+(cls?" "+cls:"")},label);
+  const start=e=>{e.preventDefault();if(b.disabled||holds.has(b))return;try{b.setPointerCapture(e.pointerId)}catch(_){}b.classList.add("act");const send=()=>post("/api/hold",body).catch(()=>{});send();holds.set(b,setInterval(send,100))};
+  const end=()=>{const t=holds.get(b);if(t){clearInterval(t);holds.delete(b)}b.classList.remove("act")};
+  b.addEventListener("pointerdown",start);["pointerup","pointercancel","lostpointercapture","pointerleave"].forEach(n=>b.addEventListener(n,end));
+  b.addEventListener("contextmenu",e=>e.preventDefault());
+  return b;
+}
+function releaseAll(){for(const[b,t]of holds){clearInterval(t);b.classList.remove("act")}holds.clear()}
+window.addEventListener("blur",releaseAll);document.addEventListener("visibilitychange",()=>{if(document.hidden)releaseAll()});
+$("#stop").onclick=()=>{releaseAll();post("/api/stop","")};
+
+// ---------------------------------------------------------------- kezelés
+let runSig="";
+function renderRun(){
+  const h=S.hyd,list=$("#runList");
+  const conf=h.f.filter(f=>f.c);
+  $("#runEmpty").hidden=h.en&&(conf.length>0);
+  const sig=JSON.stringify([h.en,h.fold.c,conf.map(f=>[f.k,f.n,f.ctrl,f.e])]);
+  if(sig!==runSig){runSig=sig;releaseAll();list.replaceChildren();
+    if(h.fold.c){
+      const c=el("div",{class:"card",id:"r_fold"},el("h2",{},"Keret nyitás / csukás"),
+        el("div",{class:"dirs"},holdBtn("Nyitás","c=fold&d=0","big"),holdBtn("Csukás","c=fold&d=1","big")),
+        el("div",{class:"fn"},el("div",{class:"st",id:"st_fold"})));
+      const sub=el("div",{class:"sub"},el("div",{class:"muted"},"Tagonként:"));
+      h.f.filter(f=>f.c&&f.k.startsWith("fold")).forEach(f=>sub.append(fnRow(f)));
+      c.append(sub);list.append(c);
+    }
+    const others=conf.filter(f=>!f.k.startsWith("fold"));
+    if(others.length){const c=el("div",{class:"card"},el("h2",{},"Funkciók"));const g=el("div",{class:"sub",style:"border:0;margin:0;padding:0"});others.forEach(f=>g.append(fnRow(f)));c.append(g);list.append(c)}
+  }
+  for(const f of conf){
+    const st=$("#st_"+f.k);if(!st)continue;
+    st.className="st"+(f.mv>=0?" mv":(f.fault?" bad":""));
+    st.textContent=f.mv>=0?("mozog: "+f.d[f.mv]):(f.b||"");
+    for(let d=0;d<2;d++){const e=$("#e_"+f.k+d);if(e)e.classList.toggle("on",!!f.ea[d])}
+  }
+  const fs=$("#st_fold");if(fs){const mv=h.f.some(f=>f.k.startsWith("fold")&&f.mv>=0);fs.className="st"+(mv?" mv":"");fs.textContent=mv?("mozog – "+(h.fold.stage===1?"belső":"külső")+" tagok"):(h.fold.b||"")}
+}
+function fnRow(f){
+  const ends=el("div",{class:"ends"});
+  for(let d=0;d<2;d++)if(f.e[d])ends.append(el("span",{},el("span",{class:"dot",id:"e_"+f.k+d}),f.d[d]+" végállás"));
+  return el("div",{class:"fn"},el("div",{},el("div",{class:"name"},f.n),f.ctrl===2?el("div",{class:"muted"},"irány: traktor kara"):null,ends),
+    el("div",{class:"dirs"},holdBtn(f.d[0],"c="+f.k+"&d=0"),holdBtn(f.d[1],"c="+f.k+"&d=1")),
+    el("div",{class:"st",id:"st_"+f.k}));
+}
+
+// ---------------------------------------------------------------- beállítás
+function parseCfg(t){const o={};t.split("\n").forEach(l=>{const i=l.indexOf("=");if(i>0)o[l.slice(0,i)]=l.slice(i+1)});return o}
+function cfgText(){return Object.entries(cfg).map(([k,v])=>k+"="+v).join("\n")+"\n"}
+function nOut(){return $("#c_ext").checked?16:8}
+function outOpts(sel,v){sel.replaceChildren(el("option",{value:0},"–"));for(let i=1;i<=nOut();i++)sel.append(el("option",{value:i},"Relé "+i));sel.value=+v<=nOut()?v:0}
+function inOpts(sel,v){sel.replaceChildren(el("option",{value:0},"nincs"));for(let i=1;i<=8;i++)sel.append(el("option",{value:i},"DI"+i));sel.value=v}
+function fname(k,i){if(k.startsWith("fold")){const n=+cfg.fold||0,j=+k.slice(4)-1;return FOLDN[n][j]||""}if((k==="aux1"||k==="aux2")&&cfg["f."+k+".name"])return cfg["f."+k+".name"];return FUNCS[i][1]}
+async function loadCfg(){
+  try{const r=await fetch("/api/config");cfg=parseCfg(await r.text());cfgLoaded=true;setDirty(false);renderCfg();$("#cfgMsg").replaceChildren()}catch(e){}
+}
+function bindChk(id,key){const e=$(id);e.checked=cfg[key]==="1";e.onchange=()=>{cfg[key]=e.checked?"1":"0";setDirty(true);renderCfg()}}
+function renderCfg(){
+  bindChk("#c_en","en");bindChk("#c_ext","ext");bindChk("#c_single","single");bindChk("#c_lk_spd","lk_spd");bindChk("#c_lk_lift","lk_lift");
+  const sm=$("#c_spd_max");sm.value=cfg.spd_max||"1.0";sm.onchange=()=>{cfg.spd_max=sm.value;setDirty(true)};
+  const fold=$("#c_fold");fold.value=cfg.fold||"0";fold.onchange=()=>{cfg.fold=fold.value;setDirty(true);renderCfg()};
+  const pr=$("#c_press");outOpts(pr,cfg.press||0);pr.onchange=()=>{cfg.press=pr.value;setDirty(true);renderMap()};
+  const tb=$("#ftab");tb.replaceChildren();
+  const nf=+cfg.fold||0;
+  FUNCS.forEach(([k,,dirs],i)=>{
+    if(k.startsWith("fold")&&+k.slice(4)>nf)return;
+    const p="f."+k+".";
+    const ctrl=el("select",{},el("option",{value:0},"Nincs"),el("option",{value:1},"Irányonként tekercs"),el("option",{value:2},"Választószelep"));
+    ctrl.value=cfg[p+"ctrl"]||"0";
+    const o1=el("select"),o2=el("select"),e1=el("select"),e2=el("select");
+    outOpts(o1,cfg[p+"o1"]||0);outOpts(o2,cfg[p+"o2"]||0);inOpts(e1,cfg[p+"e1"]||0);inOpts(e2,cfg[p+"e2"]||0);
+    const mx=el("input",{type:"number",min:1,max:120,step:"0.5",value:cfg[p+"max"]||"20.0"});
+    const name=(k==="aux1"||k==="aux2")?el("input",{type:"text",maxlength:22,placeholder:FUNCS[i][1],value:cfg[p+"name"]||""}):null;
+    const lab=el("td",{},name||fname(k,i));
+    const sync=()=>{const c=+ctrl.value;[o1,e1,e2,mx].forEach(x=>x.disabled=!c);o2.disabled=c!==1;if(c===2)o2.value=0};
+    const ch=()=>{cfg[p+"ctrl"]=ctrl.value;cfg[p+"o1"]=o1.value;cfg[p+"o2"]=o2.value;cfg[p+"e1"]=e1.value;cfg[p+"e2"]=e2.value;cfg[p+"max"]=mx.value;if(name)cfg[p+"name"]=name.value.replace(/[\n=]/g," ");sync();setDirty(true);renderMap()};
+    [ctrl,o1,o2,e1,e2,mx].forEach(x=>x.onchange=ch);if(name)name.oninput=ch;
+    sync();
+    tb.append(el("tr",{},lab,el("td",{},ctrl),el("td",{title:dirs[0]},o1,el("div",{class:"muted"},dirs[0])),el("td",{},o2,el("div",{class:"muted"},dirs[1])),el("td",{},e1,el("div",{class:"muted"},dirs[0])),el("td",{},e2,el("div",{class:"muted"},dirs[1])),el("td",{},mx)));
+  });
+  const nc=$("#ncList");nc.replaceChildren();
+  for(let i=0;i<8;i++){const c=el("input",{type:"checkbox"});c.checked=((+cfg.nc||0)>>i)&1;c.onchange=()=>{let v=+cfg.nc||0;v=c.checked?v|(1<<i):v&~(1<<i);cfg.nc=String(v);setDirty(true)};nc.append(el("label",{class:"row"},c,"DI"+(i+1)+" – NC"+inUse(i+1)))}
+  renderMap();
+}
+function inUse(n){const u=[];const nf=+cfg.fold||0;FUNCS.forEach(([k,,d],i)=>{if(k.startsWith("fold")&&+k.slice(4)>nf)return;const p="f."+k+".";if(+cfg[p+"ctrl"]&&+cfg[p+"e1"]===n)u.push(fname(k,i)+" "+d[0]);if(+cfg[p+"ctrl"]&&+cfg[p+"e2"]===n)u.push(fname(k,i)+" "+d[1])});return u.length?" ("+u.join(", ")+")":""}
+function outUse(){const m={};const add=(o,t)=>{o=+o;if(o)(m[o]=m[o]||[]).push(t)};add(cfg.press,"Nyomásszelep");const nf=+cfg.fold||0;FUNCS.forEach(([k,,d],i)=>{if(k.startsWith("fold")&&+k.slice(4)>nf)return;const p="f."+k+".",c=+cfg[p+"ctrl"];if(!c)return;if(c===1){add(cfg[p+"o1"],fname(k,i)+" "+d[0]);add(cfg[p+"o2"],fname(k,i)+" "+d[1])}else add(cfg[p+"o1"],fname(k,i))});return m}
+function renderMap(){const m=outUse(),box=$("#outMap");box.replaceChildren();for(let i=1;i<=nOut();i++){const u=m[i]||[];box.append(el("div",{class:"tile"+(u.length>1?" bad":"")},el("b",{},"Relé "+i),u.length?u.join(" / "):el("span",{class:"muted"},"szabad"),u.length>1?el("div",{style:"color:var(--bad)"},"ütközés!"):null))}}
+function setDirty(d){dirty=d;$("#cfgDirty").textContent=d?"Nem mentett változás":""}
+$("#reload").onclick=loadCfg;
+$("#save").onclick=async()=>{
+  const m=$("#cfgMsg");
+  try{const r=await post("/api/config",cfgText());const j=await r.json();
+    if(j.ok){m.replaceChildren(el("div",{class:"msg ok"},"Mentve – a beállítás érvényes."));setDirty(false);runSig=""}
+    else m.replaceChildren(el("div",{class:"msg bad"},el("b",{},"Nem mentettem:"),el("ul",{},(j.errors||[j.error]).map(e=>el("li",{},e)))));
+  }catch(e){m.replaceChildren(el("div",{class:"msg bad"},"Kapcsolati hiba"))}
+};
+
+// ---------------------------------------------------------------- diagnosztika
+let diagSig="";
+function renderDiag(){
+  const h=S.hyd,sys=S.sys;
+  const names={};h.f.forEach(f=>{if(!f.c)return;for(let d=0;d<2;d++)if(f.e[d])names[f.e[d]]=f.n+" – "+f.d[d]});
+  const di=$("#dIn");di.replaceChildren();
+  for(let i=0;i<8;i++){const raw=(h.di_raw>>i)&1,act=(h.di>>i)&1;di.append(el("div",{class:"tile"+(act?" on":"")},el("b",{},"DI"+(i+1)),el("div",{},raw?"feszültség":"nincs jel"),el("div",{class:"muted"},names[i+1]||"–")))}
+  const sig=h.nout+"|"+$("#svc").checked;
+  if(sig!==diagSig){diagSig=sig;releaseAll();const box=$("#dOut");box.replaceChildren();
+    for(let i=1;i<=h.nout;i++){const t=el("div",{class:"tile",id:"rt"+i},el("b",{},"Relé "+i),el("div",{id:"rs"+i},"–"));if($("#svc").checked)t.append(holdBtn("Próba","t="+i));box.append(t)}}
+  for(let i=1;i<=h.nout;i++){const on=(sys.io.written>>(i-1))&1;$("#rt"+i).classList.toggle("on",!!on);$("#rs"+i).textContent=on?"behúzva":"elengedve"}
+  const row=(a,b)=>el("tr",{},el("td",{},a),el("td",{},b));
+  $("#dBus").replaceChildren(row("Relépanel (0x20)",sys.io.relay?"rendben":"NEM VÁLASZOL"),row("Relébővítő (0x21)",cfg.ext==="1"||h.nout>8?(sys.io.ext?"rendben":"NEM VÁLASZOL"):"nincs bekapcsolva"),row("I2C hibák",sys.io.i2c_err),
+    row("CAN",sys.can.started?sys.can.state:"nem indult"),row("CAN üzenetek",sys.can.frames+" (sebesség: "+sys.can.speed_frames+")"),row("Sebesség forrása",h.speed_ok?sys.can.src+" – "+h.speed.toFixed(1)+" km/h":"nincs (1 s-on belül nem jött sebességüzenet)"),row("Őrrelé életjel",h.guard?"aktív (mozgás)":"áll"));
+}
+$("#svc").onchange=()=>{diagSig="";if(S)renderDiag()};
+
+// ---------------------------------------------------------------- rendszer
+function renderSys(){const s=S.sys,row=(a,b)=>el("tr",{},el("td",{},a),el("td",{},b));const up=s.up;
+  $("#sysInfo").replaceChildren(row("Firmware",s.fw),row("Panel",s.board),row("Wi-Fi",s.ssid+" – http://192.168.4.1"),row("Üzemidő",Math.floor(up/3600)+" óra "+Math.floor(up%3600/60)+" perc"),row("Szabad memória",Math.round(s.heap/1024)+" kB"))}
+async function loadLog(){try{$("#log").textContent=await (await fetch("/api/log")).text()}catch(e){}}
+$("#logRefresh").onclick=loadLog;
+$("#restart").onclick=()=>{if(confirm("Újraindítod a modult?"))post("/api/restart","")};
+$("#wsave").onclick=async()=>{const r=await post("/api/wifi","pass="+$("#wpass").value);const j=await r.json();$("#wMsg").replaceChildren(el("div",{class:"msg "+(j.ok?"ok":"bad")},j.ok?"Mentve – újraindítás után érvényes.":j.error))};
+$("#otaGo").onclick=()=>{const f=$("#otaFile").files[0],m=$("#otaMsg");if(!f)return;const x=new XMLHttpRequest();x.open("POST","/api/ota");
+  x.upload.onprogress=e=>{if(e.lengthComputable)m.replaceChildren(el("div",{class:"msg"},"Feltöltés: "+Math.round(e.loaded*100/e.total)+" %"))};
+  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(_){}m.replaceChildren(el("div",{class:"msg "+(j.ok?"ok":"bad")},j.message||j.error||"Hiba"))};
+  x.onerror=()=>m.replaceChildren(el("div",{class:"msg bad"},"Kapcsolati hiba"));x.send(f)};
+async function loadPins(){try{const p=await (await fetch("/api/pins")).json();$("#pins").replaceChildren(...p.map(r=>el("tr",{},el("td",{},r[0]),el("td",{},r[1]),el("td",{class:"muted"},r[2]))))}catch(e){}}
+
+// ---------------------------------------------------------------- állapot
+let fails=0;
+async function poll(){
+  try{const r=await fetch("/api/status");S=await r.json();fails=0;
+    const h=S.hyd;
+    $("#pLink").className="pill ok";$("#pLink").textContent="kapcsolat";
+    $("#pSpeed").className="pill"+(h.speed_ok?"":" warn");$("#pSpeed").textContent=h.speed_ok?h.speed.toFixed(1)+" km/h":"nincs sebesség";
+    $("#pGuard").className="pill"+(h.stop?" bad":(h.guard?" ok":""));$("#pGuard").textContent=h.stop?"STOP":(h.guard?"mozgás":"áll");
+    renderRun();renderDiag();renderSys();
+    if(!cfgLoaded)loadCfg();
+  }catch(e){if(++fails>2){$("#pLink").className="pill bad";$("#pLink").textContent="nincs kapcsolat";releaseAll()}}
+  setTimeout(poll,holds.size?250:400);
+}
+loadPins();poll();
+</script>
+</body>
+</html>
