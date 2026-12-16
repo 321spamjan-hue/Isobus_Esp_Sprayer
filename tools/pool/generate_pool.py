@@ -704,6 +704,11 @@ add((CONT_EDGE_R, MASK - 24, DROP_Y))
 # alsó állapotsor (a munkaszélességet és a fúvókát a rajz mutatja)
 add((R(472, 86), 4, 382))
 add((P.obj_ptr(27018, MSG["master_off"], "OP_MSG"), 12, 390))
+# munkakapcsoló (kapcsolójel: zárt zöld = munkában, nyitott = kiemelve / nincs munkában); csak ha be van állítva.
+# Saját ID-k (30790-, 27340): a többi objektum azonosítója nem tolódik.
+PIC_WORK_ON = P.svg_picture(30790, "status/work_on", 52, WHITE, "PIC_WORK_ON")
+PIC_WORK_OFF = P.svg_picture(30791, "status/work_off", 52, WHITE, "PIC_WORK_OFF")
+add((P.obj_ptr(27340, NULL, "OP_WORK"), 416, 410))
 add((S("Nyomás:", font=F_SMALL), 12, 428))
 add((N("OUT_PRESSURE", 60, F_LABEL, decimals=1, scale=0.1), 76, 424))
 add((S("bar", font=F_SMALL), 138, 428))

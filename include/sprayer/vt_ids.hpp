@@ -5,8 +5,8 @@
 namespace vt {
 constexpr std::uint32_t DESIGN_MASK_PX = 480;
 constexpr std::uint32_t DESIGN_SOFTKEY_PX = 80;
-constexpr std::uint32_t POOL_SIZE = 364304;
-constexpr const char *POOL_VERSION = "SP0447B"; // a VT ez alapján cache-el
+constexpr std::uint32_t POOL_SIZE = 365595;
+constexpr const char *POOL_VERSION = "SP2FE63"; // a VT ez alapján cache-el
 constexpr std::uint16_t VT_INPUT_BASE = 9000;
 constexpr int BOOM_X0 = 6, BOOM_W = 468, SEC_Y = 306, SEC_H = 28, DROP_Y = 338;
 constexpr int NOZ_X0 = 72, NOZ_Y0 = 136, NOZ_W = 396, NOZ_ROW_H = 20, NOZ_VMAX = 40;
@@ -990,6 +990,7 @@ constexpr std::uint16_t OP_HT3 = 27322;
 constexpr std::uint16_t OP_HT4 = 27323;
 constexpr std::uint16_t OP_HT5 = 27324;
 constexpr std::uint16_t OP_HREAR = 27330;
+constexpr std::uint16_t OP_WORK = 27340;
 constexpr std::uint16_t AUX_MASTER = 29000;
 constexpr std::uint16_t AUX_RATE_PLUS = 29001;
 constexpr std::uint16_t AUX_RATE_MINUS = 29002;
@@ -1124,6 +1125,8 @@ constexpr std::uint16_t PIC_HR_WINGR_UP = 30728;
 constexpr std::uint16_t PIC_HR_WINGR_DOWN = 30729;
 constexpr std::uint16_t PIC_HARROW_LEFT = 30730;
 constexpr std::uint16_t PIC_HARROW_RIGHT = 30731;
+constexpr std::uint16_t PIC_WORK_ON = 30790;
+constexpr std::uint16_t PIC_WORK_OFF = 30791;
 constexpr std::uint16_t KPIC_SK_MASTER_ON = 31000;
 constexpr std::uint16_t KPIC_SK_MASTER_OFF = 31001;
 constexpr std::uint16_t KPIC_SK_AUTO = 31002;

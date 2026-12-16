@@ -590,6 +590,7 @@ void VtUi::update_main(const Snapshot &s) {
     num(vt::OP_SPDSRC, speed_icon(st.speed_valid ? st.speed_src : sprayer::SpeedSource::None));
     num(vt::OP_VALVE, st.main_open ? vt::PIC_B_VALVE_OPEN : vt::PIC_B_VALVE_CLOSED);
     num(vt::OP_SECAUTO, st.sec_auto ? vt::PIC_B_SEC_AUTO : vt::PIC_B_SEC_MANUAL);
+    num(vt::OP_WORK, !st.work_used ? NONE : (st.work_down ? vt::PIC_WORK_ON : vt::PIC_WORK_OFF));
     bool any_alarm = false, any_warn = false;
     for (std::uint8_t i = 0; i < static_cast<std::uint8_t>(AlarmId::COUNT); ++i) {
         if (!((st.alarms_active >> i) & 1u)) continue;
