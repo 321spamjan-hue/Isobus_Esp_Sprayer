@@ -189,6 +189,7 @@ jobs:
           # RCv1.7 első feltöltés (eFuse 3,3 V + FULL firmware) Windows-szkript csomagja
           (cd tools && zip -qr ../dist/RCV17_ELSO_FELTOLTES.zip rcv17_elso_feltoltes)
           gh release delete legujabb --cleanup-tag --yes || true
-          gh release create legujabb dist/*.bin dist/*.exe dist/*.zip dist/MANIFEST_*.json \
-            --title "Legújabb firmware (v${VER})" --notes "$NOTES" --target "$GITHUB_SHA"
+          gh release create legujabb --title "Legújabb firmware (v${VER})" --notes "$NOTES" --target "$GITHUB_SHA"
+          # a fájlok külön, felülírással és újrapróbával (egy elakadt feltöltés ne buktassa a kiadást)
+          for i in 1 2 3; do gh release upload legujabb dist/*.bin dist/*.exe dist/*.zip dist/MANIFEST_*.json --clobber && break; sleep 15; done
           gh release delete "build-${GITHUB_SHA::7}" --cleanup-tag --yes || true
