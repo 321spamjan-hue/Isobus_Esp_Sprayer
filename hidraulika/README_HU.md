@@ -87,8 +87,10 @@ bekapcsol.
 
 * **Belépés:** a főlap 3. softkey-lapján a *Hidraulika* gomb (henger ikon) – csak akkor látszik, ha a modul
   indulás óta megjelent a buszon.
-* **Hidraulika oldal** (a Müller SPRAYER-Controller jelöléseivel): fent a gép hátulnézetben – a szórókeret
-  részei zölden, ha mozognak, fehéren, ha kinyitott végálláson vannak; emelés / billentés közben nyíl. Alatta
+* **Hidraulika oldal** (a Müller SPRAYER-Controller szemléletével): fent a keret felülnézetben, félig nyitott
+  „W” alakban – a mozgó kar zöld, ívelt nyíl mutatja, merre fordul (nyílik / csukódik); a kinyitott
+  (végálláson lévő) kar fehér; emelésnél / billentésnél nyíl a tartályon. A nyitás softkey-ikonjai is ezt a
+  felülnézetet használják (a mozgó karok fehérek, zöld nyíllal). Alatta
   funkciónként egy sor (név, állapot: *mozog*, *fent / lent*, *nyitva / csukva*, *nincs sebesség*, *HIBA* …),
   legalul üzenetsor (miért nem mozog, STOP, a modul nem válaszol).
 * **Softkey-k:** laponként 4 funkció, egymás alatt a két irány (pl. *Nyitás* / *Csukás*, *Fel* / *Le*); csak

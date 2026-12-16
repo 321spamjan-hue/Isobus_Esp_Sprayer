@@ -1101,21 +1101,20 @@ void VtUi::update_hydro() {
     }
     num(vt::OP_K_HPAGE, hpages_ > 1 ? vt::HYD_PAGE_ICON[std::min(hpages_, 4)][hpage_.load() + 1] : NONE);
 
-    // szórókeret-rajz
+    // felülnézeti rajz (csempék): kar 0 áll, 1 kinyitva, 2 nyílik, 3 csukódik; közép: emelés / billentés
     const int var = ok ? std::min<int>(v.cfg.fold_valves, 4) : 0;
     for (int p = 0; p < 5; ++p) {
-        std::uint8_t c = p == 2 ? C_GREY : 7;   // középrész szürke, nincs nyitás: ezüst
-        const int vi = PART_VALVE[var][p];
-        if (vi >= 0) {
-            const int f = FOLD1 + vi;
-            c = st.moving[f] >= 0 ? C_GREEN : (((st.ends >> (2 * f)) & 1u) ? C_WHITE : C_GREY);
+        int state = 0;
+        if (p == 2) {
+            if (ok && st.moving[LIFT] >= 0) state = st.moving[LIFT] == 0 ? 1 : 2;
+            else if (ok && st.moving[TILT] >= 0) state = st.moving[TILT] == 0 ? 3 : 4;
+        } else if (PART_VALVE[var][p] >= 0) {
+            const int f = FOLD1 + PART_VALVE[var][p];
+            if (st.moving[f] >= 0) state = st.moving[f] == 0 ? 2 : 3;
+            else if ((st.ends >> (2 * f)) & 1u) state = 1;
         }
-        fill(vt::FL_HPART[p], c);
+        num(vt::OP_HT[p], vt::HYD_TILE[p][state]);
     }
-    shown(vt::CONT_HARROW_UP, ok && st.moving[LIFT] == 0);
-    shown(vt::CONT_HARROW_DOWN, ok && st.moving[LIFT] == 1);
-    shown(vt::CONT_HARROW_TL, ok && st.moving[TILT] == 0);
-    shown(vt::CONT_HARROW_TR, ok && st.moving[TILT] == 1);
 
     // funkciósorok
     for (int r = 0; r < vt::HYD_ROWS; ++r) {

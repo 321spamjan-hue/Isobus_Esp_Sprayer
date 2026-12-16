@@ -236,6 +236,16 @@ class Pool:
         return self.put(ident, T_PIC, pack("<HHHBBBIB", w, w, h, 2, 0x04 if use_rle else 0x00, 0, len(data), 0) +
                         data, name, w=w, h=h, icon=icon, idx=idx, pal256=True)
 
+    def svg_tile(self, ident, icon, w, h, size, bg, name=None):
+        """nem négyzetes kép: size × size-os SVG bal felső w × h része (8 bit, RLE)"""
+        idx = svg_indices(icon, size, bg)[:h, :w].copy()
+        pix = idx.tobytes()
+        packed = rle8(pix)
+        use_rle = len(packed) < len(pix)
+        data = packed if use_rle else pix
+        return self.put(ident, T_PIC, pack("<HHHBBBIB", w, w, h, 2, 0x04 if use_rle else 0x00, 0, len(data), 0) +
+                        data, name, w=w, h=h, icon=icon, idx=idx, pal256=True)
+
     def obj_ptr(self, ident, target, name=None):
         return self.put(ident, T_OBJPTR, pack("<H", target), name, value=target)
 
@@ -1189,23 +1199,27 @@ for _i, (_n, _icon, _key, _hold) in enumerate(AUX_FUNCS):
                                   name=_n))
 
 # ================================================================== HIDRAULIKA (1090)
-# Hátulnézet: tartály + szórókeret 5 része (bal külső, bal belső, középrész, jobb belső, jobb külső); a rész
-# színe: zöld = mozog, fehér = kinyitva (végállás), szürke = egyéb. Alatta funkciónként egy sor (név, állapot).
-FL_HTANK = P.fill_attr(P.new_id(25090), GREEN, "FL_HTANK")
-FL_HPART = [P.fill_attr(P.new_id(25090), GREY, f"FL_HPART{i + 1}") for i in range(5)]
+# Felülnézet, félig nyitott „W” keret (Müller-szemlélet): 5 csempe (bal külső kar, bal belső kar, közép a
+# tartállyal, jobb belső, jobb külső), csempénként több állapotkép – objektummutatóval cserélve. Kar: szürke =
+# áll, fehér = kinyitva (végállás), zöld + ívelt nyíl = nyílik / csukódik; közép: emelés / billentés nyíllal.
+# Alatta funkciónként egy sor (név, állapot), legalul üzenetsor.
+HYD_TILE_X = [(8, 104), (104, 200), (200, 280), (280, 376), (376, 472)]
+HYD_TILE_NAMES = ["outer_l", "inner_l", "centre", "inner_r", "outer_r"]
+HYD_ARM_STATES = ["idle", "open", "mv_open", "mv_close"]
+HYD_CENTRE_STATES = ["idle", "lift_up", "lift_down", "tilt_l", "tilt_r"]
+HYD_TILE = []   # [csempe][állapot] → kép
+for _i, _n in enumerate(HYD_TILE_NAMES):
+    _x0, _x1 = HYD_TILE_X[_i]
+    HYD_TILE.append([P.svg_tile(P.new_id(30700), f"hydro/t_{_n}_{_st}", _x1 - _x0, 132, 132, WHITE,
+                                f"PIC_HT_{_n.upper()}_{_st.upper()}")
+                     for _st in (HYD_CENTRE_STATES if _n == "centre" else HYD_ARM_STATES)])
+OP_HT = [P.obj_ptr(27320 + i, HYD_TILE[i][0], f"OP_HT{i + 1}") for i in range(5)]
 HYD_ROWS = 13
 FL_HROW = [P.fill_attr(P.new_id(25090), SILVER, f"FL_HROW{i + 1}") for i in range(HYD_ROWS)]
-HPART_X = [(8, 92), (104, 92), (200, 80), (284, 92), (380, 92)]
 hyd_kids = title_bar("HIDRAULIKA")
-hyd_kids += [(R(472, 132), 4, 44), (R(64, 48, FL_HTANK, L_BLACK2), 208, 66)]
-for i, (x, w) in enumerate(HPART_X):
-    hyd_kids.append((R(w, 18, FL_HPART[i], L_BLACK2), x, 124))
-HYD_ARROW = {}
-for k, svg, x in (("up", "hydro/m_up", 284), ("down", "hydro/m_down", 284), ("tl", "hydro/m_tilt_l", 152),
-                  ("tr", "hydro/m_tilt_r", 332)):
-    HYD_ARROW[k] = P.container(P.new_id(3190), 44, 44, [(btn_pic(svg, 44), 0, 0)], hidden=True,
-                               name=f"CONT_HARROW_{k.upper()}")
-    hyd_kids.append((HYD_ARROW[k], x, 66))
+hyd_kids += [(R(472, 134), 4, 43)]
+for i, (x0, _x1) in enumerate(HYD_TILE_X):
+    hyd_kids.append((OP_HT[i], x0, 44))
 CONT_HROW, OS_HNAME, OS_HST = [], [], []
 for i in range(HYD_ROWS):
     nm = S(" " * 22, 268, 20, F_LABEL, name=f"OS_HNAME{i + 1}")
@@ -1377,8 +1391,8 @@ def header_text(pool_bytes: bytes) -> str:
         "CONT_NU_AUTO": CONT_NU_AUTO, "OP_NU_ISO": OP_NU_ISO, "CONT_DIAG_EXTS": CONT_DIAG_EXT,
         "CONT_NCHIP_CP": CONT_NCHIP_CP, "CONT_NU_CP": CONT_NU_CP,
         "STR_ALARM": STR_ALARM, "STR_ALARMBIG": STR_ALARM_BIG, "STR_CAL": CAL_STATE,
-        "K_HY": K_HY, "OP_K_HY": OP_K_HY, "FL_HPART": FL_HPART, "FL_HROW": FL_HROW, "CONT_HROW": CONT_HROW,
-        "OS_HNAME": OS_HNAME, "OS_HST": OS_HST,
+        "K_HY": K_HY, "OP_K_HY": OP_K_HY, "FL_HROW": FL_HROW, "CONT_HROW": CONT_HROW,
+        "OS_HNAME": OS_HNAME, "OS_HST": OS_HST, "OP_HT": OP_HT,
     }
     for aname, ids in arrays.items():
         lines.append(f"constexpr std::uint16_t {aname}[{len(ids)}] = {{{', '.join(map(str, ids))}}};")
@@ -1443,6 +1457,10 @@ def header_text(pool_bytes: bytes) -> str:
         prow.append("{" + ", ".join(str(KPIC[f"hydro/page_{n}_{m}"]) if 2 <= m and 1 <= n <= m else "0"
                                     for n in range(5)) + "}")
     lines.append("constexpr std::uint16_t HYD_PAGE_ICON[5][5] = {" + ", ".join(prow) + "};")
+    lines.append("/// a Hidraulika maszk rajzának csempéi: [bal külső, bal belső, közép, jobb belső, jobb külső][állapot];")
+    lines.append("/// kar: 0 áll, 1 kinyitva, 2 nyílik, 3 csukódik; közép: 0 áll, 1 emel, 2 süllyeszt, 3 balra, 4 jobbra")
+    lines.append("constexpr std::uint16_t HYD_TILE[5][5] = {" + ", ".join(
+        "{" + ", ".join(str(t[k]) if k < len(t) else "0" for k in range(5)) + "}" for t in HYD_TILE) + "};")
     lines.append("")
     lines.append("/// AUX-N funkciók: funkció objektum → az azonos műveletű softkey; hold: lenyomás/tartás/elengedés is")
     lines.append("struct AuxFunction { std::uint16_t id; std::uint16_t softkey; bool hold; };")

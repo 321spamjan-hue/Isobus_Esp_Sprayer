@@ -258,8 +258,8 @@ def render_all(pool, outdir: Path):
         r.ov[("text", G.OS_HST[i])] = st
         r.ov[("fill", G.FL_HROW[i])] = 2 if "mozog" in st else 7
     r.ov[("text", G.OS_HMSG)] = "Nyitás: a belsõ tagok mozognak"
-    for i, c in enumerate([GREY, 2, 8, 2, GREY]):
-        r.ov[("fill", G.FL_HPART[i])] = c
+    for i, st in enumerate([0, 2, 0, 2, 0]):   # a két belső kar nyílik
+        r.ov[G.OP_HT[i]] = G.HYD_TILE[i][st]
     r.ov[G.OP_K_HY[0]] = n["KPIC_HYDRO_FOLD_ALL_OPEN"]
     r.ov[G.OP_K_HY[1]] = n["KPIC_HYDRO_FOLD_ALL_CLOSE"]
     r.ov[G.OP_K_HY[2]] = n["KPIC_HYDRO_LIFT_UP"]
