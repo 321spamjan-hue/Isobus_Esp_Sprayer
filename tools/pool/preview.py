@@ -250,16 +250,17 @@ def render_all(pool, outdir: Path):
         r.render_mask(G.PAGE_MASK[pid], outdir / f"{10 + k:02d}_beallitas_{pid}.png")
     # hidraulika: 4 szelepes nyitás folyamatban (belső tagok mozognak), keret fent
     hrows = [("Keret nyitás / csukás", "belsõ tagok"), ("Keretemelés", "fent"), ("Keretbillentés", "-"),
-             ("Bal belsõ tag", "Nyit - mozog"), ("Jobb belsõ tag", "Nyit - mozog"), ("Bal külsõ tag", "csukva"),
-             ("Jobb külsõ tag", "csukva"), ("Markerkar", "-")]
+             ("Markerkar", "-")]
     for i, (nm, st) in enumerate(hrows):
         r.ov[("hidden", G.CONT_HROW[i])] = False
         r.ov[("text", G.OS_HNAME[i])] = nm
         r.ov[("text", G.OS_HST[i])] = st
-        r.ov[("fill", G.FL_HROW[i])] = 2 if "mozog" in st else 7
-    r.ov[("text", G.OS_HMSG)] = "Nyitás: a belsõ tagok mozognak"
-    for i, st in enumerate([0, 2, 0, 2, 0]):   # a két belső kar nyílik
+        r.ov[("fill", G.FL_HROW[i])] = 2 if i == 0 else 7
+    r.ov[("text", G.OS_HMSG)] = "Keret: a belsõ tagok nyílnak"
+    for i, st in enumerate([0, 2, 0, 2, 0]):   # a két belső tag nyílik
         r.ov[G.OP_HT[i]] = G.HYD_TILE[i][st]
+    r.ov[("hidden", G.HYD_ARROW[("inner_l", 0)])] = False
+    r.ov[("hidden", G.HYD_ARROW[("inner_r", 0)])] = False
     r.ov[G.OP_K_HY[0]] = n["KPIC_HYDRO_FOLD_ALL_OPEN"]
     r.ov[G.OP_K_HY[1]] = n["KPIC_HYDRO_FOLD_ALL_CLOSE"]
     r.ov[G.OP_K_HY[2]] = n["KPIC_HYDRO_LIFT_UP"]

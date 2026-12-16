@@ -98,30 +98,6 @@ def arc_arrow(s: Svg, cx, cy, r, a0, a1, color=GREEN, sw=7, head=11):
         s.line([(xb, yb), (xb - head * math.cos(a + d), yb - head * math.sin(a + d))], color, sw)
 
 
-def tank(s: Svg, y0=46, y1=80):
-    s.rect(44, y0, 84, y1, GREEN, sw=4, rx=8)
-
-
-def boom(s: Svg, hl=(), y=BOOM_Y, skip=(), base=GREY):
-    for name, (x0, x1) in PARTS.items():
-        if name in skip:
-            continue
-        fill = DARK if name == "centre" else (WHITE if name in hl else base)
-        s.rect(x0, y, x1, y + BOOM_H, fill, sw=4)
-
-
-def boom_bar(s: Svg, y=BOOM_Y, x0=4, x1=124, fill=GREY):
-    """hátulnézeti keret egy darabban (ne hasonlítson a szakaszkijelzésre)"""
-    s.rect(x0, y, x1, y + BOOM_H, fill, sw=4, rx=4)
-
-
-def rotated_part(s: Svg, name, pivot, deg, fill=WHITE):
-    x0, x1 = PARTS[name]
-    s.add(f'<g transform="rotate({deg} {pivot[0]} {pivot[1]})">')
-    s.rect(x0, BOOM_Y, x1, BOOM_Y + BOOM_H, fill, sw=4)
-    s.add("</g>")
-
-
 ICONS: dict[str, Svg] = {}
 
 
@@ -131,114 +107,145 @@ def icon(name, title):
     return s
 
 
-# ------------------------------------------------------------------ keret ki- / behajtás (felülnézet, félig nyitott „W”)
-# A W pontjai: bal csúcs, bal csukló, közép bal, közép jobb, jobb csukló, jobb csúcs. A tartály (zöld) elöl.
-# Nyitáskor a karok a vízszintes (kinyitott) helyzet felé fordulnak, csukáskor attól el – a zöld ívelt nyíl
-# a mozgó kar végénél ezt mutatja; a mozgó karok fehérek, a többi szürke.
-def w_points(tip_l, joint_l, centre_l):
-    """a bal oldal pontjai; a jobb oldal tükrözve (x → 128 − x)"""
-    return {"tip_l": tip_l, "joint_l": joint_l, "centre_l": centre_l,
-            "centre_r": (128 - centre_l[0], centre_l[1]), "joint_r": (128 - joint_l[0], joint_l[1]),
-            "tip_r": (128 - tip_l[0], tip_l[1])}
+# ------------------------------------------------------------------ hátulnézeti, rácsos szórókeret (sematikus)
+# 5 rész: középrész, belső és külső tagok, kifelé vékonyodó rácsos tartó (felső és alsó öv + átlók).
+SEG = (("outer_l", -1.0, -0.58), ("inner_l", -0.58, -0.18), ("centre", -0.18, 0.18), ("inner_r", 0.18, 0.58),
+       ("outer_r", 0.58, 1.0))
 
 
-ARMS = {"inner_l": ("centre_l", "joint_l"), "outer_l": ("joint_l", "tip_l"),
-        "inner_r": ("centre_r", "joint_r"), "outer_r": ("joint_r", "tip_r")}
+def seg_height(u, h):
+    """a tartó magassága a középtől mért u (0…1) arányos távolságban"""
+    u = abs(u)
+    return h if u <= 0.18 else h * (1.0 - 0.55 * (u - 0.18) / 0.82)
 
 
-def arm(s: Svg, a, b, fill, w_out=15, w_in=8):
-    s.line([a, b], INK, w_out)
-    s.line([a, b], fill, w_in)
+def truss(s: Svg, cx, cy, half, h, fills=None, sw=3.0, dsw=2.0, wing=None, tilt=0.0):
+    """rácsos keret hátulnézetben. fills: rész → szín; wing: (oldal 'l'/'r', szög) – a külső tag elfordul"""
+    fills = fills or {}
+    s.add(f'<g transform="rotate({tilt} {cx} {cy})">')
+    for name, u0, u1 in SEG:
+        x0, x1 = cx + u0 * half, cx + u1 * half
+        h0, h1 = seg_height(u0, h), seg_height(u1, h)
+        top0, top1 = cy - h0 / 2, cy - h1 / 2
+        bot0, bot1 = cy + h0 / 2, cy + h1 / 2
+        g = ""
+        if wing and name == "outer_" + wing[0]:
+            px = x1 if wing[0] == "l" else x0      # a belső tag felőli csukló (alsó öv)
+            py = bot1 if wing[0] == "l" else bot0
+            g = f'<g transform="rotate({wing[1]} {px:.1f} {py:.1f})">'
+            s.add(g)
+        fill = fills.get(name, GREY if name != "centre" else DARK)
+        s.poly([(x0, top0), (x1, top1), (x1, bot1), (x0, bot0)], fill, sw=sw)
+        n = max(2, round((x1 - x0) / (h * 0.9)))
+        pts = []
+        for k in range(n + 1):
+            t = k / n
+            x = x0 + (x1 - x0) * t
+            hh = h0 + (h1 - h0) * t
+            pts.append((x, cy - hh / 2 if k % 2 else cy + hh / 2))
+        s.line(pts, INK, dsw)
+        if g:
+            s.add("</g>")
+    s.add("</g>")
 
 
-def arm_arrow(s: Svg, pivot, end, opening, side, r=None, sw=6, head=9, span=32):
-    """ívelt nyíl a kar vége körül: nyitás = a vízszintes felé, csukás = attól el"""
-    ang = math.degrees(math.atan2(end[1] - pivot[1], end[0] - pivot[0]))
-    target = 180.0 if side == "l" else 0.0
-    diff = (target - ang + 540.0) % 360.0 - 180.0   # a legrövidebb út a vízszintes (kinyitott) helyzet felé
-    toward = 1 if diff > 0 else -1
-    d = toward if opening else -toward
-    r = r or math.hypot(end[0] - pivot[0], end[1] - pivot[1]) * 0.8
-    a0 = ang - d * span * 0.3
-    arc_arrow(s, pivot[0], pivot[1], r, a0, a0 + d * span, GREEN, sw, head)
+# ------------------------------------------------------------------ felülnézet: fejjel lefelé W (a tagok a tartály mellé csukódnak)
+# Oldalanként két tag: a belső a középrész csuklójától előre (felfelé) és kifelé, a külső a csuklótól vissza
+# (lefelé) és kifelé. Nyitás: a tagok kifelé fordulnak (zöld nyíl kifelé), csukás: befelé.
+ARMS = {"inner_l": ("hinge_l", "joint_l"), "outer_l": ("joint_l", "tip_l"),
+        "inner_r": ("hinge_r", "joint_r"), "outer_r": ("joint_r", "tip_r")}
 
 
-def boom_w(s: Svg, pts, hl=(), arrows=None, tank_box=(50, 8, 78, 60), frame_w=15):
+def mirror(pts, cx):
+    out = dict(pts)
+    for k in list(pts):
+        if k.endswith("_l"):
+            out[k[:-2] + "_r"] = (2 * cx - pts[k][0], pts[k][1])
+    return out
+
+
+def topview(s: Svg, pts, cx, tank_box, frame, hl=(), arrows=None, k=1.0, arm_fill=GREY, hl_fill=WHITE,
+            arrow_y=None, joints=True):
     x0, y0, x1, y1 = tank_box
-    s.rect(x0, y0, x1, y1, GREEN, sw=4, rx=6)
-    s.line([pts["centre_l"], pts["centre_r"]], INK, frame_w)
-    s.line([pts["centre_l"], pts["centre_r"]], DARK, frame_w - 7)
+    s.rect(x0, y0, x1, y1, GREEN, sw=4 * k, rx=10 * k)
+    fx0, fy0, fx1, fy1 = frame
+    s.rect(fx0, fy0, fx1, fy1, DARK, sw=4 * k, rx=3 * k)
     for name, (a, b) in ARMS.items():
-        arm(s, pts[a], pts[b], WHITE if name in hl else GREY)
-    if arrows is not None:
-        for name in hl:
-            pa, pb = ARMS[name]
-            arm_arrow(s, pts[pa], pts[pb], arrows, name[-1], r=math.hypot(
-                pts[pb][0] - pts[pa][0], pts[pb][1] - pts[pa][1]) * 0.62, span=40)
+        s.line([pts[a], pts[b]], INK, 15 * k)
+        s.line([pts[a], pts[b]], hl_fill if name in hl else arm_fill, 9 * k)
+    if joints:
+        for j in ("hinge_l", "hinge_r", "joint_l", "joint_r"):
+            s.circle(*pts[j], 5.5 * k, DARK, sw=3 * k)
+    if arrows is None:
+        return
+    for name in hl:
+        side = -1 if name.endswith("_l") else 1
+        d = 1 if arrows else -1                      # 1: kifelé (nyit), −1: befelé (csuk)
+        if name.startswith("inner"):
+            px, y = pts["joint" + name[-2:]][0], arrow_y[0]
+        else:
+            px, y = pts["tip" + name[-2:]][0], arrow_y[1]
+        L = 22 * k
+        xa, xb = (px - side * L * 0.35, px + side * L * 0.65) if d > 0 else (px + side * L * 0.65, px - side * L * 0.35)
+        arrow(s, xa, y, xb, y, GREEN, 7 * k, 10 * k)
 
 
-ICON_W = w_points((14, 34), (32, 106), (50, 66))
+ICON_PTS = mirror({"hinge_l": (42, 101), "joint_l": (32, 34), "tip_l": (18, 96)}, 64)
+ICON_ARGS = dict(cx=64, tank_box=(52, 28, 76, 92), frame=(38, 96, 90, 106), arrow_y=(16, 116))
+
 for set_name, parts in SETS.items():
     for d, dname in enumerate(("open", "close")):
         s = icon(f"fold_{set_name}_{dname}", f"Keret {set_name} {dname}")
-        boom_w(s, ICON_W, parts, arrows=(d == 0))
+        topview(s, ICON_PTS, hl=parts, arrows=(d == 0), **ICON_ARGS)
 
 # AUX: általános nyitószelep (1–4) – a jelentése a gépen beállított nyitási változattól függ
 for n in range(1, 5):
     for d, dname in enumerate(("open", "close")):
         s = icon(f"foldn_{n}_{dname}", f"Nyitoszelep {n} {dname}")
-        boom_w(s, ICON_W, tuple(ARMS), arrows=(d == 0))
-        s.circle(64, 92, 20, WHITE, sw=5)
-        s.text(str(n), 57, 82, 20, INK, sw=6)
+        topview(s, ICON_PTS, hl=tuple(ARMS), arrows=(d == 0), **ICON_ARGS)
+        s.circle(64, 62, 17, WHITE, sw=5)
+        s.text(str(n), 58, 53, 18, INK, sw=6)
 
-# ------------------------------------------------------------------ emelés, billentés, szárnyak
+# ------------------------------------------------------------------ emelés, billentés, szárnyak (hátulnézet)
+ALL_WHITE = {n: WHITE for n, _a, _b in SEG if n != "centre"}
 for d, dname in enumerate(("up", "down")):
     s = icon(f"lift_{dname}", "Keret emeles" if d == 0 else "Keret leengedes")
-    s.rect(46, 62, 82, 84, GREEN, sw=4, rx=6)
-    boom_bar(s, y=BOOM_Y + 4, fill=WHITE)
+    truss(s, 64, 92, 60, 20, ALL_WHITE)
     if d == 0:
-        arrow(s, 64, 52, 64, 8, sw=9, head=14)
+        arrow(s, 64, 70, 64, 18, sw=9, head=14)
     else:
-        arrow(s, 64, 8, 64, 52, sw=9, head=14)
+        arrow(s, 64, 18, 64, 70, sw=9, head=14)
 
-for d, (dname, deg) in enumerate((("left", -10), ("right", 10))):
+for d, (dname, deg) in enumerate((("left", -9), ("right", 9))):
     s = icon(f"tilt_{dname}", "Keret billentes " + dname)
-    s.add(f'<g transform="rotate({deg} 64 92)">')
-    tank(s, 50, 84)
-    boom_bar(s, y=BOOM_Y + 4, fill=WHITE)
-    s.add("</g>")
-    # bal oldal le (az óramutatóval ellentétes), jobb oldal le
+    truss(s, 64, 84, 60, 20, ALL_WHITE, tilt=deg)
     if d == 0:
-        arc_arrow(s, 64, 92, 56, -150, -200)
+        arc_arrow(s, 64, 84, 52, -150, -205)
     else:
-        arc_arrow(s, 64, 92, 56, -30, 20)
+        arc_arrow(s, 64, 84, 52, -30, 25)
 
 for side in ("l", "r"):
-    part = "outer_" + side
-    pivot = (PARTS[part][1], BOOM_Y + BOOM_H / 2) if side == "l" else (PARTS[part][0], BOOM_Y + BOOM_H / 2)
     for d, dname in enumerate(("up", "down")):
         s = icon(f"wing{side}_{dname}", f"Szarny {side} {dname}")
-        tank(s)
-        boom_bar(s, x0=31 if side == "l" else 4, x1=124 if side == "l" else 97)
         sign = 1 if side == "l" else -1
-        deg = (28 if d == 0 else -22) * sign
-        rotated_part(s, part, pivot, deg)
-        x = 18 if side == "l" else 110
+        deg = (26 if d == 0 else -18) * sign
+        truss(s, 64, 84, 60, 20, {"outer_" + side: WHITE}, wing=(side, deg))
+        x = 22 if side == "l" else 106
         if d == 0:
-            arrow(s, x, 66, x, 28)
+            arrow(s, x, 62, x, 18)
         else:
-            arrow(s, x, 28, x, 66)
+            arrow(s, x, 22, x, 66)
 
 # ------------------------------------------------------------------ ingazár, vonórúd, szabad funkciók
 for d, dname in enumerate(("lock", "unlock")):
     s = icon(f"lock_{dname}", "Ingazar " + dname)
-    boom_bar(s, y=BOOM_Y + 6)
-    s.rect(42, 46, 86, 82, GREEN if d == 0 else GREY, sw=5, rx=6)
+    truss(s, 64, 100, 60, 18)
+    s.rect(44, 44, 84, 78, GREEN if d == 0 else GREY, sw=5, rx=6)
     if d == 0:
-        s.add('<path d="M50 46V32a14 14 0 0 1 28 0V46" stroke-width="7"/>')
+        s.add('<path d="M51 44V31a13 13 0 0 1 26 0V44" stroke-width="7"/>')
     else:
-        s.add('<path d="M50 46V32a14 14 0 0 1 28 0V24" stroke-width="7" transform="translate(22 -6)"/>')
-    s.circle(64, 62, 5, INK, sw=2)
+        s.add('<path d="M51 44V31a13 13 0 0 1 26 0V24" stroke-width="7" transform="translate(20 -6)"/>')
+    s.circle(64, 60, 5, INK, sw=2)
 
 for d, (dname, deg) in enumerate((("left", 18), ("right", -18))):
     s = icon(f"drawbar_{dname}", "Vonorud " + dname)
@@ -261,7 +268,7 @@ for n in (1, 2):
 
 # ------------------------------------------------------------------ belépés, lapozás
 s = icon("hyd", "Hidraulika")
-boom_w(s, ICON_W, ("outer_l", "outer_r"), arrows=True)
+topview(s, ICON_PTS, hl=tuple(ARMS), arrows=True, **ICON_ARGS)
 
 for m in range(2, 5):
     for n in range(1, m + 1):
@@ -274,45 +281,82 @@ for m in range(2, 5):
             s.circle(round(cx), 100, 8, GREEN if i == n - 1 else WHITE, sw=5)
 
 
-# ------------------------------------------------------------------ a Hidraulika maszk rajza (csempék)
-# A felülnézeti W a maszkon 5 csempéből áll (bal külső, bal belső, közép, jobb belső, jobb külső kar); minden
-# csempének több állapota van (képcsere objektummutatóval – nincs átlátszóság, minden megjelenítőn működik).
-# Maszk-koordináták: a rajz területe x 8–472, y 44–176; TILE_S × TILE_S-es SVG, a bal felső TW × TILE_H rész kell.
-TILE_S, TILE_H = 132, 132
-TILES = {"outer_l": (8, 104), "inner_l": (104, 200), "centre": (200, 280), "inner_r": (280, 376), "outer_r": (376, 472)}
-PAGE_W = {"tip_l": (18, 66), "joint_l": (104, 166), "centre_l": (200, 124), "centre_r": (280, 124),
-          "joint_r": (376, 166), "tip_r": (462, 66)}
-ARM_STATES = ("idle", "open", "mv_open", "mv_close")   # áll, kinyitva (végállás), nyílik, csukódik
-CENTRE_STATES = ("idle", "lift_up", "lift_down", "tilt_l", "tilt_r")
+# ------------------------------------------------------------------ a Hidraulika maszk rajza
+# Felülnézet (fejjel lefelé W) 5 csempéből: bal külső tag, bal belső tag, közép (tartály + középrész, állandó),
+# jobb belső, jobb külső; tagonként 4 állapotkép (áll / kinyitva / nyílik / csukódik), objektummutatóval
+# cserélve. Alatta hátulnézeti rácsos keret: áll / emel / süllyeszt / billen / szárny fel-le.
+# Maszk-koordináták: felülnézet x 8–472, y TOP_Y0 … +TOP_H; hátulnézet x 4–476, y REAR_Y0 … +REAR_H.
+TOP_Y0, TOP_H = 42, 140
+REAR_Y0, REAR_W, REAR_H = 184, 472, 58
+PAGE_PTS = mirror({"hinge_l": (190, 167), "joint_l": (150, 76), "tip_l": (100, 150)}, 240)
+TILES = {"outer_l": (8, 150), "inner_l": (150, 190), "centre": (190, 290), "inner_r": (290, 330), "outer_r": (330, 472)}
+ARM_STATES = ("idle", "open", "moving")   # áll, kinyitva (végállás), mozog – az irányt külön nyíl mutatja
+# Mozgásnyilak (külön, elrejthető konténerekben a rajz fölötti / alatti üres sávban): a belső tagé fent a
+# csukló fölött, a külső tagé lent a tag vége alatt; kifelé = nyit, befelé = csuk.
+ARROW_W, ARROW_H = 40, 18
+REAR_STATES = ("idle", "lift_up", "lift_down", "tilt_l", "tilt_r", "wingl_up", "wingl_down", "wingr_up", "wingr_down")
+
+
+def sized(s: Svg, size):
+    return s.svg().replace('viewBox="0 0 128 128"', f'viewBox="0 0 {size} {size}"').replace(
+        'width="128" height="128"', f'width="{size}" height="{size}"')
 
 
 def tile(name, state):
     x0, _x1 = TILES[name]
     s = Svg(f"Hidraulika csempe {name} {state}")
-    s.add(f'<g transform="translate({-x0} -44)">')
+    s.add(f'<g transform="translate({-x0} {-TOP_Y0})">')
     if name == "centre":
-        s.rect(216, 52, 264, 114, GREEN, sw=4, rx=8)
-        s.line([PAGE_W["centre_l"], PAGE_W["centre_r"]], INK, 17)
-        s.line([PAGE_W["centre_l"], PAGE_W["centre_r"]], DARK, 9)
-        if state == "lift_up":
-            arrow(s, 240, 108, 240, 58, WHITE, sw=9, head=16)
-        elif state == "lift_down":
-            arrow(s, 240, 58, 240, 108, WHITE, sw=9, head=16)
-        elif state in ("tilt_l", "tilt_r"):
-            arc_arrow(s, 240, 136, 52, -62 if state == "tilt_l" else -118, -118 if state == "tilt_l" else -62,
-                      WHITE, 8, 13)
+        s.rect(212, 64, 268, 156, GREEN, sw=4, rx=12)
+        s.rect(186, 160, 294, 174, DARK, sw=4, rx=3)
     else:
         a, b = ARMS[name]
         fill = {"idle": GREY, "open": WHITE}.get(state, GREEN)
-        s.line([PAGE_W[a], PAGE_W[b]], INK, 19)
-        s.line([PAGE_W[a], PAGE_W[b]], fill, 11)
-        if state.startswith("mv_"):
-            length = math.hypot(PAGE_W[b][0] - PAGE_W[a][0], PAGE_W[b][1] - PAGE_W[a][1])
-            arm_arrow(s, PAGE_W[a], PAGE_W[b], state == "mv_open", name[-1], r=length * (0.55 if "inner" in name else 0.8),
-                      sw=7, head=13, span=36 if "outer" in name else 30)
+        s.line([PAGE_PTS[a], PAGE_PTS[b]], INK, 21)
+        s.line([PAGE_PTS[a], PAGE_PTS[b]], fill, 13)
+    # csuklók: a szomszédos csempék mindegyike rajzolja (a vágás így nem látszik)
+    for j in ("hinge_l", "hinge_r", "joint_l", "joint_r"):
+        s.circle(*PAGE_PTS[j], 10, DARK, sw=4)
     s.add("</g>")
-    return s.svg().replace('viewBox="0 0 128 128"', f'viewBox="0 0 {TILE_S} {TILE_S}"').replace(
-        'width="128" height="128"', f'width="{TILE_S}" height="{TILE_S}"')
+    return sized(s, 160)
+
+
+def arrow_pic(d):
+    s = Svg("nyil " + d)
+    if d == "left":
+        arrow(s, 36, 9, 5, 9, GREEN, 7, 9)
+    else:
+        arrow(s, 4, 9, 35, 9, GREEN, 7, 9)
+    return sized(s, ARROW_W)
+
+
+def rear(state):
+    s = Svg(f"Hidraulika hatulnezet {state}")
+    cx, cy, half, h = REAR_W / 2, 36, 214, 22
+    fills, wing, tilt = {}, None, 0.0
+    if state in ("lift_up", "lift_down", "tilt_l", "tilt_r"):
+        fills = {n: GREEN for n, _a, _b in SEG if n != "centre"}
+        tilt = {"tilt_l": -3.5, "tilt_r": 3.5}.get(state, 0.0)
+    elif state.startswith("wing"):
+        side = state[4]
+        fills = {"outer_" + side: GREEN}
+        wing = (side, (14 if state.endswith("up") else -10) * (1 if side == "l" else -1))
+    truss(s, cx, cy, half, h, fills, sw=3, dsw=2, wing=wing, tilt=tilt)
+    if state == "lift_up":
+        arrow(s, cx, 22, cx, 2, GREEN, 7, 10)
+    elif state == "lift_down":
+        arrow(s, cx, 2, cx, 22, GREEN, 7, 10)
+    elif state == "tilt_l":
+        arrow(s, 60, 6, 60, 26, GREEN, 7, 10), arrow(s, REAR_W - 60, 26, REAR_W - 60, 6, GREEN, 7, 10)
+    elif state == "tilt_r":
+        arrow(s, 60, 26, 60, 6, GREEN, 7, 10), arrow(s, REAR_W - 60, 6, REAR_W - 60, 26, GREEN, 7, 10)
+    elif wing:
+        x = 40 if wing[0] == "l" else REAR_W - 40
+        if state.endswith("up"):
+            arrow(s, x, 24, x, 4, GREEN, 7, 10)
+        else:
+            arrow(s, x, 34, x, 54, GREEN, 7, 10)
+    return sized(s, REAR_W)
 
 
 def main():
@@ -320,8 +364,12 @@ def main():
     for name, s in ICONS.items():
         (OUT / f"{name}.svg").write_text(s.svg(), encoding="utf-8")
     for name in TILES:
-        for st in (CENTRE_STATES if name == "centre" else ARM_STATES):
+        for st in (("idle",) if name == "centre" else ARM_STATES):
             (OUT / f"t_{name}_{st}.svg").write_text(tile(name, st), encoding="utf-8")
+    for d in ("left", "right"):
+        (OUT / f"a_{d}.svg").write_text(arrow_pic(d), encoding="utf-8")
+    for st in REAR_STATES:
+        (OUT / f"r_{st}.svg").write_text(rear(st), encoding="utf-8")
     print(f"{len(ICONS)} hidraulika ikon → {OUT.relative_to(ROOT)}")
 
 

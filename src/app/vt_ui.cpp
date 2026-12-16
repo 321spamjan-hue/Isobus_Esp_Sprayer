@@ -1101,41 +1101,64 @@ void VtUi::update_hydro() {
     }
     num(vt::OP_K_HPAGE, hpages_ > 1 ? vt::HYD_PAGE_ICON[std::min(hpages_, 4)][hpage_.load() + 1] : NONE);
 
-    // felülnézeti rajz (csempék): kar 0 áll, 1 kinyitva, 2 nyílik, 3 csukódik; közép: emelés / billentés
+    // felülnézet (fejjel lefelé W): tag 0 áll, 1 kinyitva, 2 mozog + irány nyíl; a közép állandó
     const int var = ok ? std::min<int>(v.cfg.fold_valves, 4) : 0;
     for (int p = 0; p < 5; ++p) {
-        int state = 0;
-        if (p == 2) {
-            if (ok && st.moving[LIFT] >= 0) state = st.moving[LIFT] == 0 ? 1 : 2;
-            else if (ok && st.moving[TILT] >= 0) state = st.moving[TILT] == 0 ? 3 : 4;
-        } else if (PART_VALVE[var][p] >= 0) {
+        if (p == 2) continue;
+        int state = 0, mv = -1;
+        if (PART_VALVE[var][p] >= 0) {
             const int f = FOLD1 + PART_VALVE[var][p];
-            if (st.moving[f] >= 0) state = st.moving[f] == 0 ? 2 : 3;
+            mv = st.moving[f];
+            if (mv >= 0) state = 2;
             else if ((st.ends >> (2 * f)) & 1u) state = 1;
         }
         num(vt::OP_HT[p], vt::HYD_TILE[p][state]);
+        shown(vt::HYD_ARROW[p][0], mv == 0);
+        shown(vt::HYD_ARROW[p][1], mv == 1);
     }
+    // hátulnézet: emelés, billentés, szárnyak
+    int rear = 0;
+    if (ok) {
+        if (st.moving[LIFT] >= 0) rear = 1 + st.moving[LIFT];
+        else if (st.moving[TILT] >= 0) rear = 3 + st.moving[TILT];
+        else if (st.moving[WING_L] >= 0) rear = 5 + st.moving[WING_L];
+        else if (st.moving[WING_R] >= 0) rear = 7 + st.moving[WING_R];
+    }
+    num(vt::OP_HREAR, vt::HYD_REAR[rear]);
 
-    // funkciósorok
+    // funkciósorok (a nyitószelepek a rajzon látszanak, nekik nincs sor)
+    int rows[CMD_COUNT], nr = 0;
+    for (int i = 0; i < n; ++i)
+        if (!is_fold(order[i])) rows[nr++] = order[i];
     for (int r = 0; r < vt::HYD_ROWS; ++r) {
-        if (r >= n) {
+        if (r >= nr) {
             shown(vt::CONT_HROW[r], false);
             continue;
         }
-        const int f = order[r];
+        const int f = rows[r];
         std::string state = "-";
         std::uint8_t colour = 7;
         if (f == FOLD_ALL) {
-            const bool mv = st.fold_stage > 0 &&
-                            (st.moving[FOLD1] >= 0 || st.moving[FOLD2] >= 0 || st.moving[FOLD3] >= 0 || st.moving[FOLD4] >= 0);
+            bool mv = false, all_open = true, all_closed = true, any_end = false;
+            for (int k = 0; k < v.cfg.fold_valves && k < 4; ++k) {
+                const int fv = FOLD1 + k;
+                mv = mv || st.moving[fv] >= 0;
+                if (v.cfg.f[fv].end_in[0] || v.cfg.f[fv].end_in[1]) any_end = true;
+                all_open = all_open && ((st.ends >> (2 * fv)) & 1u);
+                all_closed = all_closed && ((st.ends >> (2 * fv + 1)) & 1u);
+            }
             if (mv) {
-                state = st.fold_stage == 1 ? "belső tagok" : "külső tagok";
+                state = st.fold_stage == 1 ? "belső tagok" : (st.fold_stage == 2 ? "külső tagok" : "mozog");
                 colour = C_GREEN;
-            } else if (st.fold_block == Block::AtEnd) {
-                state = "kész";
             } else if (*short_block(st.fold_block)) {
                 state = short_block(st.fold_block);
                 colour = 14;
+            } else if (any_end && all_open) {
+                state = "nyitva";
+            } else if (any_end && all_closed) {
+                state = "csukva";
+            } else if (st.fold_block == Block::AtEnd) {
+                state = "kész";
             }
         } else if (st.moving[f] >= 0) {
             state = std::string(dir_name(f, st.moving[f])) + " - mozog";

@@ -221,6 +221,7 @@ int main() {
             CHECK(m.ctl.outputs() == 0x01);
         }
         ui.update(snap());
+        CHECK(has(vt::OP_HREAR, vt::HYD_REAR[1]));   // hátulnézet: emelés nyíllal
         ui.on_softkey(vt::K_HY[2], 0);
         run(m, ctrl, 80, &ui);
         {
