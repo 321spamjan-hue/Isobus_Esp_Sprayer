@@ -1,6 +1,7 @@
 #include "aux_n.hpp"
 
 #include "sprayer/vt_ids.hpp"
+#include "aux_label_protocol.h"
 
 #include <cstdio>
 
@@ -124,13 +125,160 @@ void AuxN::store(std::uint64_t name, std::uint16_t model, const std::vector<AuxA
     AuxDevice dev{name, model, list};
     for (auto it = devs_.begin(); it != devs_.end(); ++it)
         if (it->name == name && it->model == model) {
+            // joystick címke: a sorban álló régi sorok érvénytelenek (különben a régi ikon visszavillanna),
+            // azokról a bemenetekről pedig, amelyekről lekerült a funkciónk, törlés megy ki
+            for (auto p = pending_.begin(); p != pending_.end();)
+                p = p->name == name ? pending_.erase(p) : p + 1;
+            for (const auto &old : it->list) {
+                bool still = false;
+                for (const auto &a : list)
+                    if (a.input == old.input && find_fn(a.function)) still = true;
+                if (!still && find_fn(old.function)) pending_.push_back({name, old.input, 0xFFFF});
+            }
             devs_.erase(it);
             break;
         }
+    queue_device_labels(dev);   // az új / megváltozott hozzárendelés azonnal
     devs_.insert(devs_.begin(), dev);   // a legutóbb használt elöl
     if (devs_.size() > MAX_DEVICES) devs_.resize(MAX_DEVICES);
     ++stores_;
     if (save_blob_) save_blob_(aux_serialize(devs_));
+}
+
+// a szakasz- és hidraulikafunkciók folytonos ID-tartománya a katalógusra képződik le
+static_assert(vt::AUX_SEC16 - vt::AUX_SEC1 == AUXL_CAT_SECTION16 - AUXL_CAT_SECTION1, "szakasz AUX tartomány");
+static_assert(vt::AUX_HYD_FOLD_CLOSE - vt::AUX_HYD_LIFT_UP == AUXL_CAT_HYD_FOLD_CLOSE - AUXL_CAT_HYD_LIFT_UP,
+              "hidraulika AUX tartomány");
+static_assert(vt::AUX_HYD_FOLD1_OPEN - vt::AUX_HYD_LIFT_UP == AUXL_CAT_HYD_FOLD1_OPEN - AUXL_CAT_HYD_LIFT_UP &&
+                  vt::AUX_HYD_DRAWBAR_RIGHT - vt::AUX_HYD_LIFT_UP == AUXL_CAT_HYD_DRAWBAR_RIGHT - AUXL_CAT_HYD_LIFT_UP,
+              "hidraulika AUX sorrend");
+
+std::uint16_t AuxN::label_catalog(std::uint16_t function, std::uint8_t *flags) {
+    std::uint8_t fl = 0;
+    std::uint16_t cat = AUXL_CAT_NONE;
+    switch (function) {
+    // közös
+    case vt::AUX_MASTER: cat = AUXL_CAT_MASTER; fl = AUXL_FLAG_TOGGLE; break;
+    case vt::AUX_RATE_PLUS: cat = AUXL_CAT_RATE_PLUS; fl = AUXL_FLAG_HOLD; break;
+    case vt::AUX_RATE_MINUS: cat = AUXL_CAT_RATE_MINUS; fl = AUXL_FLAG_HOLD; break;
+    case vt::AUX_RATE_RESET: cat = AUXL_CAT_RATE_100; break;
+    case vt::AUX_SEC_AUTO: cat = AUXL_CAT_SEC_AUTO; fl = AUXL_FLAG_TOGGLE; break;
+    case vt::AUX_LIGHT: cat = AUXL_CAT_LAMP1; fl = AUXL_FLAG_TOGGLE; break;
+    case vt::AUX_ACK: cat = AUXL_CAT_ACK; break;
+    case vt::AUX_MODE: cat = AUXL_CAT_MANUAL_AUTO; fl = AUXL_FLAG_TOGGLE; break;   // BE = automata szabályzás
+    // permetező
+    case vt::AUX_L_CLOSE: cat = AUXL_CAT_SEC_L_CLOSE; break;
+    case vt::AUX_L_OPEN: cat = AUXL_CAT_SEC_L_OPEN; break;
+    case vt::AUX_R_OPEN: cat = AUXL_CAT_SEC_R_OPEN; break;
+    case vt::AUX_R_CLOSE: cat = AUXL_CAT_SEC_R_CLOSE; break;
+    case vt::AUX_SEC_ALL: cat = AUXL_CAT_SEC_ALL; break;
+    case vt::AUX_EDGE_L: cat = AUXL_CAT_EDGE_L; fl = AUXL_FLAG_TOGGLE; break;
+    case vt::AUX_EDGE_R: cat = AUXL_CAT_EDGE_R; fl = AUXL_FLAG_TOGGLE; break;
+    case vt::AUX_NOZ_AUTO: cat = AUXL_CAT_NOZ_AUTO; fl = AUXL_FLAG_TOGGLE; break;
+    case vt::AUX_DROP_PLUS: cat = AUXL_CAT_DROP_PLUS; break;
+    case vt::AUX_DROP_MINUS: cat = AUXL_CAT_DROP_MINUS; break;
+    default: break;
+    }
+    if (function >= vt::AUX_SEC1 && function <= vt::AUX_SEC16) {
+        cat = static_cast<std::uint16_t>(AUXL_CAT_SECTION1 + (function - vt::AUX_SEC1));
+        fl = AUXL_FLAG_TOGGLE;
+    } else if (function >= vt::AUX_HYD_LIFT_UP && function <= vt::AUX_HYD_FOLD_CLOSE) {
+        // a pool sorrendje (parancs * 2 + irány) = a katalógus sorrendje
+        cat = static_cast<std::uint16_t>(AUXL_CAT_HYD_LIFT_UP + (function - vt::AUX_HYD_LIFT_UP));
+        fl = AUXL_FLAG_HOLD;
+    }
+    if (flags) *flags = fl;
+    return cat;
+}
+
+// Egy bemenethez több funkciónk is tartozhat (a terminál engedi); a joystick egy ikont tud mutatni:
+// a legutóbb hozzárendeltet (a lista végén), különben a gombon felváltva villogna a kettő.
+static std::uint16_t shown_function(const AuxDevice &d, std::uint16_t input) {
+    std::uint16_t fn = 0xFFFF;
+    for (const auto &a : d.list)
+        if (a.input == input && find_fn(a.function)) fn = a.function;
+    return fn;
+}
+
+void AuxN::queue_device_labels(const AuxDevice &d) {
+    for (const auto &a : d.list)
+        if (find_fn(a.function) && shown_function(d, a.input) == a.function) pending_.push_back({d.name, a.input, a.function});
+}
+
+bool AuxN::still_assigned(const PendingLabel &p) const {
+    for (const auto &d : devs_)
+        if (d.name == p.name) return shown_function(d, p.input) == p.function;   // törlésnél: 0xFFFF = üres
+    return p.function == 0xFFFF;
+}
+
+void AuxN::label_tick(std::uint32_t now_ms, const ResolveAddr &resolve, const FnState &state, const SendFrame &send) {
+    // a kapcsolók állapota a zár NÉLKÜL (a hívó a pillanatképből olvas)
+    std::uint8_t st[sizeof(vt::AUX_FUNCTIONS) / sizeof(vt::AUX_FUNCTIONS[0])];
+    for (std::size_t i = 0; i < sizeof(st); ++i) st[i] = state ? state(vt::AUX_FUNCTIONS[i].id) : AUXL_STATE_NONE;
+
+    std::vector<std::uint8_t> frames;   // a küldendő keretek (a küldés is zár nélkül)
+    std::size_t taken = 0;
+    {
+        std::lock_guard<std::mutex> g(mx_);
+        ensure_loaded();
+        // állapotváltás: az érintett sorok azonnal
+        for (std::size_t i = 0; i < sizeof(st); ++i) {
+            const std::uint16_t fn = vt::AUX_FUNCTIONS[i].id;
+            auto it = fn_state_.find(fn);
+            const bool changed = it != fn_state_.end() && it->second != st[i];
+            fn_state_[fn] = st[i];
+            if (!changed) continue;
+            for (const auto &d : devs_)
+                for (const auto &a : d.list)
+                    if (a.function == fn && shown_function(d, a.input) == fn) pending_.push_back({d.name, a.input, fn});
+        }
+        // az eszköz most jelent meg a buszon (bekapcsolt / újraindult / új címet kapott): azonnal mindent
+        for (const auto &d : devs_) {
+            const std::uint8_t addr = resolve ? resolve(d.name) : 0xFF;
+            auto it = dev_addr_.find(d.name);
+            if ((it == dev_addr_.end() || it->second != addr) && addr < 0xFE) queue_device_labels(d);
+            dev_addr_[d.name] = addr;
+        }
+        // lassú kör: minden hozzárendelés (a később bekapcsolt joystick is megkapja)
+        if (round_due_ || now_ms - last_round_ms_ >= AUXL_REFRESH_MS) {
+            round_due_ = false;
+            last_round_ms_ = now_ms;
+            for (const auto &d : devs_) queue_device_labels(d);
+        }
+        if (pending_.size() > 64) pending_.erase(pending_.begin(), pending_.end() - 64);   // elakadt küldés
+        // ciklusonként legfeljebb 4 keret, hogy a buszt ne terheljük
+        while (!pending_.empty() && frames.size() < 4 * AUXL_FRAME_LEN) {
+            const PendingLabel p = pending_.front();
+            pending_.pop_front();
+            if (!still_assigned(p)) continue;   // közben megváltozott a hozzárendelés: elavult sor
+            const std::uint8_t addr = resolve ? resolve(p.name) : 0xFF;
+            if (addr >= 0xFE) continue;   // az eszköz nincs a buszon
+            auxl_label_t l{};
+            l.input_addr = addr;
+            l.input_obj = p.input;
+            if (p.function == 0xFFFF) {
+                l.msg = AUXL_MSG_CLEAR;
+                l.state = AUXL_STATE_NONE;
+            } else {
+                l.msg = AUXL_MSG_LABEL;
+                l.catalog = label_catalog(p.function, &l.flags);
+                auto it = fn_state_.find(p.function);
+                l.state = (l.flags & AUXL_FLAG_TOGGLE) && it != fn_state_.end() ? it->second : AUXL_STATE_NONE;
+            }
+            std::uint8_t f[AUXL_FRAME_LEN];
+            auxl_encode(&l, f);
+            frames.insert(frames.end(), f, f + AUXL_FRAME_LEN);
+            ++taken;
+        }
+    }
+    std::size_t sent = 0;
+    for (std::size_t i = 0; i + AUXL_FRAME_LEN <= frames.size(); i += AUXL_FRAME_LEN) {
+        if (!send || !send(&frames[i])) break;   // a többi a következő körben megy újra
+        ++sent;
+    }
+    std::lock_guard<std::mutex> g(mx_);
+    labels_sent_ += static_cast<unsigned>(sent);   // a ki nem ment keretek a következő lassú körben mennek újra
+    (void)taken;
 }
 
 void AuxN::failed(unsigned reason) {
@@ -146,10 +294,10 @@ std::string AuxN::json() const {
     char b[256];
     std::snprintf(b, sizeof b,
                   "{\"functions\":%u,\"devices\":%u,\"assigned\":%u,\"events\":%u,\"actions\":%u,\"stores\":%u,"
-                  "\"failures\":%u,\"last_failure\":%u,\"last_fn\":%u,\"last_value\":%d}",
+                  "\"failures\":%u,\"last_failure\":%u,\"last_fn\":%u,\"last_value\":%d,\"labels_sent\":%u}",
                   static_cast<unsigned>(sizeof(vt::AUX_FUNCTIONS) / sizeof(vt::AUX_FUNCTIONS[0])),
                   static_cast<unsigned>(devs_.size()), assigned, events_, actions_, stores_, failures_, last_failure_,
-                  static_cast<unsigned>(last_fn_), last_val_ == 0xFFFF ? -1 : static_cast<int>(last_val_));
+                  static_cast<unsigned>(last_fn_), last_val_ == 0xFFFF ? -1 : static_cast<int>(last_val_), labels_sent_);
     return b;
 }
 

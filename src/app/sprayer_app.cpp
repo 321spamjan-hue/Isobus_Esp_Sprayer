@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "aux_n.hpp"
+#include "aux_label_protocol.h"
 #include "hydro_link.hpp"
 #include "pool_scaler.hpp"
 #include "vt_sink.hpp"
@@ -258,6 +259,7 @@ void SprayerApp::update(float dt_s, const HwInputs &hw) {
         vui_->update(snap);
     }
     if (!started_) return;
+    update_aux_labels(snap);
     if (tc_) tc_->update(snap);
     if (hydro_) {
         ui_->hydro_tick();   // nyomva tartott hidraulikagombok (VT softkey, AUX-N)
@@ -269,6 +271,43 @@ void SprayerApp::update(float dt_s, const HwInputs &hw) {
         ui_timer_ = 0.0f;
         ui_->update(snap);
     }
+}
+
+// AUX-N funkció címkék a Touch Joysticknak (protocol/aux_label_protocol.h): melyik gombján melyik funkciónk
+// van, és a kapcsolók állapota. Broadcast, a joystick a saját címére szóló sorokat veszi.
+std::uint8_t SprayerApp::aux_label_state(const sprayer::Status &st, std::uint16_t fn) {
+    auto onoff = [](bool b) { return static_cast<std::uint8_t>(b ? AUXL_STATE_ON : AUXL_STATE_OFF); };
+    if (fn >= vt::AUX_SEC1 && fn <= vt::AUX_SEC16) {
+        const int i = fn - vt::AUX_SEC1;   // a gomb a kézi előválasztást kapcsolja (mint a VT szakaszgombja)
+        return i < st.section_count ? onoff((st.section_manual >> i) & 1u) : AUXL_STATE_NONE;
+    }
+    switch (fn) {
+    case vt::AUX_MASTER: return onoff(st.master);
+    case vt::AUX_SEC_AUTO: return onoff(st.sec_auto);
+    case vt::AUX_LIGHT: return onoff(st.light_on);
+    case vt::AUX_MODE: return onoff(st.auto_mode);
+    case vt::AUX_EDGE_L: return onoff(st.edge_on & 1u);
+    case vt::AUX_EDGE_R: return onoff(st.edge_on & 2u);
+    case vt::AUX_NOZ_AUTO: return onoff(st.noz_auto);
+    default: return AUXL_STATE_NONE;
+    }
+}
+
+void SprayerApp::update_aux_labels(const Snapshot &snap) {
+    if (!ecu_ || !ecu_->get_address_valid()) return;
+    const sprayer::Status &st = snap.st;
+    aux_->label_tick(
+        isobus::SystemTiming::get_timestamp_ms(),
+        [](std::uint64_t name) -> std::uint8_t {
+            for (const auto &cf : isobus::CANNetworkManager::CANNetwork.get_control_functions(false))
+                if (cf && cf->get_address_valid() && cf->get_NAME().get_full_name() == name) return cf->get_address();
+            return 0xFE;
+        },
+        [&st](std::uint16_t fn) { return aux_label_state(st, fn); },
+        [this](const std::uint8_t *f) {
+            return isobus::CANNetworkManager::CANNetwork.send_can_message(AUXL_PGN, f, AUXL_FRAME_LEN, ecu_, nullptr,
+                                                                         isobus::CANIdentifier::CANPriority::PriorityDefault6);
+        });
 }
 
 IsobusDiag SprayerApp::diag() const {

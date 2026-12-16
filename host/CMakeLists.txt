@@ -58,7 +58,7 @@ if(SPRAYER_WITH_ISOBUS)
 
   file(GLOB APP_SRC ${ROOT}/src/app/*.cpp)
   add_library(sprayer_app STATIC ${APP_SRC})
-  target_include_directories(sprayer_app PUBLIC ${ROOT}/include ${ROOT}/src/app ${ROOT}/generated)
+  target_include_directories(sprayer_app PUBLIC ${ROOT}/include ${ROOT}/src/app ${ROOT}/generated ${ROOT}/protocol)
   target_link_libraries(sprayer_app PUBLIC sprayer_core hydro_core isobus::Isobus isobus::HardwareIntegration isobus::Utility)
 
   # Hidraulikamodul ISOBUS-oldala + kapcsolat-szimuláció (permetezővezérlő ↔ modul virtuális CAN-en)
@@ -69,6 +69,11 @@ if(SPRAYER_WITH_ISOBUS)
   add_executable(hydro_link_sim ${ROOT}/hidraulika/tests/hydro_link_sim.cpp)
   target_link_libraries(hydro_link_sim hydro_app sprayer_app)
   add_test(NAME hydro_link_sim COMMAND hydro_link_sim)
+
+  # AUX-N hozzárendelések + Touch Joystick címkék (protocol/aux_label_protocol.h)
+  add_executable(test_aux ${ROOT}/tests/host/test_aux.cpp)
+  target_link_libraries(test_aux sprayer_app isobus::Isobus isobus::HardwareIntegration)
+  add_test(NAME aux_labels COMMAND test_aux)
 
   # A pool saját méretezésének unit tesztjei
   add_executable(test_scaler ${ROOT}/tests/host/test_scaler.cpp)

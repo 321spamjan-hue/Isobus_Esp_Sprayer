@@ -34,6 +34,13 @@ Főkapcsoló (= főelzáró), dózis + / −, balról zár / balra nyit / jobbra
 szakasz, minden szakasz, bal / jobb szélszóró, AUTO/KÉZI, nyugtázás, 1–12. szakasz külön. A
 hozzárendelés NVS-ben megmarad (eszközönként). VT2 terminálnál az AUX objektumok kicserélődnek.
 
+**Touch Joystick címkék (v0.8.0):** a vetőgép V2 (2.6.1–2.6.2) mintájára a permetező elküldi a joysticknak
+(PGN 0xFFA5, `protocol/aux_label_protocol.h` – hiteles példány a joystick repóban), melyik bemenetén melyik
+funkciója van (katalógus: közös 1–9, permetező 150–175, hidraulika 200–225) és a kapcsolók állapotát. A
+vetőgépnél kijavított hibák itt is ki vannak zárva (teszt: `tests/host/test_aux.cpp`): átállításkor a sorban
+álló régi címke nem megy ki, a (újra)megjelenő joystick azonnal megkapja, egy bemeneten több funkciónál a
+legutóbbi látszik, ciklusonként legfeljebb 4 keret.
+
 ## 4. Szélszóró fúvóka
 Bal és jobb külön: nincs / önálló (gombbal, ha a főelzáró nyitva) / szakasszal együtt (a kiválasztott
 szakasszal nyit). Kimenet választható (1–8). Főképernyőn a keret végén látszik, ha működik.

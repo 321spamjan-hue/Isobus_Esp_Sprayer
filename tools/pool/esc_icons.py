@@ -164,6 +164,10 @@ for _n in range(1, 17):
     ICONS[f"softkeys/softkey_sec_{_n}"] = svg(
         f"Szakasz {_n}", '<rect x="16" y="8" width="96" height="62" rx="10" fill="white" stroke-width="5"/>' +
         label(_t, BLUE, h=42, y=18, w=8) + boom(80, [GREEN], x0=24, x1=104, h=14) + drop(64, 98, 26))
+# szám nélküli szakasz-ikon az AUX-N Touch Joysticknak (a számot a joystick írja a fehér mezőbe)
+ICONS["softkeys/softkey_sec_blank"] = svg(
+    "Szakasz", '<rect x="16" y="8" width="96" height="62" rx="10" fill="white" stroke-width="5"/>' +
+    boom(80, [GREEN], x0=24, x1=104, h=14) + drop(64, 98, 26))
 
 
 def seq(side: str, close: bool) -> str:

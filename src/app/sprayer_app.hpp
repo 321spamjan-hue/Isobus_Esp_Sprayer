@@ -92,6 +92,8 @@ public:
     void set_aux_storage(std::function<std::vector<std::uint8_t>()> load,
                          std::function<bool(const std::vector<std::uint8_t> &)> save);
     std::string aux_json() const;
+    /// AUX-N címke (Touch Joystick) kapcsoló-állapota egy funkcióhoz: AUXL_STATE_* (tesztelhető, tiszta függvény)
+    static std::uint8_t aux_label_state(const sprayer::Status &st, std::uint16_t fn);
 
     /// Hidraulikamodul (ISOBUS): állapot JSON, nyomva tartás (100 ms-onként ismételni), felengedés, STOP
     std::string hydro_json() const;
@@ -104,6 +106,7 @@ public:
     bool virtual_vt_event(const std::string &kind, std::uint16_t id, std::uint8_t act, std::uint32_t value);
 
 private:
+    void update_aux_labels(const Snapshot &snap);
     sprayer::IsobusSpeeds read_speeds();
 
     Shared &shared_;
