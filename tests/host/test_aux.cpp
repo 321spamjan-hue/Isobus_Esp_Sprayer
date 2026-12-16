@@ -37,7 +37,13 @@ static void test_catalog() {
     CHECK(AuxN::label_catalog(vt::AUX_MASTER, &fl) == AUXL_CAT_MASTER && (fl & AUXL_FLAG_TOGGLE));
     CHECK(AuxN::label_catalog(vt::AUX_LIGHT, &fl) == AUXL_CAT_LAMP1 && (fl & AUXL_FLAG_TOGGLE));
     CHECK(AuxN::label_catalog(vt::AUX_MODE, &fl) == AUXL_CAT_MANUAL_AUTO && (fl & AUXL_FLAG_TOGGLE));
-    CHECK(AuxN::label_catalog(vt::AUX_RATE_RESET, &fl) == AUXL_CAT_RATE_100 && fl == 0);
+    CHECK(AuxN::label_catalog(vt::AUX_RATE_RESET, &fl) == AUXL_CAT_RATE_100 &&
+          fl == AUXL_ICONSET_FLAGS(AUXL_ICONSET_SPRAYER));
+    // minden címke a permetező ikonkészletét jelöli (a joystick a közös funkcióknál is a mi ikonunkat rajzolja)
+    for (const auto &f : vt::AUX_FUNCTIONS) {
+        AuxN::label_catalog(f.id, &fl);
+        CHECK(AUXL_ICONSET_OF(fl) == AUXL_ICONSET_SPRAYER);
+    }
     CHECK(AuxN::label_catalog(vt::AUX_SEC1, &fl) == AUXL_CAT_SECTION1 && (fl & AUXL_FLAG_TOGGLE));
     CHECK(AuxN::label_catalog(vt::AUX_SEC16, nullptr) == AUXL_CAT_SECTION16);
     CHECK(AuxN::label_catalog(vt::AUX_HYD_LIFT_UP, &fl) == AUXL_CAT_HYD_LIFT_UP && (fl & AUXL_FLAG_HOLD));
@@ -114,7 +120,7 @@ static void test_labels() {
     auxl_label_t l{};
     CHECK(find(200) && auxl_decode(find(200)->data(), 8, &l));
     CHECK(l.msg == AUXL_MSG_LABEL && l.input_addr == 0x91 && l.catalog == AUXL_CAT_MASTER);
-    CHECK((l.flags & AUXL_FLAG_TOGGLE) && l.state == AUXL_STATE_OFF);
+    CHECK((l.flags & AUXL_FLAG_TOGGLE) && l.state == AUXL_STATE_OFF && AUXL_ICONSET_OF(l.flags) == AUXL_ICONSET_SPRAYER);
     CHECK(find(201) && auxl_decode(find(201)->data(), 8, &l));
     CHECK(l.catalog == AUXL_CAT_HYD_LIFT_UP && (l.flags & AUXL_FLAG_HOLD) && l.state == AUXL_STATE_NONE);
     for (const auto &f : sent) CHECK(f[1] == 0x91);

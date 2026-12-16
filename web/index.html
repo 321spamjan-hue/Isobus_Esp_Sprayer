@@ -574,7 +574,7 @@ function render(){
     const ax=S.aux||{};
     $('auxInfo').innerHTML=kv([['Funkciók a poolban',fmt(ax.functions)],['Hozzárendelt gombok',`${fmt(ax.assigned)} (${fmt(ax.devices)} eszköz)`],
       ['Események / végrehajtva',`${fmt(ax.events)} / ${fmt(ax.actions)}`],['Utolsó',ax.last_fn?`#${ax.last_fn} = ${ax.last_value}`:'–'],
-      ['Hibás hozzárendelés',fmt(ax.failures)]]);
+      ['Hibás hozzárendelés',fmt(ax.failures)],['Joystick címkék elküldve',fmt(ax.labels_sent)]]);
     const pins=io.pins||[];
     $('pinInfo').innerHTML=pins.length?pins.map(p=>`<div class="kv"><span>${esc(p[0])}</span><b style="text-align:right">${esc(p[1])}${p[2]?`<br><small class="muted">${esc(p[2])}</small>`:''}</b></div>`).join(''):'<p class="note">–</p>';
     const hw=S.hw||{};

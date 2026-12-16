@@ -187,6 +187,8 @@ std::uint16_t AuxN::label_catalog(std::uint16_t function, std::uint8_t *flags) {
         cat = static_cast<std::uint16_t>(AUXL_CAT_HYD_LIFT_UP + (function - vt::AUX_HYD_LIFT_UP));
         fl = AUXL_FLAG_HOLD;
     }
+    // a közös funkciók (főkapcsoló, adag ±, lámpa…) a joystickon is a permetező saját ikonját kapják
+    if (cat != AUXL_CAT_NONE) fl = static_cast<std::uint8_t>(fl | AUXL_ICONSET_FLAGS(AUXL_ICONSET_SPRAYER));
     if (flags) *flags = fl;
     return cat;
 }
