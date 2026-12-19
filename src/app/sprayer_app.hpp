@@ -23,6 +23,7 @@ class NAME;
 } // namespace isobus
 
 namespace app {
+class AuxVtClient;
 
 /// A vezérlőmag és zárja: minden szál (vezérlés, VT események, web) ezen keresztül éri el.
 struct Shared {
@@ -113,7 +114,7 @@ private:
     std::shared_ptr<isobus::InternalControlFunction> ecu_;
     std::shared_ptr<isobus::PartneredControlFunction> vt_partner_;
     std::shared_ptr<isobus::PartneredControlFunction> tc_partner_;
-    std::shared_ptr<isobus::VirtualTerminalClient> vt_;
+    std::shared_ptr<app::AuxVtClient> vt_;
     std::unique_ptr<VtUi> ui_;
     std::unique_ptr<VtUi> vui_;            ///< a virtuális képernyő kezelőfelülete (Windows-program)
     VirtualScreen *vscreen_ = nullptr;

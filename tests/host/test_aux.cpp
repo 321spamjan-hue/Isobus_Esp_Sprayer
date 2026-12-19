@@ -93,6 +93,20 @@ static void test_labels() {
     aux.set_storage([] { return std::vector<std::uint8_t>(); }, [](const std::vector<std::uint8_t> &) { return true; });
     const std::uint64_t joy = 0xA00081000001ULL, other = 0xA00081000002ULL;
     std::vector<std::vector<std::uint8_t>> sent;
+    // a VT kliens AKTÍV hozzárendelései (eszközönként)
+    std::vector<app::AuxDevice> act;
+    auto setdev = [&](std::uint64_t name, std::vector<app::AuxAssignment> list) {
+        for (auto &d : act)
+            if (d.name == name) {
+                d.list = list;
+                return;
+            }
+        app::AuxDevice d;
+        d.name = name;
+        d.model = 1;
+        d.list = list;
+        act.push_back(d);
+    };
     std::uint8_t master = AUXL_STATE_OFF;
     auto resolve = [&](std::uint64_t n) -> std::uint8_t { return n == joy ? 0x91 : 0xFE; };
     auto state = [&](std::uint16_t fn) -> std::uint8_t { return fn == vt::AUX_MASTER ? master : AUXL_STATE_NONE; };
@@ -101,7 +115,7 @@ static void test_labels() {
         return true;
     };
     auto tick = [&](std::uint32_t t, int n = 8) {
-        for (int i = 0; i < n; ++i) aux.label_tick(t, resolve, state, send);
+        for (int i = 0; i < n; ++i) aux.label_tick(t, act, resolve, state, send);
     };
     auto find = [&](std::uint16_t input) -> const std::vector<std::uint8_t> * {
         for (auto it = sent.rbegin(); it != sent.rend(); ++it) {
@@ -114,8 +128,8 @@ static void test_labels() {
     tick(0);
     CHECK(sent.empty());
     // hozzárendelés: azonnal mindkét sor, a címmel, katalógussal, jelzőkkel
-    aux.store(joy, 1, {{vt::AUX_MASTER, 200, 2}, {vt::AUX_HYD_LIFT_UP, 201, 2}});
-    aux.store(other, 1, {{vt::AUX_LIGHT, 200, 2}});   // nincs a buszon: nem küldjük
+    setdev(joy, {{vt::AUX_MASTER, 200, 2}, {vt::AUX_HYD_LIFT_UP, 201, 2}});
+    setdev(other, {{vt::AUX_LIGHT, 200, 2}});   // nincs a buszon: nem küldjük
     tick(10);
     auxl_label_t l{};
     CHECK(find(200) && auxl_decode(find(200)->data(), 8, &l));
@@ -136,19 +150,19 @@ static void test_labels() {
     CHECK(find(200) && find(201));
     // a MASTER lekerül a 200-asról: törlés megy ki, a 201 marad
     sent.clear();
-    aux.store(joy, 1, {{vt::AUX_HYD_LIFT_UP, 201, 2}});
+    setdev(joy, {{vt::AUX_HYD_LIFT_UP, 201, 2}});
     tick(30 + AUXL_REFRESH_MS, 4);
     CHECK(find(200) && auxl_decode(find(200)->data(), 8, &l) && l.msg == AUXL_MSG_CLEAR);
     // a küldés sikertelen: nem akad el, a következő körben újra
     sent.clear();
-    aux.label_tick(40 + 2 * AUXL_REFRESH_MS, resolve, state, [](const std::uint8_t *) { return false; });
+    aux.label_tick(40 + 2 * AUXL_REFRESH_MS, act, resolve, state, [](const std::uint8_t *) { return false; });
     tick(40 + 4 * AUXL_REFRESH_MS, 4);
     CHECK(find(201));
     // elavult sor nem megy ki: a sorban álló régi címke helyett csak az új hozzárendelés (nem villan vissza)
     sent.clear();
-    aux.store(joy, 1, {{vt::AUX_SEC1, 202, 2}, {vt::AUX_HYD_LIFT_UP, 201, 2}});
+    setdev(joy, {{vt::AUX_SEC1, 202, 2}, {vt::AUX_HYD_LIFT_UP, 201, 2}});
     tick(50 + 6 * AUXL_REFRESH_MS, 1);
-    aux.store(joy, 1, {{vt::AUX_SEC2, 202, 2}, {vt::AUX_HYD_LIFT_UP, 201, 2}});   // átállítás, mielőtt kiment
+    setdev(joy, {{vt::AUX_SEC2, 202, 2}, {vt::AUX_HYD_LIFT_UP, 201, 2}});   // átállítás, mielőtt kiment
     tick(60 + 6 * AUXL_REFRESH_MS, 8);
     {
         bool stale_after_new = false, new_seen = false;
@@ -164,7 +178,7 @@ static void test_labels() {
     CHECK(find(202) && auxl_decode(find(202)->data(), 8, &l) && l.catalog == AUXL_CAT_SECTION1 + 1);
     // egy bemeneten két funkciónk: csak a legutóbb hozzárendelt megy (nem villog felváltva)
     sent.clear();
-    aux.store(joy, 1, {{vt::AUX_SEC2, 202, 2}, {vt::AUX_ACK, 202, 2}, {vt::AUX_HYD_LIFT_UP, 201, 2}});
+    setdev(joy, {{vt::AUX_SEC2, 202, 2}, {vt::AUX_ACK, 202, 2}, {vt::AUX_HYD_LIFT_UP, 201, 2}});
     tick(65 + 7 * AUXL_REFRESH_MS, 8);
     for (const auto &f : sent) {
         auxl_label_t x{};
@@ -177,18 +191,37 @@ static void test_labels() {
     auto resolve2 = [&](std::uint64_t n) -> std::uint8_t { return online && n == joy ? 0x92 : 0xFE; };
     tick(70 + 8 * AUXL_REFRESH_MS, 1);
     sent.clear();
-    aux.label_tick(80 + 8 * AUXL_REFRESH_MS, resolve2, state, send);   // eltűnt
+    aux.label_tick(80 + 8 * AUXL_REFRESH_MS, act, resolve2, state, send);   // eltűnt
     CHECK(sent.empty());
     online = true;
-    aux.label_tick(90 + 8 * AUXL_REFRESH_MS, resolve2, state, send);   // megjelent, új címen
+    aux.label_tick(90 + 8 * AUXL_REFRESH_MS, act, resolve2, state, send);   // megjelent, új címen
     CHECK(!sent.empty() && sent.back()[1] == 0x92);
     // a buszterhelés korlátos: egy hívás legfeljebb 4 keret
     std::vector<app::AuxAssignment> many;
     for (std::uint16_t i = 0; i < 8; ++i) many.push_back({static_cast<std::uint16_t>(vt::AUX_SEC1 + i), static_cast<std::uint16_t>(200 + i), 2});
-    aux.store(joy, 1, many);
+    setdev(joy, many);
     sent.clear();
-    aux.label_tick(100 + 8 * AUXL_REFRESH_MS, resolve2, state, send);
+    aux.label_tick(100 + 8 * AUXL_REFRESH_MS, act, resolve2, state, send);
     CHECK(sent.size() <= 4);
+    // a tárolt (preferált) lista NEM számít: a terminálon másik géphez rendelt gombról törlés megy ki,
+    // akkor is, ha a preferált listában még ott a régi sor (ez okozta a két gép közti villogást)
+    online = true;
+    setdev(joy, {{vt::AUX_MASTER, 205, 2}});
+    aux.store(joy, 1, {{vt::AUX_MASTER, 205, 2}});
+    for (int i = 0; i < 8; ++i) aux.label_tick(200 + 9 * AUXL_REFRESH_MS, act, resolve2, state, send);
+    setdev(joy, {});
+    sent.clear();
+    aux.label_tick(210 + 9 * AUXL_REFRESH_MS, act, resolve2, state, send);
+    {
+        auxl_label_t x{};
+        bool cleared = false;
+        for (const auto &f : sent)
+            if (auxl_decode(f.data(), 8, &x) && x.input_obj == 205) cleared = x.msg == AUXL_MSG_CLEAR;
+        CHECK(cleared);
+    }
+    sent.clear();
+    for (int i = 0; i < 8; ++i) aux.label_tick(220 + 11 * AUXL_REFRESH_MS, act, resolve2, state, send);
+    for (const auto &f : sent) CHECK(!(f[2] == 205 && f[0] == AUXL_MSG_LABEL));
     CHECK(auxl_is_label_id(0x18FFA591u) && !auxl_is_label_id(0x18EF2691u));
     CHECK(aux.json().find("\"labels_sent\"") != std::string::npos);
 }

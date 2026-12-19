@@ -5,6 +5,7 @@
 
 #include "aux_n.hpp"
 #include "aux_label_protocol.h"
+#include "aux_vt_client.hpp"
 #include "hydro_link.hpp"
 #include "pool_scaler.hpp"
 #include "vt_sink.hpp"
@@ -170,7 +171,7 @@ bool SprayerApp::start(std::uint8_t can_channel, const std::uint8_t *pool, std::
     tc_partner_ = isobus::CANNetworkManager::CANNetwork.create_partnered_control_function(can_channel, tc_filter);
     if (!ecu_ || !vt_partner_ || !tc_partner_ || !pool || pool_size < 256) return false;
 
-    vt_ = std::make_shared<isobus::VirtualTerminalClient>(vt_partner_, ecu_);
+    vt_ = std::make_shared<app::AuxVtClient>(vt_partner_, ecu_);   // + aktív AUX hozzárendelések a joystick címkékhez
     g_pool.pool = pool;
     g_pool.size = pool_size;
     g_pool.target = ScaleTarget{};
@@ -297,7 +298,7 @@ void SprayerApp::update_aux_labels(const Snapshot &snap) {
     if (!ecu_ || !ecu_->get_address_valid()) return;
     const sprayer::Status &st = snap.st;
     aux_->label_tick(
-        isobus::SystemTiming::get_timestamp_ms(),
+        isobus::SystemTiming::get_timestamp_ms(), vt_->active_aux_assignments(),
         [](std::uint64_t name) -> std::uint8_t {
             for (const auto &cf : isobus::CANNetworkManager::CANNetwork.get_control_functions(false))
                 if (cf && cf->get_address_valid() && cf->get_NAME().get_full_name() == name) return cf->get_address();
