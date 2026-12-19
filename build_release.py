@@ -44,8 +44,10 @@ def project_dir(env: str) -> Path:
 def fw_version(env: str = "") -> str:
     macro = PROJECTS[env][1] if env in PROJECTS else "SPRAYER_FW_VERSION"
     ini = (project_dir(env) / "platformio.ini").read_text(encoding="utf-8")
-    m = re.search(macro + r'=\\"([^"\\]+)\\"', ini)
-    return m.group(1) if m else "0.0.0"
+    found = set(re.findall(macro + r'=\\"([^"\\]+)\\"', ini))
+    if len(found) > 1:   # minden környezet ugyanazt a verziót kapja (a panelen is ez látszik)
+        raise SystemExit(f"{macro}: eltérő verziók a platformio.ini környezeteiben: {sorted(found)}")
+    return found.pop() if found else "0.0.0"
 
 
 def sha256(p: Path) -> str:
