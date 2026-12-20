@@ -9,7 +9,7 @@
 ## English
 
 A home-made ISOBUS implement controller (ECU) for liquid applicators – field sprayers, CULTAN injectors, front tanks
-feeding a cultivator or a seed drill – built on the same base as my seeder and fertilizer spreader controllers. It
+feeding a cultivator or a seed drill – built on the same base as my seeder controller. It
 shows its own user interface on a Müller (or any other ISO 11783 VT3+) terminal, works with a Task Controller
 (TC-BAS / SEC / GEO), can be operated from an AUX-N joystick or button box, connects to **AgOpenGPS** over Ethernet
 (UDP), and has a Wi-Fi web interface and a **Windows program**, with over-the-air (OTA) updates.
@@ -147,8 +147,8 @@ AgOpenGPS and the *Automatic sections* key ON on the main screen.
 
 ## Magyar
 
-Saját ISOBUS munkagép-vezérlő (ECU) folyadékkijuttatóhoz/permetezőhöz, a vetőgép- és a
-műtrágyaszóró-vezérlő alapjaira építve. A Müller (és más ISO 11783 VT3+) terminálon saját
+Saját ISOBUS munkagép-vezérlő (ECU) folyadékkijuttatóhoz/permetezőhöz, a vetőgép-vezérlő
+alapjaira építve. A Müller (és más ISO 11783 VT3+) terminálon saját
 kezelőfelülettel jelenik meg, Task Controllerrel együttműködik (TC-BAS / SEC / GEO), AUX-N
 joystickkal / gombdobozzal kezelhető, **AgOpenGPS-hez** Etherneten (UDP) csatlakozik, Wi-Fi-n
 webes felülete és **Windows-programja** is van, OTA frissítéssel.
@@ -237,7 +237,7 @@ tartva folyamatosan).
 **Beállítások:** 8 csoport – Kijuttatás · Gép · Fúvóka és nyomás · Szabályzó · Mérés, kalibrálás ·
 Kimenetek · Szakaszolás, TC · Szerviz. Egyoldalas csoport rögtön az oldalt nyitja, a többi almenüt;
 minden beállítás pontosan egy helyen van. Az általános gombok (beállítások, TC, AgOpenGPS, szimuláció,
-diagnosztika, vissza, mentés…) ugyanazok a piktogramok, mint a vetőgépen és a szórón.
+diagnosztika, vissza, mentés…) ugyanazok a piktogramok, mint a vetőgépen.
 
 **Szakaszok színei:** kék = permetez (csepp alatta) · szürke = kész, de a főelzáró zárva ·
 piros = zárva munka közben · fehér = kikapcsolva.
