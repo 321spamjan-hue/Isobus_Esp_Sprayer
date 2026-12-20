@@ -20,9 +20,8 @@ pinout, first flash: [docs/HARDVER_RCV17_HU.md](docs/HARDVER_RCV17_HU.md) (Hunga
 AgIsoAuxInputs ESP32-S3R8N8. Boom hydraulics: a separate module on a Waveshare ESP32-S3-ETH-8DI-8RO-C
 ([hidraulika/](hidraulika/README_HU.md)).
 
-> ⚠️ **Work in progress.** The firmware runs on the test bench with a real terminal and joystick. **None of
-> my systems (seeder, fertilizer spreader, sprayer, joystick, VT) has been tested in the field yet – so far only
-> on the bench.** The **enclosure,
+> ⚠️ **Work in progress.** The firmware runs on the test bench with a real terminal and joystick. **The sprayer controller (and the hydraulics module)
+> has not been tested in the field yet – so far only on the bench.** The **enclosure,
 > the power supply, the fuses and the implement / tractor wiring are still being designed** – the current setup is a
 > test bench, not yet a permanent installation on a machine. The outputs are **disabled by default** (Settings →
 > Outputs → "Enable outputs"); switch them on after wiring and checking them on the Diagnostics page.
@@ -159,9 +158,8 @@ webes felülete és **Windows-programja** is van, OTA frissítéssel.
 Leírás, lábkiosztás, első feltöltés: [docs/HARDVER_RCV17_HU.md](docs/HARDVER_RCV17_HU.md).
 Tesztpanel (kimenetek nélkül): AgIsoAuxInputs ESP32-S3R8N8.
 
-> ⚠️ **Fejlesztés alatt.** A firmware tesztpadon, valódi terminállal és joystickkal működik. **Egyik
-> rendszerem (vetőgép, műtrágyaszóró, permetező, joystick, VT) sem vett még részt valós terepi teszten – eddig
-> csak tesztpadon működtek.** A **doboz (tokozás),
+> ⚠️ **Fejlesztés alatt.** A firmware tesztpadon, valódi terminállal és joystickkal működik. **A permetezővezérlő (és a hidraulikamodul)
+> még nem vett részt valós terepi teszten – eddig csak tesztpadon működött.** A **doboz (tokozás),
 > a tápellátás, a biztosítékok és a gépi / traktoros kábelezés még készül** – a mostani összeállítás tesztpad, még
 > nem végleges gépi beépítés. A kimenetek alapból **le vannak tiltva** (Beállítások → Kimenetek → „Kimenetek
 > engedélyezése”); bekötés és a Diagnosztika oldalon való ellenőrzés után kapcsold be.
