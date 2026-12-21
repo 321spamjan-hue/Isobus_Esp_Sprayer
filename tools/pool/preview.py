@@ -168,7 +168,7 @@ def render_all(pool, outdir: Path):
         n["OUT_TGT_LPM"]: 107, n["OUT_SPEED"]: 82, n["OUT_FLOW"]: 106, n["OP_SPDSRC"]: n["PIC_B_SRC_GPS"],
         n["OP_VALVE"]: n["PIC_B_VALVE_OPEN"], n["OP_SECAUTO"]: n["PIC_B_SEC_AUTO"], n["OP_ALARM"]: n["PIC_B_OK"],
         n["OP_K_MASTER"]: n["KPIC_SK_MASTER_ON"], n["BAR_TANK"]: 72, n["OP_MACHINE"]: G.MACH_PIC[3],
-        n["OP_EDGE_L"]: n["PIC_EDGE_L_ON"], n["OP_EDGE_R"]: n["PIC_EDGE_R_OFF"], n["OP_K_LIGHT"]: n["KPIC_SK_LIGHT_ON"],
+        n["OP_EDGE_L"]: n["PIC_EDGE_L_ON"], n["OP_EDGE_R"]: n["PIC_EDGE_R_OFF"], n["OP_K_LIGHT"]: n["KPIC_SK_LIGHT_ON"], n["OP_K_GREASE"]: n["KPIC_SK_GREASE_AUTO_ON"],
         n["OUT_TANK"]: 720, n["OUT_TANK_PCT"]: 72, n["OUT_REMAIN_HA"]: 360, n["OUT_REMAIN_KM"]: 900,
         n["OP_MSG"]: n["STR_MSG_SPRAYING"], n["OUT_PWM"]: 42, n["OUT_ERR"]: 999, n["OP_WORK"]: n["PIC_WORK_OFF"],
         n["OUT_PRESSURE"]: 37, n["OP_PSRC"]: n["STR_P_THEORY"], n["OUT_ACTW2"]: 320,

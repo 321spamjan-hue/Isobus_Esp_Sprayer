@@ -19,6 +19,7 @@ struct ValveMap {
     int edge_index[2] = {-1, -1};///< szélszóró fúvókák kimenete (bal, jobb; -1 = nincs)
     int row_index[4] = {-1, -1, -1, -1}; ///< fúvókasorok (A–D) kimenete tandem / quattro tartónál
     int light_index = -1;        ///< munkalámpa kimenete
+    int grease_index = -1;       ///< automata zsírzó kimenete
     /// szakaszolás a tartókkal: kimenet → (szakasz·4 + sor) + 1, 0 = nem tartó-kimenet
     std::uint8_t holder_of[MAX_BOARD_OUTPUTS] = {};
     int section_of[MAX_BOARD_OUTPUTS] = {};  ///< kimenet -> szakasz sorszáma (1-től), 0 = nem szakasz
@@ -34,6 +35,8 @@ ValveMap map_valves(const Settings &s, const Outputs &o, int output_count);
 /// Visszaadja a 2k / 2k+1 csatorna szintjét (first = 2k).
 void valve_channel_levels(const Settings &s, bool on, bool &first_high, bool &second_high);
 /// A főelzáró kimenetének két csatornája a saját üzemmódja (polaritásváltós / csak kivezérlés) és inverze szerint.
+/// Egyszerű BE/KI fogyasztó (munkalámpa, zsírzó relé): 1. láb = BE, 2. láb mindig alacsony (GND).
+void plain_output_levels(bool on, bool &first_high, bool &second_high);
 void main_valve_levels(const Settings &s, bool open, bool &first_high, bool &second_high);
 /// Szakaszolás a tartókkal (tandem / quattro, nincs szakaszszelep): kimenet = szakasz × fúvókasor.
 bool holder_sectioning(const Settings &s);

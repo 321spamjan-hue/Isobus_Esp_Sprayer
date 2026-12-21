@@ -33,6 +33,10 @@ ValveMap map_valves(const Settings &s, const Outputs &o, int output_count) {
         m.light_index = s.light_out - 1;
         m.used |= bit(m.light_index);
     }
+    if (s.grease_out >= 1 && s.grease_out <= output_count && !((m.used >> (s.grease_out - 1)) & 1u)) {
+        m.grease_index = s.grease_out - 1;
+        m.used |= bit(m.grease_index);
+    }
     int section = 0;
     if (holders) {
         // szakaszonként sorban A, B (C, D) – csak teljes szakasz kerül kiosztásra
@@ -49,7 +53,7 @@ ValveMap map_valves(const Settings &s, const Outputs &o, int output_count) {
         section = nsec;
     } else {
         for (int k = 0; k < output_count; ++k) {
-            if ((m.used >> k) & 1u) continue;   // főelzáró, szélszóró, fúvókasor, lámpa
+            if ((m.used >> k) & 1u) continue;   // főelzáró, szélszóró, fúvókasor, lámpa, zsírzó
             if (section >= s.section_count || section >= MAX_SECTIONS) break;
             m.section_of[k] = section + 1;
             m.used |= bit(k);
@@ -64,6 +68,7 @@ ValveMap map_valves(const Settings &s, const Outputs &o, int output_count) {
     for (int r = 0; r < 4; ++r)
         if (m.row_index[r] >= 0 && ((o.rows >> r) & 1u)) m.on |= bit(m.row_index[r]);
     if (m.light_index >= 0 && o.light) m.on |= bit(m.light_index);
+    if (m.grease_index >= 0 && o.grease) m.on |= bit(m.grease_index);
     for (int k = 0; k < output_count; ++k) {
         const int sec = m.section_of[k];
         if (sec > 0 && (o.section_mask >> (sec - 1)) & 1u) m.on |= bit(k);
@@ -81,6 +86,7 @@ std::string output_label(const Settings &s, const ValveMap &m, int k) {
     if (k == m.edge_index[0]) return "Szélszóró B";
     if (k == m.edge_index[1]) return "Szélszóró J";
     if (k == m.light_index) return "Lámpa";
+    if (k == m.grease_index) return "Zsírzó";
     for (int r = 0; r < 4; ++r)
         if (k == m.row_index[r]) return std::string("Sor ") + "ABCD"[r];
     if (m.section_of[k] > 0) return std::to_string(m.section_of[k]) + ". szakasz";
@@ -107,6 +113,13 @@ void valve_channel_levels(const Settings &s, bool on, bool &first_high, bool &se
     if (s.valve_invert) std::swap(drive, other);
     first_high = drive;
     second_high = other;
+}
+
+void plain_output_levels(bool on, bool &first_high, bool &second_high) {
+    // lámpa, zsírzó relé: 1. láb +12 V ha BE, a 2. láb mindig GND – soha nincs fordított polaritás (a relé
+    // tekercse polaritásváltáskor is meghúzna, szabadonfutó diódánál pedig rövidzárat kapna)
+    first_high = on;
+    second_high = false;
 }
 
 void main_valve_levels(const Settings &s, bool open, bool &first_high, bool &second_high) {

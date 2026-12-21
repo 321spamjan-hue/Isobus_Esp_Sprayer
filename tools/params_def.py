@@ -435,6 +435,14 @@ add("sim_wheel", "service", "Kerékimpulzus szimuláció a szimulált sebességb
 # --------------------------------------------------------------------------- rendszer
 add("wifi_pass", "service", "Wi-Fi jelszó (8–32 karakter)", "", "str", "12345678", 8, 32)
 add("ecu_instance", "service", "ECU példány (több gép egy buszon)", "", "int", 0, 0, 7, 1, 0, "")
+# a végén: a meglévő paraméterek indexe (és VT beviteli ID-je) nem tolódik
+add("grease_out", "outputs", "Automata zsírzó kimenete", "Zsírzó kimenet", "enum", 0, options=OUT_CHOICES,
+    vt_page="edge", help="Nincs: nincs zsírzó, a gomb nem jelenik meg. Automata módban a zsírzó akkor jár, ha "
+                         "legalább egy szakasz nyitva van (a főelzárótól függetlenül, a szakaszokra épül), és "
+                         "megáll, ha mind zárva. A Zsírzó gomb (2. lap): Automata → Kézi BE → Kézi KI → Automata; "
+                         "bekapcsoláskor mindig Automata. A kimenet egy gépjármű-relé tekercsét kapcsolja "
+                         "(1. láb: +12 V, 2. láb: GND – polaritásváltás nélkül).")
+
 
 
 # --------------------------------------------------------------------------- VT oldalak
@@ -450,7 +458,7 @@ VT_PAGES = [
     ("speed", "SEBESSÉG"),
     ("flow_cal", "ÁTFOLYÁSMÉRÕ"),
     ("outputs", "KIMENETEK"),
-    ("edge", "SZÉLSZÓRÓ, MUNKALÁMPA"),
+    ("edge", "SZÉLSZÓRÓ, LÁMPA, ZSÍRZÓ"),
     ("geometry", "TASK CONTROLLER, GEOMETRIA"),
     ("sections_x", "SZAKASZ ELTOLÁS (ELÕRE/HÁTRA)"),
     ("aog", "AGOPENGPS (ETHERNET)"),
@@ -481,7 +489,7 @@ PAGE_ICON = {"rate": "menu/menu_rate", "machine": "menu/menu_machine", "sections
 PAGE_LABEL = {"rate": "Kijuttatás", "machine": "Gép, tartály", "sections_w": "Szakaszszélesség",
               "nozzles": "Fúvóka beállítás", "noz_unit": "Fúvókák", "combos": "Kombinációk", "pressure": "Nyomás, szenzor",
               "regulator": "Szabályzó", "speed": "Sebesség", "flow_cal": "Átfolyásmérõ", "outputs": "Kimenetek",
-              "edge": "Szélszóró, lámpa", "geometry": "TC, geometria", "sections_x": "Szakasz eltolás", "aog": "AgOpenGPS",
+              "edge": "Szélszóró, lámpa, zsírzó", "geometry": "TC, geometria", "sections_x": "Szakasz eltolás", "aog": "AgOpenGPS",
               "sim": "Szimuláció", "io": "Diagnosztika (I/O)"}
 
 

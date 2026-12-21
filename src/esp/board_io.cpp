@@ -167,6 +167,7 @@ void BoardIo::write_valves(const sprayer::Settings &s, const sprayer::ValveMap &
             bool a = false, b = false;
             const bool on = (m.on >> k) & 1u;
             if (k == m.main_index) sprayer::main_valve_levels(s, on, a, b);
+            else if (k == m.light_index || k == m.grease_index) sprayer::plain_output_levels(on, a, b);
             else sprayer::valve_channel_levels(s, on, a, b);
             const int chip = k / board::OUTPUT_COUNT, j = k % board::OUTPUT_COUNT;
             if (a) levels[chip] |= static_cast<std::uint16_t>(1u << (2 * j));

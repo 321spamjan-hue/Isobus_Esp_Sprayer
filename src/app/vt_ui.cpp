@@ -286,6 +286,7 @@ void VtUi::on_softkey(std::uint16_t id, std::uint8_t activation) {
         if (rows > 1) c.droplet_step(-1);
         break;
     case vt::K_LIGHT: c.toggle_light(); break;
+    case vt::K_GREASE: c.grease_cycle(); break;
     case vt::K_TANK: go(Page::Tank); break;
     case vt::K_HYD: go(Page::Hydro); break;
     case vt::K_HPAGE: hpage_ = (hpage_.load() + 1) % std::max(1, hpages_); break;
@@ -783,6 +784,14 @@ void VtUi::update_main_keys(const Snapshot &s) {
     num(vt::OP_K_DROP_PLUS, multi ? vt::KPIC_SK_DROP_PLUS : NONE);
     num(vt::OP_K_DROP_MINUS, multi ? vt::KPIC_SK_DROP_MINUS : NONE);
     num(vt::OP_K_LIGHT, S.light_out > 0 ? (st.light_on ? vt::KPIC_SK_LIGHT_ON : vt::KPIC_SK_LIGHT_OFF) : NONE);
+    {   // automata zsírzó: A = automata, K = kézi; zöld = jár
+        std::uint16_t g = NONE;
+        if (st.grease_used) {
+            if (st.grease_mode == 0) g = st.grease_on ? vt::KPIC_SK_GREASE_AUTO_ON : vt::KPIC_SK_GREASE_AUTO_OFF;
+            else g = st.grease_on ? vt::KPIC_SK_GREASE_ON : vt::KPIC_SK_GREASE_OFF;
+        }
+        num(vt::OP_K_GREASE, g);
+    }
     num(vt::OP_K_EDGE_L, S.edge_l_mode == 1 ? ((st.edge_on & 1u) ? vt::KPIC_SK_EDGE_L_ON : vt::KPIC_SK_EDGE_L_OFF)
                                             : NONE);
     num(vt::OP_K_EDGE_R, S.edge_r_mode == 1 ? ((st.edge_on & 2u) ? vt::KPIC_SK_EDGE_R_ON : vt::KPIC_SK_EDGE_R_OFF)

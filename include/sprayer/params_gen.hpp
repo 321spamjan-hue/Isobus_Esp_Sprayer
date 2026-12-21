@@ -132,6 +132,7 @@ struct Settings {
     std::int32_t sim_wheel;
     char wifi_pass[33];
     std::int32_t ecu_instance;
+    std::int32_t grease_out;
 };
 
 enum class ParamKind : std::uint8_t { Float, Int, Enum, Bool, Str };
@@ -306,7 +307,8 @@ enum ParamId : std::uint16_t {
     P_sim_wheel = 146,
     P_wifi_pass = 147,
     P_ecu_instance = 148,
-    PARAM_COUNT = 149
+    P_grease_out = 149,
+    PARAM_COUNT = 150
 };
 
 constexpr std::size_t GROUP_COUNT = 8;
@@ -381,6 +383,7 @@ static const char *const OPT_sec_src[] = {"ISOBUS Task Controller", "AgOpenGPS"}
 static const char *const OPT_aog_paint[] = {"Nem", "Igen"};
 static const char *const OPT_sim_flow[] = {"Nem", "Igen"};
 static const char *const OPT_sim_wheel[] = {"Nem", "Igen"};
+static const char *const OPT_grease_out[] = {"Nincs", "1. kimenet", "2. kimenet", "3. kimenet", "4. kimenet", "5. kimenet", "6. kimenet", "7. kimenet", "8. kimenet", "9. kimenet", "10. kimenet", "11. kimenet", "12. kimenet", "13. kimenet", "14. kimenet", "15. kimenet", "16. kimenet", "17. kimenet", "18. kimenet", "19. kimenet", "20. kimenet", "21. kimenet", "22. kimenet", "23. kimenet", "24. kimenet", "25. kimenet", "26. kimenet", "27. kimenet", "28. kimenet", "29. kimenet", "30. kimenet", "31. kimenet", "32. kimenet"};
 
 const GroupDef GROUPS[GROUP_COUNT] = {
     {"rate", "Kijuttatás", "rate"},
@@ -543,6 +546,7 @@ const ParamDef PARAMS[PARAM_COUNT] = {
     {"sim_wheel", "service", "Kerékimpulzus szimuláció a szimulált sebességből", "Kerék szimuláció", "", "", ParamKind::Bool, 0.0f, 0.0f, 1.0f, 0.0f, 0, OPT_sim_wheel, 2, static_cast<std::uint16_t>(offsetof(Settings, sim_wheel)), nullptr, 9146, "sim"},
     {"wifi_pass", "service", "Wi-Fi jelszó (8–32 karakter)", "", "", "", ParamKind::Str, 8.0f, 32.0f, 1.0f, 0.0f, 0, nullptr, 0, static_cast<std::uint16_t>(offsetof(Settings, wifi_pass)), "12345678", 0, nullptr},
     {"ecu_instance", "service", "ECU példány (több gép egy buszon)", "", "", "", ParamKind::Int, 0.0f, 7.0f, 1.0f, 0.0f, 0, nullptr, 0, static_cast<std::uint16_t>(offsetof(Settings, ecu_instance)), nullptr, 0, nullptr},
+    {"grease_out", "outputs", "Automata zsírzó kimenete", "Zsírzó kimenet", "", "Nincs: nincs zsírzó, a gomb nem jelenik meg. Automata módban a zsírzó akkor jár, ha legalább egy szakasz nyitva van (a főelzárótól függetlenül, a szakaszokra épül), és megáll, ha mind zárva. A Zsírzó gomb (2. lap): Automata → Kézi BE → Kézi KI → Automata; bekapcsoláskor mindig Automata. A kimenet egy gépjármű-relé tekercsét kapcsolja (1. láb: +12 V, 2. láb: GND – polaritásváltás nélkül).", ParamKind::Enum, 0.0f, 0.0f, 1.0f, 0.0f, 0, OPT_grease_out, 33, static_cast<std::uint16_t>(offsetof(Settings, grease_out)), nullptr, 9149, "edge"},
 };
 #endif
 } // namespace sprayer

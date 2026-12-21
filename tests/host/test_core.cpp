@@ -1167,6 +1167,77 @@ TEST(no_circulation_keeps_sections_open) {
     CHECK(c.outputs().section_mask == 0);
 }
 
+TEST(grease_follows_sections_not_main_valve) {
+    // cirkulációs körrel: a szakaszok a főelzáróval zárnak → a zsírzó is áll; főkapcsoló BE → jár
+    Sprayer s = make([](Settings &st) {
+        st.section_count = 3;
+        st.grease_out = 6;
+        st.out_enable = 1;
+    });
+    run(s, 0.5f);
+    CHECK(s.status().grease_used && s.status().grease_mode == 0);
+    CHECK(s.outputs().section_mask == 0 && !s.outputs().grease);
+    s.set_master(true);
+    run(s, 1.0f);
+    CHECK(s.outputs().section_mask != 0 && s.outputs().grease && s.status().grease_on);
+    ValveMap m = map_valves(s.settings(), s.outputs(), 8);
+    CHECK(m.grease_index == 5 && ((m.on >> 5) & 1u) && output_label(s.settings(), m, 5) == "Zsírzó");
+    // a szakaszok egyenként: amíg egy is nyitva, jár; ha mind zárva, megáll
+    s.set_section(0, false);
+    s.set_section(1, false);
+    run(s, 0.5f);
+    CHECK(s.outputs().grease);
+    s.set_section(2, false);
+    run(s, 0.5f);
+    CHECK(s.outputs().section_mask == 0 && !s.outputs().grease);
+    s.set_section(1, true);
+    run(s, 0.5f);
+    CHECK(s.outputs().grease);
+    // kézi BE: szakaszok nélkül is jár; kézi KI: szakaszokkal sem; újra automata
+    s.set_all_sections(false);
+    s.grease_cycle();
+    run(s, 0.5f);
+    CHECK(s.status().grease_mode == 1 && s.outputs().grease);
+    s.set_all_sections(true);
+    s.grease_cycle();
+    run(s, 0.5f);
+    CHECK(s.status().grease_mode == 2 && s.outputs().section_mask != 0 && !s.outputs().grease);
+    s.grease_cycle();
+    run(s, 0.5f);
+    CHECK(s.status().grease_mode == 0 && s.outputs().grease);
+    // cirkulációs kör nélkül a szakaszok a főkapcsolótól függetlenül nyitva → a zsírzó is jár
+    Sprayer n = make([](Settings &st) {
+        st.section_count = 2;
+        st.circulation = 1;
+        st.grease_out = 3;
+    });
+    run(n, 0.5f);
+    CHECK(!n.status().master && n.outputs().section_mask == 0b11 && n.outputs().grease);
+    // zsírzó kimenet nélkül: nincs gomb, nincs kimenet, a gomb nem vált módot
+    Sprayer z = make([](Settings &st) { st.circulation = 1; });
+    z.grease_cycle();
+    run(z, 0.5f);
+    CHECK(!z.status().grease_used && z.status().grease_mode == 0 && !z.outputs().grease);
+    // a kimenet kivétele visszaállít automatára
+    Sprayer k = make([](Settings &st) { st.grease_out = 4; });
+    k.grease_cycle();
+    CHECK(k.set_param(P_grease_out, 0.0f));
+    run(k, 0.2f);
+    CHECK(k.status().grease_mode == 0);
+    // a zsírzó (és a lámpa) relékimenete polaritásváltás nélkül: 1. láb BE, 2. láb mindig GND
+    bool a = true, b = true;
+    plain_output_levels(false, a, b);
+    CHECK(!a && !b);
+    plain_output_levels(true, a, b);
+    CHECK(a && !b);
+    // ütköző kiosztás: a lámpával azonos kimenet nem kap zsírzót
+    Settings c = default_settings();
+    c.light_out = 2;
+    c.grease_out = 2;
+    ValveMap mc = map_valves(c, Outputs{}, 8);
+    CHECK(mc.light_index == 1 && mc.grease_index == -1);
+}
+
 TEST(work_switch_no_nc_and_tc_condition) {
     auto mk = [](int mode, int tc) {
         return make([mode, tc](Settings &st) {

@@ -446,6 +446,10 @@ void Sprayer::toggle_light() {
     if (settings_.light_out > 0) light_ = !light_;
 }
 
+void Sprayer::grease_cycle() {
+    if (settings_.grease_out > 0) grease_mode_ = static_cast<std::uint8_t>((grease_mode_ + 1) % 3);
+}
+
 bool Sprayer::pressure_zero() {
     if (!press_raw_valid_ || settings_.press_src != 1) return false;
     return set_param(P_press_offset, -(press_raw_bar_ - settings_.press_offset));
@@ -723,6 +727,7 @@ void Sprayer::tick(const TickInputs &in) {
         if (k) edge_keep |= static_cast<std::uint8_t>(1u << side);
     }
     if (S.light_out <= 0) light_ = false;
+    if (S.grease_out <= 0) grease_mode_ = 0;
 
     // --- riasztások
     if (main_open && target_lpm > 0.2f && flow_lpm < 0.05f * target_lpm) no_flow_timer_ += dt;
@@ -773,6 +778,9 @@ void Sprayer::tick(const TickInputs &in) {
     outputs_.edge = main_open ? edge : (keep_open ? edge_keep : 0);
     outputs_.rows = (main_open || keep_open) ? rows_out : 0;
     outputs_.light = light_;
+    // automata zsírzó: a szakaszokra épül (nem a főelzáróra) – jár, ha legalább egy szakasz nyitva van
+    const bool grease_auto = outputs_.section_mask != 0;
+    outputs_.grease = S.grease_out > 0 && (grease_mode_ == 1 || (grease_mode_ == 0 && grease_auto));
 
     // --- állapot
     Status &st = status_;
@@ -818,6 +826,9 @@ void Sprayer::tick(const TickInputs &in) {
     st.edge_on = edge;
     st.edge_armed = edge_armed;
     st.light_on = light_;
+    st.grease_used = S.grease_out > 0;
+    st.grease_on = outputs_.grease;
+    st.grease_mode = grease_mode_;
     st.work_used = work_used;
     st.work_down = work_down;
     st.work_level = in.work_level;
@@ -909,6 +920,9 @@ std::string Sprayer::status_json() const {
     append_kv(o, "edge", static_cast<double>(st.edge_on), 0);
     append_kv(o, "edge_armed", static_cast<double>(st.edge_armed), 0);
     append_kv(o, "light", st.light_on);
+    append_kv(o, "grease_used", st.grease_used);
+    append_kv(o, "grease", st.grease_on);
+    append_kv(o, "grease_mode", static_cast<double>(st.grease_mode), 0);
     append_kv(o, "work_used", st.work_used);
     append_kv(o, "work_down", st.work_down);
     {   // a kimenetek funkciója (diagnosztika: „Főelzáró”, „2B” …)

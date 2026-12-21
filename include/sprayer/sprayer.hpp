@@ -206,6 +206,7 @@ struct Outputs {
     std::uint8_t edge = 0;              ///< szélszóró fúvókák: bit0 bal, bit1 jobb
     std::uint8_t rows = 0;              ///< fúvókasorok (tandem / quattro): bit0 A … bit3 D, átfedéssel
     bool light = false;                 ///< munkalámpa
+    bool grease = false;                ///< automata zsírzó (relé)
 };
 
 enum class BlockReason : std::uint8_t { None, MasterOff, NoSections, SpeedLow, NoSpeed, WorkUp };
@@ -259,6 +260,9 @@ struct Status {
     float pressure_v = 0.0f;
     // munkalámpa, szélszóró „élesítve” (engedélyezve, de nem feltétlenül szór)
     bool light_on = false;
+    bool grease_used = false;           ///< van zsírzó kimenet
+    bool grease_on = false;             ///< a zsírzó jár
+    std::uint8_t grease_mode = 0;       ///< 0 automata (a szakaszok szerint), 1 kézi BE, 2 kézi KI
     bool work_used = false;             ///< munkakapcsoló beállítva
     bool work_down = true;              ///< munkahelyzet (gép lent / munkakapcsoló aktív)
     bool work_level = false;            ///< a bemenet nyers szintje (diagnosztika)
@@ -337,6 +341,8 @@ public:
     void droplet_step(int delta);
     /// Munkalámpa ki/be (csak ha van kimenete).
     void toggle_light();
+    /// Zsírzó gomb: Automata → Kézi BE → Kézi KI → Automata (zsírzó kimenet nélkül nem csinál semmit).
+    void grease_cycle();
     /// Nyomásszenzor nullázása (nyomásmentes állapotban).
     bool pressure_zero();
     void manual_hold(int dir) { manual_hold_dir_ = dir; manual_hold_timer_ = 1.0f; }
@@ -415,6 +421,7 @@ private:
 
     std::uint8_t edge_manual_ = 0;
     bool light_ = false;
+    std::uint8_t grease_mode_ = 0;   ///< nem mentjük: bekapcsoláskor mindig automata
     bool work_down_ = true;
     float work_timer_ = 0.0f;
     NozzleSelector noz_sel_;
@@ -443,7 +450,7 @@ bool json_get_number(const char *json, const char *key, double &out);
 /// Webes/külső parancs végrehajtása a vezérlőn (a hívó zárol).
 /// Parancsok: master, auto, rate_step, rate_reset, preset, section, all_sections, manual_step,
 /// sec_left_close|sec_left_open|sec_right_close|sec_right_open, edge (0 bal / 1 jobb), press_zero, sec_auto,
-/// nozzle (0..3 kézi sor), nozzle_auto, droplet (+1 / -1), light,
+/// nozzle (0..3 kézi sor), nozzle_auto, droplet (+1 / -1), light, grease,
 /// tank_set, tank_add, tank_full, reset_day, ack, equalize, flow_cal_start|stop|cancel|save,
 /// flow_cal_before, flow_cal_after, flow_cal_liters, wheel_cal_start|stop|cancel|save,
 /// wheel_cal_pulses, wheel_cal_distance

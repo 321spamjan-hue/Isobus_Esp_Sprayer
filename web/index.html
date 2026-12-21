@@ -169,6 +169,7 @@ nav.n6{grid-template-columns:repeat(6,1fr)}
       <button class="btn wide" id="btnSecAuto" onclick="cmd('sec_auto')">Automata szakasz</button>
       <button class="btn wide" id="btnEdgeR" onclick="cmd('edge',1)">Jobb szélszóró</button>
       <button class="btn wide" id="btnLight" onclick="cmd('light')">Munkalámpa</button>
+      <button class="btn wide" id="btnGrease" onclick="cmd('grease')">Zsírzó</button>
     </div>
     <div class="row muted" style="margin-top:8px;font-size:13px">Állapot: <b id="block" style="color:var(--text)">–</b> · Bekapcsolt szélesség <b id="activeW" style="color:var(--text)">–</b> m<span id="retWrap"> · Visszavezetve <b id="returned" style="color:var(--text)">–</b> l/min</span></div>
   </div>
@@ -497,6 +498,9 @@ function render(){
   $('btnEdgeL').style.display=eL?'':'none';$('btnEdgeR').style.display=eR?'':'none';
   const lo=Math.round(CFG.light_out||0)>0;$('btnLight').style.display=lo?'':'none';
   $('btnLight').className='btn wide '+(st.light?'go':'');$('btnLight').textContent='Munkalámpa: '+(st.light?'BE':'KI');
+  $('btnGrease').style.display=st.grease_used?'':'none';
+  $('btnGrease').className='btn wide '+(st.grease?'go':'');
+  $('btnGrease').textContent='Zsírzó: '+['Automata','Kézi BE','Kézi KI'][Math.round(st.grease_mode||0)]+' – '+(st.grease?'jár':'áll');
   $('btnEdgeL').className='btn wide '+((st.edge&1)?'go':'');$('btnEdgeR').className='btn wide '+((st.edge&2)?'go':'');
   $('btnEdgeL').textContent='Bal szélszóró: '+((st.edge&1)?'BE':'KI')+(eL===2?' (szakasszal)':'');
   $('btnEdgeR').textContent='Jobb szélszóró: '+((st.edge&2)?'BE':'KI')+(eR===2?' (szakasszal)':'');

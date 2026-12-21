@@ -408,3 +408,11 @@ LockFreeQueue-ja csak egy író szálra biztonságos), a VT „bad sequence numb
 Javítás fordításkor: `tools/patch_agisostack.py` + `host/CMakeLists.txt`, teszt: `test_lockfree_queue`
 (CLAUDE.md). Közben: az RCv1.7 és az AgIsoAux környezet eddig 0.5.1-et jelzett a weben – most a valós verziót.
 
+**v0.8.4 – automata zsírzó:** új kimenet (Beállítások → Kimenetek → Szélszóró, lámpa, zsírzó → Zsírzó kimenet).
+Automata módban jár, ha legalább egy szakasz nyitva van (`outputs.section_mask`, a főelzárótól függetlenül: cirkulációs
+körrel a szakaszok a főelzáróval zárnak, így a zsírzó is; anélkül a szakaszok szerint), mind zárva → áll. Gomb a 2.
+softkey-lap korábban üres helyén (Automata → Kézi BE → Kézi KI, nem mentjük), weben a Munka fülön. A lámpa és a zsírzó
+kimenete polaritásváltás nélkül hajt (1. láb +12 V, 2. láb GND) – kétvezetékes szelepbeállításnál eddig a lámpa KI
+állapotban fordított polaritást kapott. Pool: a gomb az üres gomb helyét kapta, a képek a generátor végén → az AUX és
+a softkey ID-k nem tolódtak.
+

@@ -388,6 +388,30 @@ for _sd in "lr":
 
 
 
+# ---------------------------------------------------------------- automata zsírzó (zsírzóprés; A = automata, K = kézi)
+GREASE = "#d99a00"
+
+
+def grease_gun(running: bool, mode: str) -> str:
+    body = (f'<rect x="38" y="22" width="66" height="30" rx="6" fill="{GREEN if running else LIGHT}" stroke-width="6"/>'
+            '<path d="M106 28v18" stroke-width="10"/>'                     # hátsó zárókupak
+            '<path d="M38 37H20L10 56" stroke-width="7"/>'                  # cső a csőrrel
+            '<rect x="46" y="52" width="16" height="48" rx="4" fill="#5a5a5a" stroke-width="5"/>'   # markolat
+            '<path d="M72 52l16 40" stroke-width="8"/>')                    # kar
+    if running:
+        body += f'<circle cx="10" cy="70" r="10" fill="{GREASE}" stroke-width="4"/>'
+    fill = GREEN if mode == "A" else (GREEN if running else RED)
+    if mode == "A" and not running:
+        fill = GREY
+    return body + badge(mode, fill, cx=102, cy=102, r=22)
+
+
+ICONS["softkeys/softkey_grease_auto_on"] = svg("Zsirzo automata, jar", grease_gun(True, "A"))
+ICONS["softkeys/softkey_grease_auto_off"] = svg("Zsirzo automata, all", grease_gun(False, "A"))
+ICONS["softkeys/softkey_grease_on"] = svg("Zsirzo kezi BE", grease_gun(True, "K"))
+ICONS["softkeys/softkey_grease_off"] = svg("Zsirzo kezi KI", grease_gun(False, "K"))
+
+
 if __name__ == "__main__":
     for name, text in ICONS.items():
         p = OUT / f"{name}.svg"

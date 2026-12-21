@@ -334,6 +334,8 @@ KEY_SVG = {
     "sk_drop_plus": "softkeys/softkey_drop_plus", "sk_drop_minus": "softkeys/softkey_drop_minus",
     "sk_page_1": "softkeys/softkey_page_1", "sk_page_2": "softkeys/softkey_page_2", "sk_page_3": "softkeys/softkey_page_3",
     "sk_diagram": "softkeys/softkey_chart", "sk_noz_set": "softkeys/softkey_set", "sk_combos": "menu/menu_combos",
+    "sk_grease_auto_on": "softkeys/softkey_grease_auto_on", "sk_grease_auto_off": "softkeys/softkey_grease_auto_off",
+    "sk_grease_on": "softkeys/softkey_grease_on", "sk_grease_off": "softkeys/softkey_grease_off",
 }
 KEY_SVG.update({f"sk_sec_{i}": f"softkeys/softkey_sec_{i}" for i in range(1, 17)})
 KEY_SVG.update({f"sk_noz_{i}": f"softkeys/softkey_noz_{i}" for i in range(1, 5)})
@@ -519,13 +521,19 @@ OP_K_HPAGE = P.obj_ptr(27309, KPIC["hydro/page_1_2"], "OP_K_HPAGE")
 K_HPAGE = HKEY("K_HPAGE", OP_K_HPAGE)
 HYD_KEY_BASE = 0xF000   # AUX-N hidraulikafunkciók belső kódja: HYD_KEY_BASE + parancs * 2 + irány
 
+# Automata zsírzó gomb a 2. lap korábban üres helyén: a gomb az üres gomb helyét (ID, kód) foglalja el, a
+# mutató saját ID-t kap, a képek a generátor végén (lent) jönnek létre – a régi ID-k nem tolódnak.
+OP_K_GREASE = P.obj_ptr(27341, KPIC["sk_light_off"], "OP_K_GREASE")   # a VtUi állítja (vagy üresre)
+K_GREASE = KEY("K_GREASE", child=OP_K_GREASE)
+_blank_n[0] += 1   # a régi üres gomb sorszáma (a többi K_BLANKn neve ne változzon)
+
 # Főképernyő: 10 gombos terminál (Müller BASIC: 2 × 5), 3 lap; a lapváltó mindig a bal oszlop alján, körbe lapoz.
 # Sorrend a maszkban: jobb oszlop fentről le (0–4), bal oszlop fentről le (5–9). A gépen nem létező funkció
 # helye üres marad (a VtUi az objektummutatót NULL-ra állítja).
 SK_MAIN_PAGES = [
     P.softkey_mask(4000, [K_MASTER, K_PLUS, K_MINUS, K_RATE_RESET, K_MODE] + K_SLOT + [K_PAGE_NEXT], name="SK_MAIN"),
     P.softkey_mask(4033, [K_SEC_AUTO, K_DROP_PLUS, K_DROP_MINUS, K_NOZZLES, K_PRESET, K_EDGE_L, K_EDGE_R, K_LIGHT,
-                          BLANK(), K_PAGE_NEXT], name="SK_MAIN2"),
+                          K_GREASE, K_PAGE_NEXT], name="SK_MAIN2"),
     P.softkey_mask(4034, [K_SECTIONS, K_INFO, K_TANK, K_MENU, K_HYD, BLANK(), BLANK(), BLANK(), BLANK(),
                           K_PAGE_NEXT], name="SK_MAIN3"),
 ]
@@ -1261,6 +1269,9 @@ DM_HYDRO = P.data_mask(1090, SK_HYDRO, hyd_kids, name="DM_HYDRO")
 
 # ================================================================== WORKING SET
 P.working_set(0, DM_MAIN, [(key_pic("logo"), 8, 8)])
+# automata zsírzó gomb képei (a VtUi rakja az OP_K_GREASE mutatóba) – a legvégén, hogy semmi ne tolódjon
+for _ic in ("sk_grease_auto_on", "sk_grease_auto_off", "sk_grease_on", "sk_grease_off"):
+    key_pic(_ic)
 P.names["WORKING_SET"] = 0
 
 
