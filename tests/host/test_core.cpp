@@ -1,6 +1,7 @@
 // A vezérlőmag unit tesztjei (PC-n futnak, hardver nélkül).
 // Fordítás: cmake -S host -B build-host && cmake --build build-host && ctest --test-dir build-host
 #include "sprayer/aog.hpp"
+#include "sprayer/demo_profile.hpp"
 #include "sprayer/hw_map.hpp"
 #include "sprayer/nozzles.hpp"
 #include "sprayer/sprayer.hpp"
@@ -70,6 +71,29 @@ Sprayer make(std::function<void(Settings &)> tweak = nullptr) {
 } // namespace
 
 // ------------------------------------------------------------------ beállítások
+TEST(demo_profile_starts_without_external_sensors) {
+    Settings st = default_settings();
+    Persistent p;
+    st.out_enable = 1;
+    apply_demo_profile(st, p, false, false);
+    CHECK(st.speed_src == 3);
+    CHECK(st.sim_flow == 1);
+    CHECK(st.press_src == 0);
+    CHECK(st.out_enable == 0);
+    CHECK_NEAR(p.tank_l, st.tank_size, 1e-6);
+    Sprayer s;
+    s.load(st, p);
+    run(s, 0.1f);
+    CHECK(!s.status().master);
+    CHECK(s.status().speed_src == SpeedSource::Simulated);
+    CHECK_NEAR(s.status().tank_l, st.tank_size, 1e-5);
+    st.speed_src = 1;
+    p.tank_l = 123;
+    apply_demo_profile(st, p, true, true);
+    CHECK(st.speed_src == 1);
+    CHECK_NEAR(p.tank_l, 123, 1e-6);
+}
+
 TEST(default_section_widths_sum_to_working_width) {
     Settings s = default_settings();
     CHECK(s.section_count == 3);
