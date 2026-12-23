@@ -12,6 +12,7 @@
 
 #include "sprayer_app.hpp"
 #include "sprayer/vt_ids.hpp"
+#include "sprayer/demo_profile.hpp"
 
 #include "isobus/hardware_integration/can_hardware_interface.hpp"
 #include "isobus/hardware_integration/twai_plugin.hpp"
@@ -84,6 +85,10 @@ extern "C" void app_main() {
         settings.sim_flow = 0;
         settings.sim_wheel = 0;
     }
+#if defined(SPRAYER_BOARD_AGISOAUX)
+    static_assert(!board::HAS_OUTPUTS, "Demo profile requires an output-free board");
+    sprayer::apply_demo_profile(settings, persistent, had_settings, had_persistent);
+#endif
     web::log("INFO", "Beállítások: %s, számlálók: %s", had_settings ? "betöltve" : "alapértékek",
              had_persistent ? "betöltve" : "új");
     shared.core.load(settings, persistent);
